@@ -61,6 +61,7 @@ final class AppEnvironment {
     static func mock(
         auth: any AuthService = MockAuthService(),
         profiles: any ProfileService = MockProfileService(),
+        bars: any BarService = MockBarService(),
         health: any HealthCheckService = MockHealthCheckService(),
         location: any LocationService = MockLocationService(),
         store: LocalStore = .ephemeral()
@@ -68,7 +69,7 @@ final class AppEnvironment {
         AppEnvironment(
             auth: auth,
             profiles: profiles,
-            bars: MockBarService(),
+            bars: bars,
             scans: MockScanService(),
             groups: MockGroupService(),
             competitions: MockCompetitionService(),

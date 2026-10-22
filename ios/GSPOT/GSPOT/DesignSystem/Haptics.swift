@@ -9,5 +9,9 @@ enum Haptics {
     static let perfect = SensoryFeedback.impact(weight: .heavy)
     static let rejection = SensoryFeedback.warning
     static let rsvp = SensoryFeedback.selection
+    /// Selecting a pin on the map.
+    static let pinSelect = SensoryFeedback.selection
+    /// A bar was added to the map (or found already there).
+    static let barAdded = SensoryFeedback.success
     static let error = SensoryFeedback.error
 }

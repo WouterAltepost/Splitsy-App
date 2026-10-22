@@ -1,0 +1,199 @@
+import CoreLocation
+import Foundation
+
+nonisolated enum BarStatus: String, Codable, Sendable {
+    /// Added by someone, nobody has scored a scan there yet.
+    case unconfirmed
+    /// Someone scored a scan there (set by `score-scan`).
+    case confirmed
+}
+
+/// A row of `bars`. Readable by every signed-in user; only `add_bar` and `score-scan` write it.
+nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
+    let id: UUID
+    let name: String
+    let address: String?
+    let lat: Double
+    let lng: Double
+    let status: BarStatus
+    let confirmedAt: Date?
+    let createdBy: UUID?
+    let createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case address
+        case lat
+        case lng
+        case status
+        case confirmedAt = "confirmed_at"
+        case createdBy = "created_by"
+        case createdAt = "created_at"
+    }
+
+    var coordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: lat, longitude: lng)
+    }
+}
+
+/// A `nearest_bars` row: the bar columns plus the distance from the queried point.
+nonisolated struct NearbyBar: Decodable, Hashable, Identifiable, Sendable {
+    let bar: Bar
+    let distanceM: Double
+
+    var id: UUID { bar.id }
+
+    enum CodingKeys: String, CodingKey {
+        case distanceM = "distance_m"
+    }
+
+    init(bar: Bar, distanceM: Double) {
+        self.bar = bar
+        self.distanceM = distanceM
+    }
+
+    init(from decoder: any Decoder) throws {
+        // The bar columns sit at the same level as `distance_m`.
+        bar = try Bar(from: decoder)
+        distanceM = try decoder.container(keyedBy: CodingKeys.self).decode(Double.self, forKey: .distanceM)
+    }
+}
+
+/// The insert payload for `add_bar`.
+nonisolated struct NewBar: Encodable, Hashable, Sendable {
+    let name: String
+    let address: String?
+    let lat: Double
+    let lng: Double
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case address
+        case lat
+        case lng
+    }
+}
+
+/// A `bar_crew_highlights` row: one person's best scan at a bar.
+nonisolated struct CrewHighlight: Decodable, Hashable, Identifiable, Sendable {
+    let scanId: UUID
+    let userId: UUID
+    let username: String
+    let displayName: String
+    let avatarColor: AvatarColor
+    let score: Int
+    let tier: Tier
+    let mode: String
+    let photoPath: String
+    let createdAt: Date
+
+    var id: UUID { scanId }
+    var isUnbranded: Bool { mode == "unbranded" }
+
+    enum CodingKeys: String, CodingKey {
+        case scanId = "scan_id"
+        case userId = "user_id"
+        case username
+        case displayName = "display_name"
+        case avatarColor = "avatar_color"
+        case score
+        case tier
+        case mode
+        case photoPath = "photo_path"
+        case createdAt = "created_at"
+    }
+
+    init(
+        scanId: UUID,
+        userId: UUID,
+        username: String,
+        displayName: String,
+        avatarColor: AvatarColor,
+        score: Int,
+        tier: Tier,
+        mode: String,
+        photoPath: String,
+        createdAt: Date
+    ) {
+        self.scanId = scanId
+        self.userId = userId
+        self.username = username
+        self.displayName = displayName
+        self.avatarColor = avatarColor
+        self.score = score
+        self.tier = tier
+        self.mode = mode
+        self.photoPath = photoPath
+        self.createdAt = createdAt
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        scanId = try container.decode(UUID.self, forKey: .scanId)
+        userId = try container.decode(UUID.self, forKey: .userId)
+        username = try container.decode(String.self, forKey: .username)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        // Same leniency as `Profile`: an unknown color falls back instead of hiding the row.
+        let rawColor = try container.decode(String.self, forKey: .avatarColor)
+        avatarColor = AvatarColor(rawValue: rawColor.uppercased()) ?? .taupe
+        score = try container.decode(Int.self, forKey: .score)
+        tier = try container.decode(Tier.self, forKey: .tier)
+        mode = try container.decode(String.self, forKey: .mode)
+        photoPath = try container.decode(String.self, forKey: .photoPath)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+    }
+}
+
+extension Bar {
+    /// Central Amsterdam: where the map opens before there's a location fix.
+    static let defaultCenter = CLLocationCoordinate2D(latitude: 52.3676, longitude: 4.9041)
+
+    static let samples: [Bar] = [
+        Bar(
+            id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A01")!,
+            name: "The Tara",
+            address: "Rusland 2, Amsterdam",
+            lat: 52.3699, lng: 4.8971,
+            status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now
+        ),
+        Bar(
+            id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A02")!,
+            name: "Mulligans",
+            address: "Amstel 100, Amsterdam",
+            lat: 52.3664, lng: 4.8979,
+            status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now
+        ),
+        Bar(
+            id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A03")!,
+            name: "O'Reilly's",
+            address: "Paleisstraat 103, Amsterdam",
+            lat: 52.3730, lng: 4.8905,
+            status: .unconfirmed, confirmedAt: nil, createdBy: nil, createdAt: .now
+        ),
+        Bar(
+            id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A04")!,
+            name: "The Dubliner",
+            address: "Dusartstraat 51, Amsterdam",
+            lat: 52.3537, lng: 4.8929,
+            status: .unconfirmed, confirmedAt: nil, createdBy: nil, createdAt: .now
+        ),
+    ]
+}
+
+extension CrewHighlight {
+    static let samples: [CrewHighlight] = [
+        CrewHighlight(
+            scanId: UUID(), userId: UUID(), username: "sam", displayName: "Sam de Vries", avatarColor: .teal,
+            score: 100, tier: .perfect, mode: "branded", photoPath: "", createdAt: .now.addingTimeInterval(-86_400 * 2)
+        ),
+        CrewHighlight(
+            scanId: UUID(), userId: Profile.sample.id, username: "wouter", displayName: "Wouter Altepost", avatarColor: .clay,
+            score: 91, tier: .excellent, mode: "branded", photoPath: "", createdAt: .now.addingTimeInterval(-86_400 * 5)
+        ),
+        CrewHighlight(
+            scanId: UUID(), userId: UUID(), username: "noor", displayName: "Noor", avatarColor: .violet,
+            score: 68, tier: .good, mode: "unbranded", photoPath: "", createdAt: .now.addingTimeInterval(-86_400 * 12)
+        ),
+    ]
+}

@@ -41,7 +41,7 @@ struct MainTabView: View {
 
         TabView(selection: Binding(get: { model.selectedTab }, set: { model.select($0) })) {
             Tab("Map", systemImage: "map", value: AppTab.map) {
-                MapPlaceholderView()
+                MapTab()
             }
             Tab("Scan", systemImage: "camera.viewfinder", value: AppTab.scan) {
                 Color.stout.ignoresSafeArea()

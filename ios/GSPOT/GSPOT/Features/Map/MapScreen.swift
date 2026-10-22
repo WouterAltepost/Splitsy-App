@@ -1,0 +1,384 @@
+import MapKit
+import SwiftUI
+
+@Observable @MainActor
+final class MapModel {
+    enum Sheet: Identifiable, Hashable {
+        case bar(UUID)
+        case addBar
+
+        var id: String {
+            switch self {
+            case .bar(let id): "bar-\(id)"
+            case .addBar: "add-bar"
+            }
+        }
+    }
+
+    enum LoadState: Equatable {
+        case idle
+        case loading
+        case loaded
+        case failed(String)
+    }
+
+    /// Everything fetched so far. Merged, never replaced, so pins don't flicker while panning.
+    private(set) var barsById: [UUID: Bar] = [:]
+    private(set) var loadState: LoadState = .idle
+    private(set) var userLocation: CLLocation?
+    private(set) var visibleRegion: MKCoordinateRegion?
+    private(set) var toast: Toast?
+    var cameraPosition: MapCameraPosition = .region(MapModel.region(around: Bar.defaultCenter))
+    var sheet: Sheet?
+
+    let barService: any BarService
+    private let location: any LocationService
+
+    /// What the last successful fetch covered. `nil` forces the next settle to fetch.
+    private var loadedBounds: MapBounds?
+    private var loadTask: Task<Void, Never>?
+    private var toastTask: Task<Void, Never>?
+    private var hasCenteredOnUser = false
+
+    /// Wait this long after the camera settles before fetching, so a quick series of pans makes one call.
+    private static let loadDebounce: Duration = .milliseconds(300)
+    /// Fetch this much extra on every side, so short pans don't need a new call.
+    private static let boundsPadding = 0.5
+    /// `bars_in_bounds` returns at most this many rows. A full page means there may be more.
+    private static let pageLimit = 500
+    /// The span the map uses when it centers on the user or a bar.
+    private static let focusMeters: CLLocationDistance = 1800
+
+    init(barService: any BarService, location: any LocationService) {
+        self.barService = barService
+        self.location = location
+    }
+
+    var permission: LocationPermission { location.permission }
+
+    var bars: [Bar] {
+        barsById.values.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
+    var selectedBarId: UUID? {
+        if case .bar(let id) = sheet { id } else { nil }
+    }
+
+    func bar(id: UUID) -> Bar? { barsById[id] }
+
+    /// True once a fetch for the current view finished and nothing is in it.
+    var isVisibleAreaEmpty: Bool {
+        guard loadState == .loaded, let visibleRegion else { return false }
+        let visible = MapBounds(region: visibleRegion)
+        return !barsById.values.contains { visible.contains($0.coordinate) }
+    }
+
+    // MARK: Lifecycle
+
+    /// Runs while the map is on screen: asks for permission once, then follows the user's location.
+    func run() async {
+        if location.permission == .notDetermined {
+            _ = await location.requestWhenInUsePermission()
+        }
+        guard location.permission == .allowed else { return }
+
+        // Bars may have changed since the map was last visible.
+        loadedBounds = nil
+        if let visibleRegion { scheduleLoad(for: visibleRegion, debounce: false) }
+
+        for await fix in location.locationUpdates() {
+            userLocation = fix
+            if !hasCenteredOnUser {
+                hasCenteredOnUser = true
+                cameraPosition = .region(Self.region(around: fix.coordinate))
+            }
+        }
+    }
+
+    // MARK: Loading
+
+    func cameraSettled(_ region: MKCoordinateRegion) {
+        visibleRegion = region
+        scheduleLoad(for: region, debounce: true)
+    }
+
+    func retry() {
+        guard let visibleRegion else { return }
+        loadedBounds = nil
+        scheduleLoad(for: visibleRegion, debounce: false)
+    }
+
+    private func scheduleLoad(for region: MKCoordinateRegion, debounce: Bool) {
+        let visible = MapBounds(region: region)
+        if let loadedBounds, loadedBounds.contains(visible) { return }
+
+        loadTask?.cancel()
+        loadTask = Task {
+            if debounce {
+                try? await Task.sleep(for: Self.loadDebounce)
+                guard !Task.isCancelled else { return }
+            }
+            await load(visible.padded(by: Self.boundsPadding))
+        }
+    }
+
+    private func load(_ bounds: MapBounds) async {
+        loadState = .loading
+        do {
+            let fetched = try await barService.barsInBounds(bounds)
+            guard !Task.isCancelled else { return }
+            for bar in fetched { barsById[bar.id] = bar }
+            loadedBounds = fetched.count < Self.pageLimit ? bounds : nil
+            loadState = .loaded
+        } catch {
+            guard !Task.isCancelled else { return }
+            loadState = .failed(error.errorDescription ?? "Couldn't load bars.")
+        }
+    }
+
+    // MARK: Camera
+
+    func recenter() {
+        guard let userLocation else {
+            cameraPosition = .userLocation(fallback: cameraPosition)
+            return
+        }
+        cameraPosition = .region(Self.region(around: userLocation.coordinate))
+    }
+
+    /// Centers a bar in the top half of the screen, so the medium sheet doesn't cover it.
+    private func focus(on bar: Bar) {
+        let span = visibleRegion?.span ?? Self.region(around: bar.coordinate).span
+        let center = CLLocationCoordinate2D(latitude: bar.lat - span.latitudeDelta * 0.22, longitude: bar.lng)
+        cameraPosition = .region(MKCoordinateRegion(center: center, span: span))
+    }
+
+    private static func region(around coordinate: CLLocationCoordinate2D) -> MKCoordinateRegion {
+        MKCoordinateRegion(center: coordinate, latitudinalMeters: focusMeters, longitudinalMeters: focusMeters)
+    }
+
+    // MARK: Selection and sheets
+
+    /// From the map's own selection binding.
+    func select(_ id: UUID?) {
+        guard let id else {
+            if selectedBarId != nil { sheet = nil }
+            return
+        }
+        sheet = .bar(id)
+        if let bar = barsById[id], let visibleRegion, bar.lat < visibleRegion.center.latitude {
+            focus(on: bar)
+        }
+    }
+
+    func showAddBar() {
+        sheet = .addBar
+    }
+
+    func finishAdding(_ result: AddBarResult) {
+        let bar = result.bar
+        barsById[bar.id] = bar
+        switch result {
+        case .added: show(Toast(message: "Added to the map", systemImage: "checkmark.circle.fill"))
+        case .alreadyOnMap: show(Toast(message: "Already on the map", systemImage: "mappin.circle.fill"))
+        }
+        focus(on: bar)
+        sheet = .bar(bar.id)
+    }
+
+    // MARK: Toast
+
+    struct Toast: Equatable, Identifiable {
+        let id = UUID()
+        let message: String
+        let systemImage: String
+    }
+
+    private func show(_ toast: Toast) {
+        self.toast = toast
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            guard !Task.isCancelled else { return }
+            self.toast = nil
+        }
+    }
+}
+
+/// Builds the map's model once from the app's services.
+struct MapTab: View {
+    @Environment(AppEnvironment.self) private var environment
+    @State private var model: MapModel?
+
+    var body: some View {
+        if let model {
+            MapScreen(model: model)
+        } else {
+            Color.stout.ignoresSafeArea()
+                .onAppear { model = MapModel(barService: environment.bars, location: environment.location) }
+        }
+    }
+}
+
+/// The Map tab: stout bars around the user, the bar sheet and Add Bar.
+struct MapScreen: View {
+    @State private var model: MapModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
+
+    init(model: MapModel) {
+        _model = State(initialValue: model)
+    }
+
+    var body: some View {
+        Group {
+            switch model.permission {
+            case .denied:
+                EmptyState(
+                    systemImage: "location.slash",
+                    title: "Turn on location",
+                    message: "GSPOT needs your location to show stout bars near you. It's only used while the app is open.",
+                    actionTitle: "Open Settings"
+                ) {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                .screenBackground()
+            case .allowed, .notDetermined:
+                map
+            }
+        }
+        .task(id: model.permission) { await model.run() }
+        .sheet(item: $model.sheet) { sheet in
+            switch sheet {
+            case .bar(let id):
+                if let bar = model.bar(id: id) {
+                    BarDetailSheet(model: BarDetailModel(bar: bar, barService: model.barService))
+                }
+            case .addBar:
+                AddBarSheet(
+                    model: AddBarModel(
+                        barService: model.barService,
+                        region: model.visibleRegion ?? MKCoordinateRegion(
+                            center: Bar.defaultCenter, latitudinalMeters: 2000, longitudinalMeters: 2000
+                        ),
+                        origin: model.userLocation,
+                        knownBars: model.bars
+                    ),
+                    onFinish: model.finishAdding
+                )
+            }
+        }
+    }
+
+    private var map: some View {
+        Map(position: $model.cameraPosition, selection: Binding(get: { model.selectedBarId }, set: { model.select($0) })) {
+            UserAnnotation()
+            ForEach(model.bars) { bar in
+                Annotation(bar.name, coordinate: bar.coordinate, anchor: .bottom) {
+                    BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id)
+                }
+                .tag(bar.id)
+            }
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapControls { MapCompass() }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            model.cameraSettled(context.region)
+        }
+        .sensoryFeedback(Haptics.pinSelect, trigger: model.selectedBarId) { _, new in new != nil }
+        .sensoryFeedback(Haptics.barAdded, trigger: model.toast) { _, new in new != nil }
+        .overlay(alignment: .top) { statusOverlay }
+        .overlay(alignment: .bottomTrailing) { controls }
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.loadState)
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.toast)
+    }
+
+    @ViewBuilder
+    private var statusOverlay: some View {
+        Group {
+            if let toast = model.toast {
+                StatusPill(text: toast.message, systemImage: toast.systemImage)
+                    .id(toast.id)
+            } else if case .failed(let message) = model.loadState {
+                ErrorBanner(message: message, retry: model.retry)
+                    .background(.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+            } else if model.loadState == .loading {
+                StatusPill(text: "Loading bars…", showsSpinner: true)
+            } else if model.isVisibleAreaEmpty {
+                Chip("No bars here yet. Add one", systemImage: "plus", style: .glass, action: model.showAddBar)
+            }
+        }
+        .transition(Motion.transition(reduceMotion, .move(edge: .top).combined(with: .opacity)))
+        .padding(.horizontal, Spacing.screen)
+        .padding(.top, Spacing.xs)
+    }
+
+    private var controls: some View {
+        GlassEffectContainer(spacing: Spacing.s) {
+            VStack(spacing: Spacing.s) {
+                MapGlassButton(systemImage: "location.fill", accessibilityLabel: "Center on my location", action: model.recenter)
+                    .disabled(model.permission != .allowed)
+                MapGlassButton(systemImage: "plus", accessibilityLabel: "Add a bar", action: model.showAddBar)
+            }
+        }
+        .padding(.trailing, Spacing.screen)
+        .padding(.bottom, Spacing.m)
+    }
+}
+
+/// A round floating control over the map.
+private struct MapGlassButton: View {
+    let systemImage: String
+    let accessibilityLabel: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.foam)
+                .frame(width: 52, height: 52)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+/// A small glass pill at the top of the map for loading and confirmations.
+private struct StatusPill: View {
+    let text: String
+    var systemImage: String?
+    var showsSpinner = false
+
+    var body: some View {
+        HStack(spacing: Spacing.xs) {
+            if showsSpinner {
+                ProgressView().controlSize(.small).tint(.foam)
+            } else if let systemImage {
+                Image(systemName: systemImage)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.foam)
+            }
+            Text(text)
+                .textStyle(.callout)
+                .foregroundStyle(.foam)
+        }
+        .padding(.horizontal, Spacing.m)
+        .frame(minHeight: 36)
+        .glassEffect(.regular, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+#Preview("Map") {
+    MapScreen(model: MapModel(barService: MockBarService(), location: MockLocationService(permission: .allowed)))
+        .previewEnvironment()
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Location denied") {
+    MapScreen(model: MapModel(barService: MockBarService(), location: MockLocationService(permission: .denied)))
+        .previewEnvironment()
+        .preferredColorScheme(.dark)
+}

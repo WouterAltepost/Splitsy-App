@@ -201,6 +201,7 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 
 - Inserts an unconfirmed bar.
 - **Dedupe:** if a bar with the same name (case-insensitive, whitespace collapsed) exists within **30 m**, that bar is returned instead and nothing is inserted.
+- The response doesn't say whether it was a duplicate. The app calls `nearest_bars(lat, lng, 30, 50)` first: if the returned bar was already in that list, it shows "Already on the map" (`LiveBarService.addBar`).
 - Errors: `profile_required`, `invalid_bar_name` (1–120), `invalid_coordinates`.
 
 #### `bar_crew_highlights(bar_id uuid) → [{ scan_id, user_id, username, display_name, avatar_color, score, tier, mode, photo_path, created_at }]`

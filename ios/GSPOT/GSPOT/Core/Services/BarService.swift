@@ -1,14 +1,340 @@
+import Foundation
+import MapKit
 import Supabase
 
-/// Bars on the map, nearest bars, adding bars and crew highlights. Implemented in phase 03.
-protocol BarService: AnyObject {}
+nonisolated enum BarServiceError: LocalizedError, Equatable {
+    case network
+    /// The caller has no profile yet (`profile_required`).
+    case profileRequired
+    /// `invalid_bar_name` or `invalid_coordinates`.
+    case invalid
+    /// Apple Maps search failed for a reason other than "no results".
+    case searchFailed
+    case unknown(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .network: "You're offline. Check your connection and try again."
+        case .profileRequired: "Finish setting up your profile first."
+        case .invalid: "That place can't be added. Try another one."
+        case .searchFailed: "Search isn't working right now. Try again in a moment."
+        case .unknown(let message): message
+        }
+    }
+}
+
+/// The visible part of the map, in degrees. No anti-meridian handling (not needed for the MVP).
+nonisolated struct MapBounds: Equatable, Sendable {
+    let minLat: Double
+    let minLng: Double
+    let maxLat: Double
+    let maxLng: Double
+
+    init(minLat: Double, minLng: Double, maxLat: Double, maxLng: Double) {
+        self.minLat = minLat
+        self.minLng = minLng
+        self.maxLat = maxLat
+        self.maxLng = maxLng
+    }
+
+    init(region: MKCoordinateRegion) {
+        let halfLat = region.span.latitudeDelta / 2
+        let halfLng = region.span.longitudeDelta / 2
+        self.init(
+            minLat: max(region.center.latitude - halfLat, -90),
+            minLng: max(region.center.longitude - halfLng, -180),
+            maxLat: min(region.center.latitude + halfLat, 90),
+            maxLng: min(region.center.longitude + halfLng, 180)
+        )
+    }
+
+    /// Grows each side by `fraction` of the span, so short pans stay inside what's already loaded.
+    func padded(by fraction: Double) -> MapBounds {
+        let padLat = (maxLat - minLat) * fraction
+        let padLng = (maxLng - minLng) * fraction
+        return MapBounds(
+            minLat: max(minLat - padLat, -90),
+            minLng: max(minLng - padLng, -180),
+            maxLat: min(maxLat + padLat, 90),
+            maxLng: min(maxLng + padLng, 180)
+        )
+    }
+
+    func contains(_ other: MapBounds) -> Bool {
+        other.minLat >= minLat && other.maxLat <= maxLat && other.minLng >= minLng && other.maxLng <= maxLng
+    }
+
+    func contains(_ coordinate: CLLocationCoordinate2D) -> Bool {
+        (minLat...maxLat).contains(coordinate.latitude) && (minLng...maxLng).contains(coordinate.longitude)
+    }
+}
+
+/// A place from Apple Maps search that could become a bar.
+nonisolated struct PlaceResult: Hashable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let address: String?
+    let lat: Double
+    let lng: Double
+
+    var coordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: lat, longitude: lng)
+    }
+
+    var newBar: NewBar {
+        NewBar(name: name, address: address, lat: lat, lng: lng)
+    }
+}
+
+nonisolated enum AddBarResult: Equatable, Sendable {
+    case added(Bar)
+    /// The server found the same bar within 30 m and returned it instead of inserting.
+    case alreadyOnMap(Bar)
+
+    var bar: Bar {
+        switch self {
+        case .added(let bar), .alreadyOnMap(let bar): bar
+        }
+    }
+}
+
+/// Bars on the map, nearest bars, adding bars and crew highlights.
+protocol BarService: AnyObject {
+    /// Bars inside `bounds`: confirmed first, then newest, at most 500.
+    func barsInBounds(_ bounds: MapBounds) async throws(BarServiceError) -> [Bar]
+    /// Bars within `radiusM` of the point, nearest first.
+    func nearestBars(lat: Double, lng: Double, radiusM: Double, maxResults: Int) async throws(BarServiceError) -> [NearbyBar]
+    /// Inserts an unconfirmed bar, or returns the existing one when it's a duplicate.
+    func addBar(_ bar: NewBar) async throws(BarServiceError) -> AddBarResult
+    /// "Your crew's best here": up to 3 rows, highest score first.
+    func crewHighlights(barId: UUID) async throws(BarServiceError) -> [CrewHighlight]
+    /// Apple Maps places matching `query` in `region`, limited to nightlife, restaurants and breweries.
+    func searchPlaces(query: String, region: MKCoordinateRegion) async throws(BarServiceError) -> [PlaceResult]
+}
 
 final class LiveBarService: BarService {
     private let client: SupabaseClient
 
+    /// Same as the dedupe radius inside `add_bar`.
+    private static let dedupeRadiusM: Double = 30
+
     init(client: SupabaseClient) {
         self.client = client
     }
+
+    func barsInBounds(_ bounds: MapBounds) async throws(BarServiceError) -> [Bar] {
+        do {
+            return try await client
+                .rpc("bars_in_bounds", params: BoundsParams(bounds))
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func nearestBars(lat: Double, lng: Double, radiusM: Double, maxResults: Int) async throws(BarServiceError) -> [NearbyBar] {
+        do {
+            return try await client
+                .rpc("nearest_bars", params: NearestParams(lat: lat, lng: lng, radiusM: radiusM, maxResults: maxResults))
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func addBar(_ bar: NewBar) async throws(BarServiceError) -> AddBarResult {
+        // `add_bar` returns the existing bar on a duplicate without saying so. Whatever was within the
+        // dedupe radius before the call is what it could have matched.
+        let before = try await nearestBars(lat: bar.lat, lng: bar.lng, radiusM: Self.dedupeRadiusM, maxResults: 50)
+        do {
+            let returned: Bar = try await client
+                .rpc("add_bar", params: bar)
+                .execute()
+                .value
+            return before.contains { $0.id == returned.id } ? .alreadyOnMap(returned) : .added(returned)
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func crewHighlights(barId: UUID) async throws(BarServiceError) -> [CrewHighlight] {
+        do {
+            return try await client
+                .rpc("bar_crew_highlights", params: BarIDParams(barId: barId))
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func searchPlaces(query: String, region: MKCoordinateRegion) async throws(BarServiceError) -> [PlaceResult] {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        request.region = region
+        request.resultTypes = .pointOfInterest
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.nightlife, .restaurant, .brewery])
+        do {
+            let response = try await MKLocalSearch(request: request).start()
+            return response.mapItems.compactMap(PlaceResult.init(mapItem:))
+        } catch let error as MKError where error.code == .placemarkNotFound {
+            // MapKit reports "no results" as an error.
+            return []
+        } catch {
+            let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError
+            throw underlying?.domain == NSURLErrorDomain ? .network : .searchFailed
+        }
+    }
+
+    private nonisolated struct BoundsParams: Encodable, Sendable {
+        let minLat: Double
+        let minLng: Double
+        let maxLat: Double
+        let maxLng: Double
+
+        init(_ bounds: MapBounds) {
+            minLat = bounds.minLat
+            minLng = bounds.minLng
+            maxLat = bounds.maxLat
+            maxLng = bounds.maxLng
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case minLat = "min_lat"
+            case minLng = "min_lng"
+            case maxLat = "max_lat"
+            case maxLng = "max_lng"
+        }
+    }
+
+    private nonisolated struct NearestParams: Encodable, Sendable {
+        let lat: Double
+        let lng: Double
+        let radiusM: Double
+        let maxResults: Int
+
+        enum CodingKeys: String, CodingKey {
+            case lat
+            case lng
+            case radiusM = "radius_m"
+            case maxResults = "max_results"
+        }
+    }
+
+    private nonisolated struct BarIDParams: Encodable, Sendable {
+        let barId: UUID
+
+        enum CodingKeys: String, CodingKey {
+            case barId = "bar_id"
+        }
+    }
+
+    private static func map(_ error: any Error) -> BarServiceError {
+        if error is URLError { return .network }
+        if let postgrest = error as? PostgrestError {
+            switch postgrest.message {
+            case "profile_required": return .profileRequired
+            case "invalid_bar_name", "invalid_coordinates": return .invalid
+            default: return .unknown(postgrest.message)
+            }
+        }
+        return .unknown(error.localizedDescription)
+    }
 }
 
-final class MockBarService: BarService {}
+private extension PlaceResult {
+    init?(mapItem: MKMapItem) {
+        guard let name = mapItem.name, !name.isEmpty else { return nil }
+        let coordinate = mapItem.location.coordinate
+        self.init(
+            id: mapItem.identifier?.rawValue ?? "\(name)@\(coordinate.latitude),\(coordinate.longitude)",
+            name: name,
+            address: mapItem.address?.shortAddress ?? mapItem.address?.fullAddress,
+            lat: coordinate.latitude,
+            lng: coordinate.longitude
+        )
+    }
+}
+
+/// For previews and tests. Keeps bars in memory and dedupes like `add_bar`.
+final class MockBarService: BarService {
+    var bars: [Bar]
+    var highlights: [UUID: [CrewHighlight]]
+    var places: [PlaceResult]
+    var latency: Duration
+    var failure: BarServiceError?
+
+    init(
+        bars: [Bar] = Bar.samples,
+        highlights: [UUID: [CrewHighlight]] = [Bar.samples[0].id: CrewHighlight.samples],
+        places: [PlaceResult] = PlaceResult.samples,
+        latency: Duration = .milliseconds(400),
+        failure: BarServiceError? = nil
+    ) {
+        self.bars = bars
+        self.highlights = highlights
+        self.places = places
+        self.latency = latency
+        self.failure = failure
+    }
+
+    func barsInBounds(_ bounds: MapBounds) async throws(BarServiceError) -> [Bar] {
+        try await simulate()
+        return bars.filter { bounds.contains($0.coordinate) }
+    }
+
+    func nearestBars(lat: Double, lng: Double, radiusM: Double, maxResults: Int) async throws(BarServiceError) -> [NearbyBar] {
+        try await simulate()
+        let origin = CLLocation(latitude: lat, longitude: lng)
+        return bars
+            .map { NearbyBar(bar: $0, distanceM: origin.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lng))) }
+            .filter { $0.distanceM <= radiusM }
+            .sorted { $0.distanceM < $1.distanceM }
+            .prefix(maxResults)
+            .map(\.self)
+    }
+
+    func addBar(_ new: NewBar) async throws(BarServiceError) -> AddBarResult {
+        try await simulate()
+        let origin = CLLocation(latitude: new.lat, longitude: new.lng)
+        if let existing = bars.first(where: {
+            $0.name.lowercased() == new.name.lowercased()
+                && origin.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lng)) <= 30
+        }) {
+            return .alreadyOnMap(existing)
+        }
+        let bar = Bar(
+            id: UUID(), name: new.name, address: new.address, lat: new.lat, lng: new.lng,
+            status: .unconfirmed, confirmedAt: nil, createdBy: Profile.sample.id, createdAt: .now
+        )
+        bars.append(bar)
+        return .added(bar)
+    }
+
+    func crewHighlights(barId: UUID) async throws(BarServiceError) -> [CrewHighlight] {
+        try await simulate()
+        return highlights[barId] ?? []
+    }
+
+    func searchPlaces(query: String, region: MKCoordinateRegion) async throws(BarServiceError) -> [PlaceResult] {
+        try await simulate()
+        let query = query.lowercased()
+        return places.filter { $0.name.lowercased().contains(query) || ($0.address?.lowercased().contains(query) ?? false) }
+    }
+
+    private func simulate() async throws(BarServiceError) {
+        try? await Task.sleep(for: latency)
+        if let failure { throw failure }
+    }
+}
+
+extension PlaceResult {
+    static let samples: [PlaceResult] = [
+        PlaceResult(id: "tara", name: "The Tara", address: "Rusland 2", lat: 52.3699, lng: 4.8971),
+        PlaceResult(id: "temple", name: "Temple Bar", address: "Rembrandtplein 32", lat: 52.3660, lng: 4.8963),
+        PlaceResult(id: "shamrock", name: "The Shamrock", address: "Lange Leidsedwarsstraat 82", lat: 52.3628, lng: 4.8845),
+        PlaceResult(id: "brouwerij", name: "Brouwerij 't IJ", address: "Funenkade 7", lat: 52.3667, lng: 4.9264),
+    ]
+}
