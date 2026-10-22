@@ -1,52 +1,55 @@
 import SwiftUI
 
-enum AppTab: Hashable {
-    case map, scan, groups, profile
-}
-
-/// Owns tab selection. Picking Scan never selects the tab: it presents the scanner over the current tab,
-/// so closing the scanner returns the user to where they were.
-@Observable @MainActor
-final class RootModel {
-    private(set) var selectedTab: AppTab = .map
-    var isScannerPresented = false
-
-    func select(_ tab: AppTab) {
-        if tab == .scan {
-            isScannerPresented = true
-        } else {
-            selectedTab = tab
-        }
-    }
-}
-
+/// Picks the part of the app to show from the session phase. Each switch is a plain cross-fade.
 struct RootView: View {
-    @State private var model = RootModel()
+    @Environment(SessionModel.self) private var session
 
     var body: some View {
-        TabView(selection: Binding(get: { model.selectedTab }, set: { model.select($0) })) {
-            Tab("Map", systemImage: "map", value: AppTab.map) {
-                MapPlaceholderView()
-            }
-            Tab("Scan", systemImage: "camera.viewfinder", value: AppTab.scan) {
-                Color.stout.ignoresSafeArea()
-            }
-            Tab("Groups", systemImage: "person.3", value: AppTab.groups) {
-                GroupsPlaceholderView()
-            }
-            Tab("Profile", systemImage: "person.crop.circle", value: AppTab.profile) {
-                ProfilePlaceholderView()
+        ZStack {
+            switch session.phase {
+            case .launching:
+                LaunchView()
+            case .launchFailed(let message):
+                LaunchView(errorMessage: message, retry: session.retry)
+            case .signedOut:
+                OnboardingFlowView()
+            case .needsProfile(let authSession):
+                ProfileSetupFlowView(authSession: authSession)
+            case .settingUp(let profile):
+                SetupStepsFlowView(profile: profile)
+            case .ready(let profile):
+                MainTabView(profile: profile)
             }
         }
-        .tint(.foam)
-        .fullScreenCover(isPresented: $model.isScannerPresented) {
-            ScanPlaceholderView()
-        }
+        .animation(Motion.standard, value: phaseKey)
         .preferredColorScheme(.dark)
+    }
+
+    /// Animates only when the kind of screen changes, not when a profile inside it refreshes.
+    private var phaseKey: Int {
+        switch session.phase {
+        case .launching: 0
+        case .launchFailed: 1
+        case .signedOut: 2
+        case .needsProfile: 3
+        case .settingUp: 4
+        case .ready: 5
+        }
     }
 }
 
-#Preview {
+#Preview("Signed out") {
+    let environment = AppEnvironment.mock()
     RootView()
-        .previewEnvironment()
+        .previewEnvironment(environment)
+        .environment(SessionModel(auth: environment.auth, profiles: environment.profiles, store: environment.store))
+}
+
+#Preview("Signed in") {
+    let environment = AppEnvironment.mockSignedIn()
+    let session = SessionModel(auth: environment.auth, profiles: environment.profiles, store: environment.store)
+    RootView()
+        .previewEnvironment(environment)
+        .environment(session)
+        .task { await session.run() }
 }

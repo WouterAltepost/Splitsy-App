@@ -64,20 +64,33 @@ nonisolated enum Tier: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// The 8 avatar presets. The raw value is what's stored in `profiles.avatar_color`.
+/// The 8 avatar presets. The raw value is what's stored in `profiles.avatar_color`:
+/// uppercase `#RRGGBB`, as the database check requires.
 nonisolated enum AvatarColor: String, Codable, CaseIterable, Sendable {
-    case clay, gold, moss, teal, indigo, violet, rose, taupe
+    case clay = "#B5654A"
+    case gold = "#C9A24B"
+    case moss = "#7FA06A"
+    case teal = "#5F8A8B"
+    case indigo = "#6C7BB5"
+    case violet = "#9A6FB0"
+    case rose = "#B56A86"
+    case taupe = "#8C7B6B"
+
+    /// A readable name for VoiceOver.
+    var accessibilityName: String {
+        switch self {
+        case .clay: "Clay"
+        case .gold: "Gold"
+        case .moss: "Moss"
+        case .teal: "Teal"
+        case .indigo: "Indigo"
+        case .violet: "Violet"
+        case .rose: "Rose"
+        case .taupe: "Taupe"
+        }
+    }
 
     var color: Color {
-        switch self {
-        case .clay: Color(hex: 0xB5654A)
-        case .gold: Color(hex: 0xC9A24B)
-        case .moss: Color(hex: 0x7FA06A)
-        case .teal: Color(hex: 0x5F8A8B)
-        case .indigo: Color(hex: 0x6C7BB5)
-        case .violet: Color(hex: 0x9A6FB0)
-        case .rose: Color(hex: 0xB56A86)
-        case .taupe: Color(hex: 0x8C7B6B)
-        }
+        Color(hex: UInt32(rawValue.dropFirst(), radix: 16) ?? 0)
     }
 }

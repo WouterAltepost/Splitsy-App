@@ -1,0 +1,70 @@
+import Foundation
+
+/// Small bits of state that live on this device only. Never holds a date of birth or anything secret;
+/// the Supabase SDK keeps the session in the keychain itself.
+final class LocalStore {
+    private let defaults: UserDefaults
+    /// Set for ephemeral stores, whose suite is deleted again when the store goes away.
+    private let ephemeralSuiteName: String?
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.ephemeralSuiteName = nil
+    }
+
+    private init(ephemeralSuiteName name: String) {
+        self.defaults = UserDefaults(suiteName: name)!
+        self.ephemeralSuiteName = name
+    }
+
+    isolated deinit {
+        if let ephemeralSuiteName {
+            defaults.removePersistentDomain(forName: ephemeralSuiteName)
+        }
+    }
+
+    /// A store backed by a throwaway suite, for previews and tests.
+    static func ephemeral() -> LocalStore {
+        LocalStore(ephemeralSuiteName: "GSPOT.ephemeral.\(UUID().uuidString)")
+    }
+
+    private enum Key {
+        static let cachedProfile = "gspot.cachedProfile"
+        static let ageConfirmedAt = "gspot.ageConfirmedAt"
+        static let isAgeBlocked = "gspot.isAgeBlocked"
+        static let pendingInviteCode = "gspot.pendingInviteCode"
+    }
+
+    /// The signed-in user's last known profile, so a returning user lands in the app without waiting.
+    var cachedProfile: Profile? {
+        get { defaults.data(forKey: Key.cachedProfile).flatMap { try? decoder.decode(Profile.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? encoder.encode($0) }, forKey: Key.cachedProfile) }
+    }
+
+    /// When the user passed the age gate on this device. Written to `profiles.age_confirmed_at` at profile creation.
+    var ageConfirmedAt: Date? {
+        get { defaults.object(forKey: Key.ageConfirmedAt) as? Date }
+        set { defaults.set(newValue, forKey: Key.ageConfirmedAt) }
+    }
+
+    /// Set when someone picked an under-18 date. Keeps the gate closed across relaunches.
+    var isAgeBlocked: Bool {
+        get { defaults.bool(forKey: Key.isAgeBlocked) }
+        set { defaults.set(newValue, forKey: Key.isAgeBlocked) }
+    }
+
+    /// An invite code from a `gspot://join/<code>` link or the invite step, kept until phase 05 can join it.
+    var pendingInviteCode: String? {
+        get { defaults.string(forKey: Key.pendingInviteCode) }
+        set { defaults.set(newValue, forKey: Key.pendingInviteCode) }
+    }
+
+    /// Clears everything tied to the signed-in account. The age gate result and the block stay:
+    /// they belong to the device's owner, not the account.
+    func clearAccountData() {
+        cachedProfile = nil
+        pendingInviteCode = nil
+    }
+}

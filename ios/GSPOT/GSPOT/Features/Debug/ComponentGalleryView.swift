@@ -12,6 +12,9 @@ struct ComponentGalleryView: View {
     @State private var measuredProgress: CGFloat = 1
     @State private var overlayOpacity: Double = 1
     @State private var countdownTarget = Date.now.addingTimeInterval(12 * 60 + 40)
+    @State private var fieldText = ""
+    @State private var code = "12"
+    @FocusState private var isCodeFocused: Bool
 
     var body: some View {
         ScrollView {
@@ -20,6 +23,7 @@ struct ComponentGalleryView: View {
                 typography
                 buttons
                 cards
+                forms
                 avatars
                 scores
                 chips
@@ -110,6 +114,27 @@ struct ComponentGalleryView: View {
                     Text("Prize: loser buys the first round").textStyle(.callout).foregroundStyle(.foamMuted)
                 }
             }
+        }
+    }
+
+    private var forms: some View {
+        GallerySection("Form fields") {
+            FormField("Email", status: .help("We'll send you a 6-digit code.")) {
+                TextField("you@example.com", text: $fieldText)
+            }
+            FormField("Username", status: .success("@wouter_a is available")) {
+                TextField("username", text: .constant("wouter_a"))
+            }
+            FormField("Username", status: .error("That username is taken.")) {
+                TextField("username", text: .constant("wouter"))
+            }
+            OneTimeCodeField(code: $code, isFocused: $isCodeFocused)
+            HStack(spacing: Spacing.xl) {
+                PintMark().frame(width: 56)
+                PintMark(boundary: 0.22).frame(width: 56)
+                PintMark(boundary: 0.6, showsTarget: false).frame(width: 56)
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 

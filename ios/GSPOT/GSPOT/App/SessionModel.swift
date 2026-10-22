@@ -1,0 +1,180 @@
+import Foundation
+import Observation
+
+/// Decides which part of the app is on screen, from the auth session and the user's profile.
+///
+///     launching → signedOut → needsProfile → settingUp → ready
+///
+/// The launch screen stays up until the SDK has restored (or not) the stored session,
+/// so the wrong screen never flashes.
+@Observable @MainActor
+final class SessionModel {
+    enum Phase: Equatable {
+        /// Restoring the stored session, or loading the profile after sign-in.
+        case launching
+        /// Signed in, but the profile couldn't be loaded and nothing is cached.
+        case launchFailed(String)
+        /// Welcome, age gate, email and code.
+        case signedOut
+        /// Signed in without a profile row yet.
+        case needsProfile(AuthSession)
+        /// Profile just created: location primer and invite step still to go.
+        case settingUp(Profile)
+        case ready(Profile)
+    }
+
+    private(set) var phase: Phase = .launching
+    /// An invite code waiting for phase 05's join flow. Survives relaunches and onboarding.
+    private(set) var pendingInviteCode: String?
+    var isInviteSheetPresented = false
+
+    private let auth: any AuthService
+    private let profiles: any ProfileService
+    private let store: LocalStore
+    private var session: AuthSession?
+    private var profileTask: Task<Void, Never>?
+    /// A link arrived before the user was in the app: show the invite sheet once they get there.
+    private var presentsInviteWhenReady = false
+
+    init(auth: any AuthService, profiles: any ProfileService, store: LocalStore) {
+        self.auth = auth
+        self.profiles = profiles
+        self.store = store
+        self.pendingInviteCode = store.pendingInviteCode
+    }
+
+    var profile: Profile? {
+        switch phase {
+        case .settingUp(let profile), .ready(let profile): profile
+        default: nil
+        }
+    }
+
+    /// Follows session changes for as long as the calling task lives. Call from the root `.task`.
+    func run() async {
+        for await session in auth.sessionChanges() {
+            handle(session)
+        }
+    }
+
+    func retry() {
+        guard let session else { return }
+        loadProfile(for: session)
+    }
+
+    // MARK: Profile setup
+
+    func profileCreated(_ profile: Profile) {
+        store.cachedProfile = profile
+        phase = .settingUp(profile)
+    }
+
+    func finishSetup() {
+        guard case .settingUp(let profile) = phase else { return }
+        // The invite step already showed (and prefilled) any code from a link.
+        presentsInviteWhenReady = false
+        phase = .ready(profile)
+    }
+
+    func profileUpdated(_ profile: Profile) {
+        store.cachedProfile = profile
+        switch phase {
+        case .settingUp: phase = .settingUp(profile)
+        case .ready: phase = .ready(profile)
+        default: break
+        }
+    }
+
+    func signOut() async {
+        await auth.signOut()
+    }
+
+    // MARK: Invites
+
+    /// Handles `gspot://join/<code>`. Before onboarding is done the code waits; afterwards the join sheet opens.
+    func open(_ url: URL) {
+        guard case .join(let code) = DeepLink(url: url) else { return }
+        savePendingInvite(code)
+        if case .ready = phase {
+            isInviteSheetPresented = true
+        } else {
+            presentsInviteWhenReady = true
+        }
+    }
+
+    func savePendingInvite(_ code: String?) {
+        pendingInviteCode = code
+        store.pendingInviteCode = code
+    }
+
+    // MARK: Session handling
+
+    private func handle(_ newSession: AuthSession?) {
+        guard let newSession else {
+            let wasSignedIn = session != nil
+            session = nil
+            profileTask?.cancel()
+            if wasSignedIn {
+                store.clearAccountData()
+                pendingInviteCode = nil
+            }
+            isInviteSheetPresented = false
+            phase = .signedOut
+            return
+        }
+
+        // A token refresh for the same user changes nothing on screen (unless the last load failed: then it retries).
+        if newSession.userId == session?.userId, !isLaunchFailed { return }
+        session = newSession
+        loadProfile(for: newSession)
+    }
+
+    private var isLaunchFailed: Bool {
+        if case .launchFailed = phase { true } else { false }
+    }
+
+    private func loadProfile(for session: AuthSession) {
+        profileTask?.cancel()
+
+        // A returning user goes straight in with the cached profile; the fetch below refreshes it quietly.
+        let cached = store.cachedProfile.flatMap { $0.id == session.userId ? $0 : nil }
+        if let cached {
+            enterApp(with: cached)
+        } else {
+            store.cachedProfile = nil
+            phase = .launching
+        }
+
+        profileTask = Task {
+            do {
+                let profile = try await profiles.fetchProfile(id: session.userId)
+                guard !Task.isCancelled, self.session?.userId == session.userId else { return }
+                if let profile {
+                    store.cachedProfile = profile
+                    if case .settingUp = phase {
+                        phase = .settingUp(profile)
+                    } else {
+                        enterApp(with: profile)
+                    }
+                } else {
+                    store.cachedProfile = nil
+                    phase = .needsProfile(session)
+                }
+            } catch {
+                guard !Task.isCancelled, self.session?.userId == session.userId else { return }
+                // With a cached profile the user is already in; stay there and try again next launch.
+                if cached == nil {
+                    phase = .launchFailed(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func enterApp(with profile: Profile) {
+        phase = .ready(profile)
+        if presentsInviteWhenReady, pendingInviteCode != nil {
+            presentsInviteWhenReady = false
+            isInviteSheetPresented = true
+        }
+    }
+}

@@ -14,6 +14,8 @@ final class AppEnvironment {
     let competitions: any CompetitionService
     let events: any EventService
     let health: any HealthCheckService
+    let location: any LocationService
+    let store: LocalStore
 
     init(
         auth: any AuthService,
@@ -23,7 +25,9 @@ final class AppEnvironment {
         groups: any GroupService,
         competitions: any CompetitionService,
         events: any EventService,
-        health: any HealthCheckService
+        health: any HealthCheckService,
+        location: any LocationService,
+        store: LocalStore
     ) {
         self.auth = auth
         self.profiles = profiles
@@ -33,6 +37,8 @@ final class AppEnvironment {
         self.competitions = competitions
         self.events = events
         self.health = health
+        self.location = location
+        self.store = store
     }
 
     static func live() -> AppEnvironment {
@@ -45,21 +51,39 @@ final class AppEnvironment {
             groups: LiveGroupService(client: client),
             competitions: LiveCompetitionService(client: client),
             events: LiveEventService(client: client),
-            health: LiveHealthCheckService(baseURL: Config.supabaseURL, apiKey: Config.supabaseAnonKey)
+            health: LiveHealthCheckService(baseURL: Config.supabaseURL, apiKey: Config.supabaseAnonKey),
+            location: LiveLocationService(),
+            store: LocalStore()
         )
     }
 
     /// For previews and tests. Never touches the network or `Config`.
-    static func mock(health: any HealthCheckService = MockHealthCheckService()) -> AppEnvironment {
+    static func mock(
+        auth: any AuthService = MockAuthService(),
+        profiles: any ProfileService = MockProfileService(),
+        health: any HealthCheckService = MockHealthCheckService(),
+        location: any LocationService = MockLocationService(),
+        store: LocalStore = .ephemeral()
+    ) -> AppEnvironment {
         AppEnvironment(
-            auth: MockAuthService(),
-            profiles: MockProfileService(),
+            auth: auth,
+            profiles: profiles,
             bars: MockBarService(),
             scans: MockScanService(),
             groups: MockGroupService(),
             competitions: MockCompetitionService(),
             events: MockEventService(),
-            health: health
+            health: health,
+            location: location,
+            store: store
+        )
+    }
+
+    /// A signed-in mock user who already has `Profile.sample`.
+    static func mockSignedIn() -> AppEnvironment {
+        mock(
+            auth: MockAuthService(session: AuthSession(userId: Profile.sample.id, email: "wouter@example.com")),
+            profiles: MockProfileService(profiles: [.sample])
         )
     }
 }
