@@ -18,13 +18,17 @@ final class ProfileModel {
     }
 }
 
-/// The Profile tab: header and Sign out for now. Stats and scan history arrive in phase 06.
+/// The Profile tab: header, scan history and Sign out. Stats arrive in phase 06.
 struct ProfileView: View {
     let profile: Profile
+    /// Changes when the history may be stale (the scanner just closed).
+    var refreshToken = 0
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionModel.self) private var session
     @State private var model: ProfileModel?
+    @State private var history: ScanHistoryModel?
+    @Namespace private var scanTransition
 
     var body: some View {
         NavigationStack {
@@ -32,6 +36,9 @@ struct ProfileView: View {
                 VStack(spacing: Spacing.l) {
                     header
                     statsPlaceholder
+                    if let history {
+                        ScanHistoryGrid(model: history, namespace: scanTransition)
+                    }
                     signOutButton
                 }
                 .padding(.horizontal, Spacing.screen)
@@ -40,6 +47,11 @@ struct ProfileView: View {
             .screenBackground()
             .navigationTitle("Profile")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: Scan.self) { scan in
+                ScanDetailView(scan: scan, service: environment.scans)
+                    .navigationTransition(.zoom(sourceID: scan.id, in: scanTransition))
+            }
+            .refreshable { await history?.load() }
             #if DEBUG
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -55,7 +67,9 @@ struct ProfileView: View {
         }
         .onAppear {
             if model == nil { model = ProfileModel(session: session) }
+            if history == nil { history = ScanHistoryModel(service: environment.scans, userId: profile.id) }
         }
+        .task(id: "\(history == nil)-\(refreshToken)") { await history?.load() }
     }
 
     private var header: some View {
@@ -84,10 +98,10 @@ struct ProfileView: View {
                     .foregroundStyle(.foamMuted)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    Text("Your splits will show here")
+                    Text("Your stats will show here")
                         .textStyle(.headline)
                         .foregroundStyle(.foam)
-                    Text("Personal best, perfect splits and your scan history, once you start scanning.")
+                    Text("Personal best, perfect splits and your recent average, once you start scanning.")
                         .textStyle(.callout)
                         .foregroundStyle(.foamMuted)
                 }

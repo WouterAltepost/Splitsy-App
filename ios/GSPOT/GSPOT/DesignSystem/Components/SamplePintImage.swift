@@ -14,6 +14,13 @@ struct SamplePintImage: View {
     /// The middle of the fake G.
     static let targetY = 0.43
 
+    /// The drawing as a 3:4 bitmap, for previews and DEBUG screens that need a "photo".
+    static var uiImage: UIImage {
+        let renderer = ImageRenderer(content: SamplePintImage().frame(width: 600, height: 800))
+        renderer.scale = 1
+        return renderer.uiImage ?? UIImage()
+    }
+
     private let liquidTopY = 0.30
 
     var body: some View {

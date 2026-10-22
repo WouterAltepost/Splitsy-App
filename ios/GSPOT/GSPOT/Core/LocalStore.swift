@@ -35,6 +35,7 @@ final class LocalStore {
         static let ageConfirmedAt = "gspot.ageConfirmedAt"
         static let isAgeBlocked = "gspot.isAgeBlocked"
         static let pendingInviteCode = "gspot.pendingInviteCode"
+        static let hasSeenCameraPrimer = "gspot.hasSeenCameraPrimer"
     }
 
     /// The signed-in user's last known profile, so a returning user lands in the app without waiting.
@@ -59,6 +60,12 @@ final class LocalStore {
     var pendingInviteCode: String? {
         get { defaults.string(forKey: Key.pendingInviteCode) }
         set { defaults.set(newValue, forKey: Key.pendingInviteCode) }
+    }
+
+    /// Set once the camera primer has been shown, so it appears on the first scan only.
+    var hasSeenCameraPrimer: Bool {
+        get { defaults.bool(forKey: Key.hasSeenCameraPrimer) }
+        set { defaults.set(newValue, forKey: Key.hasSeenCameraPrimer) }
     }
 
     /// Clears everything tied to the signed-in account. The age gate result and the block stay:

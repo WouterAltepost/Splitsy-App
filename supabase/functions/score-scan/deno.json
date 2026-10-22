@@ -1,0 +1,12 @@
+{
+  "imports": {
+    "@anthropic-ai/sdk": "npm:@anthropic-ai/sdk@0.137.0",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.118.0",
+    "@std/assert": "jsr:@std/assert@1.0.13",
+    "@std/encoding/base64": "jsr:@std/encoding@1.0.10/base64"
+  },
+  "tasks": {
+    "test": "deno test --allow-env score_test.ts",
+    "check": "deno check index.ts score_test.ts"
+  }
+}

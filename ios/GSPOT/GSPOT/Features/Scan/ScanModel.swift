@@ -1,0 +1,252 @@
+import AVFoundation
+import CoreLocation
+import UIKit
+
+/// Where the user says they are. Sent as `bar_id`; the server decides `at_bar` from the distance.
+enum BarChoice: Equatable {
+    case locating
+    case bar(Bar)
+    case notAtBar
+
+    var bar: Bar? {
+        if case .bar(let bar) = self { bar } else { nil }
+    }
+}
+
+/// The scanner's state machine: `idle → capturing → preview → uploading → analysing → result | rejected | failed`.
+/// `primer` and `cameraDenied` come before `idle` when the camera isn't allowed yet.
+@Observable @MainActor
+final class ScanModel {
+    enum Phase: Equatable {
+        case starting
+        case primer
+        case cameraDenied
+        case idle
+        case capturing
+        case preview
+        case uploading
+        case analysing
+        case result(Scan, ScanDisplay?)
+        case rejected(Scan)
+        case failed(ScanServiceError)
+
+        /// Phases that show the bare photo behind their controls. Analysing and result draw their own.
+        var showsPlainPhoto: Bool {
+            switch self {
+            case .preview, .rejected, .failed: true
+            default: false
+            }
+        }
+    }
+
+    /// One photo on its way to a score. Survives a failure, so Retry reuses the same id.
+    private struct Attempt {
+        let clientScanId = UUID()
+        let image: UIImage
+        var jpeg: Data?
+        var photoPath: String?
+    }
+
+    private(set) var phase: Phase = .starting
+    private(set) var barChoice: BarChoice = .locating
+    private(set) var cooldownUntil: Date?
+    private(set) var isNightlyLimitReached = false
+    private(set) var cameraUnavailable = false
+    private(set) var captureError: String?
+    private(set) var shutterCount = 0
+    var isBarPickerPresented = false
+
+    let camera: CameraController
+    let barService: any BarService
+    private let scans: any ScanService
+    private let location: any LocationService
+    private let store: LocalStore
+    private let userId: UUID
+    private var attempt: Attempt?
+    private(set) var lastLocation: CLLocation?
+
+    /// How far the scanner looks for known bars.
+    static let nearbyRadiusM: Double = 150
+
+    init(
+        scans: any ScanService,
+        bars: any BarService,
+        location: any LocationService,
+        store: LocalStore,
+        userId: UUID,
+        camera: CameraController = CameraController()
+    ) {
+        self.scans = scans
+        self.barService = bars
+        self.location = location
+        self.store = store
+        self.userId = userId
+        self.camera = camera
+    }
+
+    var photo: UIImage? { attempt?.image }
+
+    func isCoolingDown(at date: Date) -> Bool {
+        if let cooldownUntil { cooldownUntil > date } else { false }
+    }
+
+    // MARK: Lifecycle
+
+    func start() async {
+        switch CameraController.authorization {
+        case .authorized:
+            await enterIdle()
+        case .notDetermined:
+            if store.hasSeenCameraPrimer {
+                await requestCamera()
+            } else {
+                phase = .primer
+            }
+        default:
+            phase = .cameraDenied
+        }
+        async let allowance: Void = refreshAllowance()
+        async let bar: Void = locateBar()
+        _ = await (allowance, bar)
+    }
+
+    func stop() {
+        camera.stop()
+    }
+
+    /// From the primer's button.
+    func requestCamera() async {
+        store.hasSeenCameraPrimer = true
+        if await CameraController.requestAccess() {
+            await enterIdle()
+        } else {
+            phase = .cameraDenied
+        }
+    }
+
+    private func enterIdle() async {
+        phase = .idle
+        do throws(CameraError) {
+            try await camera.start()
+            cameraUnavailable = false
+        } catch .denied {
+            phase = .cameraDenied
+        } catch {
+            cameraUnavailable = true
+        }
+    }
+
+    private func refreshAllowance() async {
+        guard let allowance = try? await scans.allowance() else { return }
+        cooldownUntil = allowance.cooldownUntil
+        isNightlyLimitReached = allowance.attemptsLeft == 0
+    }
+
+    /// Picks the nearest known bar within 150 m; otherwise "Not at a bar" until the user picks one.
+    func locateBar() async {
+        guard let fix = await location.currentLocation() else {
+            barChoice = .notAtBar
+            return
+        }
+        lastLocation = fix
+        let nearest = try? await barService.nearestBars(
+            lat: fix.coordinate.latitude, lng: fix.coordinate.longitude, radiusM: Self.nearbyRadiusM, maxResults: 1
+        )
+        // Don't overwrite a choice the user made while this was loading.
+        guard barChoice == .locating else { return }
+        barChoice = nearest?.first.map { .bar($0.bar) } ?? .notAtBar
+    }
+
+    func choose(_ choice: BarChoice) {
+        barChoice = choice
+        isBarPickerPresented = false
+    }
+
+    // MARK: Capture
+
+    func shutter() async {
+        guard phase == .idle, !isCoolingDown(at: .now), !isNightlyLimitReached else { return }
+        captureError = nil
+        phase = .capturing
+        shutterCount += 1
+        do throws(CameraError) {
+            let image = try await camera.capturePhoto()
+            attempt = Attempt(image: image)
+            phase = .preview
+        } catch {
+            captureError = error.errorDescription
+            phase = .idle
+        }
+    }
+
+    /// DEBUG builds: a library photo stands in for the camera, so it doesn't need camera access.
+    func usePickedPhoto(_ image: UIImage) {
+        guard [.idle, .primer, .cameraDenied].contains(phase) else { return }
+        attempt = Attempt(image: image)
+        phase = .preview
+    }
+
+    func retake() async {
+        attempt = nil
+        await enterIdle()
+    }
+
+    // MARK: Upload and score
+
+    func use() async {
+        guard phase == .preview || isFailed else { return }
+        await submit()
+    }
+
+    /// From the failed screen: same `client_scan_id`, same photo; re-uploads only if the upload never finished.
+    func retry() async {
+        guard isFailed else { return }
+        await submit()
+    }
+
+    private var isFailed: Bool {
+        if case .failed = phase { true } else { false }
+    }
+
+    private func submit() async {
+        guard var current = attempt else { return }
+        phase = .uploading
+        do throws(ScanServiceError) {
+            if current.jpeg == nil {
+                current.jpeg = try scans.prepareJPEG(current.image)
+            }
+            if current.photoPath == nil, let jpeg = current.jpeg {
+                current.photoPath = try await scans.upload(jpeg, clientScanId: current.clientScanId, userId: userId)
+            }
+            attempt = current
+            guard let photoPath = current.photoPath else { return }
+
+            phase = .analysing
+            // A fresh fix where possible: the server checks the distance to the bar with it.
+            let fix = await location.currentLocation() ?? lastLocation
+            let request = ScoreRequest(
+                clientScanId: current.clientScanId,
+                photoPath: photoPath,
+                barId: barChoice.bar?.id,
+                lat: fix?.coordinate.latitude,
+                lng: fix?.coordinate.longitude,
+                timezone: TimeZone.current.identifier
+            )
+            switch try await scans.score(request) {
+            case .scored(let scan, let display, let until):
+                cooldownUntil = until
+                phase = .result(scan, display)
+            case .rejected(let scan):
+                phase = .rejected(scan)
+            case .limited(let until, let isNightly):
+                cooldownUntil = isNightly ? nil : until
+                isNightlyLimitReached = isNightly
+                attempt = nil
+                await enterIdle()
+            }
+        } catch {
+            attempt = current
+            phase = .failed(error)
+        }
+    }
+}

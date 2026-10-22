@@ -1,6 +1,6 @@
 # GSPOT backend API reference
 
-What the iOS app can read, write and call. Written in phase 01. **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
+What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
 
 - Schema and policies: `supabase/migrations/`
 - Tests: `supabase/tests/` (run with `supabase test db`)
@@ -257,9 +257,46 @@ One row per **current** group member, including members with 0 nights. Ordered b
   - Use `upsert: false`. Clients can't update or delete objects.
   - If a retry returns "already exists", treat it as uploaded.
 - **Read:** your own photos, or photos of anyone you share a group with. Show them through **signed URLs** (`createSignedURL`) and cache them.
-- **`scans.photo_path`:** SPEC section 8 writes it as `scans/<uid>/<client_scan_id>.jpg`. Phase 04 decides the exact format the function stores. Strip the `scans/` bucket prefix before calling the Storage API, which takes the key relative to the bucket.
+- **`scans.photo_path`** is stored as `scans/<uid>/<client_scan_id>.jpg` (SPEC section 8), lowercase. Strip the `scans/` bucket prefix before calling the Storage API, which takes the key relative to the bucket (`Scan.storageKey` in the app).
 
-## 5. Realtime
+## 5. Edge function `score-scan`
+
+`POST /functions/v1/score-scan`, with the user's JWT as `Authorization: Bearer …`. The function checks the JWT itself (`verify_jwt = false` in `config.toml`, so both legacy and new signing keys work) and writes `scans` with the service role. Code: `supabase/functions/score-scan/`; every tunable value is in `config.ts`.
+
+### Preflight
+
+`{ "preflight": true, "timezone": "Europe/Amsterdam" }` → `200 { "cooldown_until": iso|null, "attempts_left": int }`. Nothing is scored or stored. The scanner calls it when it opens.
+
+### Score
+
+Request:
+
+```json
+{ "client_scan_id": "uuid", "photo_path": "scans/<uid>/<client_scan_id>.jpg",
+  "bar_id": "uuid|null", "lat": 52.37, "lng": 4.89, "timezone": "Europe/Amsterdam" }
+```
+
+`lat`/`lng` are both set or both null. Upload the photo first.
+
+| Status | Body | Meaning |
+|---|---|---|
+| 200 | `{ scan, display, cooldown_until }` | `scan.status` is `scored` (with `display`) or `rejected` (`display` null, `scan.reject_reason` set). |
+| 429 | `{ retry_after_seconds, reason }` | `reason` is `cooldown` (20 min after the last scored scan) or `nightly_limit` (30 attempts per night, rejected and failed included). |
+| 502 | `{ error: "scoring_unavailable", message, scan }` | The model call failed (timeout, API error, refusal, bad output). A `failed` row is stored. |
+| 400 | `{ error, message }` | `invalid_request`, `invalid_timezone`, `unknown_bar`, `profile_required` |
+| 401 / 403 / 404 / 409 | `{ error, message }` | `unauthorized` / `photo_not_owned` (path isn't `scans/<you>/<client_scan_id>.jpg`) / `photo_not_found` / `client_scan_id_taken` (someone else's id) |
+
+`display` = `{ tier_label, message, offset_percent }`, for example `{ "Solid", "Overshot: the line is 18% of a G below the split", 18 }`. The app's `ScanCopy` builds the same message from a row for history.
+
+**Idempotency and retry:** sending the same `client_scan_id` again returns the stored `scored` or `rejected` row unchanged. A `failed` row is **scored again in place** (same id, `created_at` reset), so Retry reuses the id and doesn't need a new upload.
+
+**`measurements`** holds the model's raw output (SPEC 5.2 fields). Scored rows also get `measurements.derived = { target_y, g_h }`, so the app draws the target line without repeating the scoring math.
+
+**Other behaviour:** `night_key` is computed from the request time in `timezone` (nights start at 06:00). `at_bar` = distance to `bar_id` ≤ 150 m (false without a location). The first scored scan with `at_bar = true` confirms an unconfirmed bar.
+
+**Model call:** structured outputs (`output_config.format` with the SPEC 5.2 schema), not forced tool use, because the default model `claude-sonnet-5-5` rejects forced `tool_choice`. Secrets: `ANTHROPIC_API_KEY` (required), `SCORING_MODEL` (default `claude-sonnet-5-5`), `SCORING_EFFORT` (default `medium`). 30 s timeout, one retry, and Anthropic's server-side refusal fallback (`fallbacks: "default"`).
+
+## 6. Realtime
 
 These tables are in the `supabase_realtime` publication: `scans`, `events`, `event_rsvps`, `group_members`.
 
@@ -273,7 +310,7 @@ These tables are in the `supabase_realtime` publication: `scans`, `events`, `eve
 
 ---
 
-## 6. Deviations from SPEC section 6 (and why)
+## 7. Deviations from SPEC section 6 (and why)
 
 | Change | Why |
 |---|---|
@@ -291,7 +328,16 @@ These tables are in the `supabase_realtime` publication: `scans`, `events`, `eve
 | Member limit (20) and bar dedupe radius (30 m) are constants inside `join_group_by_code` and `add_bar` | Database rules, not used by the edge function. `config.ts` stays for scoring and rate limits. |
 | Extra indexes: `bars(lat,lng)`, `scans(user_id, created_at desc)`, `group_members(user_id)`, `competitions(group_id, ends_at desc)`, `events(group_id, starts_at)`, `event_rsvps(user_id)` | Query paths used by the RPCs and the app. |
 
-## 7. Adding migrations later
+### Phase 04 deviations
+
+| Change | Why |
+|---|---|
+| Structured outputs instead of forced `tool_choice` | `claude-sonnet-5-5` returns a 400 on forced tool use. Same schema, same guarantee of valid JSON. |
+| Retrying a `failed` scan re-scores the same row | Otherwise Retry with the same `client_scan_id` would only get the failed row back. |
+| `measurements.derived` | The app needs `target_y` to draw the overlay, and scoring math stays server-side. |
+| Preflight request | The shutter can show the cooldown before a photo is taken and uploaded. |
+
+## 8. Adding migrations later
 
 - Never edit an applied migration; add a new file.
 - New functions in `public` are **not** executable by `anon` or `PUBLIC`, but **are** executable by `authenticated` by default. Internal helpers should `revoke execute ... from authenticated`.

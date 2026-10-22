@@ -10,9 +10,15 @@ enum AppTab: Hashable {
 final class MainTabModel {
     private(set) var selectedTab: AppTab
     var isScannerPresented = false
+    /// Bumped whenever the scanner closes, so screens that list scans refresh.
+    private(set) var scannerClosedCount = 0
 
     init(selectedTab: AppTab = .map) {
         self.selectedTab = selectedTab
+    }
+
+    func scannerDidClose() {
+        scannerClosedCount += 1
     }
 
     func select(_ tab: AppTab) {
@@ -29,6 +35,7 @@ struct MainTabView: View {
     let profile: Profile
 
     @Environment(SessionModel.self) private var session
+    @Environment(AppEnvironment.self) private var environment
     @State private var model: MainTabModel
 
     init(profile: Profile, initialTab: AppTab = .map) {
@@ -50,12 +57,20 @@ struct MainTabView: View {
                 GroupsPlaceholderView()
             }
             Tab("Profile", systemImage: "person.crop.circle", value: AppTab.profile) {
-                ProfileView(profile: profile)
+                ProfileView(profile: profile, refreshToken: model.scannerClosedCount)
             }
         }
         .tint(.foam)
-        .fullScreenCover(isPresented: $model.isScannerPresented) {
-            ScanPlaceholderView()
+        .fullScreenCover(isPresented: $model.isScannerPresented, onDismiss: model.scannerDidClose) {
+            ScanFlowView(
+                model: ScanModel(
+                    scans: environment.scans,
+                    bars: environment.bars,
+                    location: environment.location,
+                    store: environment.store,
+                    userId: profile.id
+                )
+            )
         }
         .sheet(isPresented: $session.isInviteSheetPresented) {
             if let code = session.pendingInviteCode {

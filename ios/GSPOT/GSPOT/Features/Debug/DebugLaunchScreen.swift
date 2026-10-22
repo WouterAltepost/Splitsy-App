@@ -1,4 +1,5 @@
 #if DEBUG
+import CoreLocation
 import MapKit
 import SwiftUI
 
@@ -7,7 +8,8 @@ import SwiftUI
 ///     xcrun simctl launch booted com.altepost.GSPOT -GSPOTScreen gallery
 ///
 /// Values: `gallery`, `debug`, `scan`, `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
-/// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`.
+/// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
+/// `scanResult`, `scanPerfect`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
     case gallery, debug, scan
@@ -15,6 +17,7 @@ enum DebugLaunchScreen: String {
     case welcome, age, blocked, email, code
     case profileSetup, location, invite, profile, inviteSheet
     case map, mapDenied, barSheet, barSheetEmpty, addBar
+    case scanResult, scanPerfect, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -57,7 +60,7 @@ private struct DebugLaunchScreenHost: View {
         case .debug:
             NavigationStack { DebugSettingsView(model: DebugSettingsModel(health: liveEnvironment.health)) }
         case .scan:
-            ScanPlaceholderView()
+            ScanFlowView(model: ScanModel(scans: mock.scans, bars: mock.bars, location: MockLocationService(permission: .allowed), store: mock.store, userId: Profile.sample.id))
         case .launch:
             LaunchView()
         case .launchFailed:
@@ -111,7 +114,54 @@ private struct DebugLaunchScreenHost: View {
                         onFinish: { _ in }
                     )
                 }
+        case .scanResult:
+            ScanResultView(scan: .sample(), display: nil, photo: SamplePintImage.uiImage, onDone: {})
+                .screenBackground()
+        case .scanPerfect:
+            ScanResultView(scan: .perfectSample, display: nil, photo: SamplePintImage.uiImage, onDone: {})
+                .screenBackground()
+        case .scanRejected, .scanFailed:
+            ScanFlowView(model: DebugScanFlow.model(rejected: screen == .scanRejected, environment: mock))
+        case .scanDetail:
+            NavigationStack { ScanDetailView(scan: .sample(), service: mock.scans) }
+        case .profileHistory:
+            MainTabView(profile: .sample, initialTab: .profile)
+                .task { await session?.run() }
+        case .barPicker:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    BarPickerSheet(
+                        model: BarPickerModel(barService: mock.bars, location: CLLocation(latitude: 52.3699, longitude: 4.8971)),
+                        current: .bar(Bar.samples[0]),
+                        onChoose: { _ in }
+                    )
+                }
+        case .cameraPrimer:
+            CameraPrimerView {}
         }
+    }
+}
+/// Drives a mock scanner straight to the rejected or failed screen, with the sample photo.
+@MainActor
+enum DebugScanFlow {
+    static func model(rejected: Bool, environment: AppEnvironment) -> ScanModel {
+        let scans = MockScanService(
+            outcomes: [rejected ? .success(.rejected(.rejectedSample)) : .failure(.scoringUnavailable)],
+            latency: .zero
+        )
+        let model = ScanModel(
+            scans: scans,
+            bars: environment.bars,
+            location: MockLocationService(permission: .allowed),
+            store: environment.store,
+            userId: Profile.sample.id
+        )
+        Task {
+            await model.start()
+            model.usePickedPhoto(SamplePintImage.uiImage)
+            await model.use()
+        }
+        return model
     }
 }
 #endif

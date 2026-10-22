@@ -62,6 +62,7 @@ final class AppEnvironment {
         auth: any AuthService = MockAuthService(),
         profiles: any ProfileService = MockProfileService(),
         bars: any BarService = MockBarService(),
+        scans: any ScanService = MockScanService(),
         health: any HealthCheckService = MockHealthCheckService(),
         location: any LocationService = MockLocationService(),
         store: LocalStore = .ephemeral()
@@ -70,7 +71,7 @@ final class AppEnvironment {
             auth: auth,
             profiles: profiles,
             bars: bars,
-            scans: MockScanService(),
+            scans: scans,
             groups: MockGroupService(),
             competitions: MockCompetitionService(),
             events: MockEventService(),

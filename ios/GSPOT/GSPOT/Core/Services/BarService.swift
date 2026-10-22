@@ -110,6 +110,8 @@ protocol BarService: AnyObject {
     func crewHighlights(barId: UUID) async throws(BarServiceError) -> [CrewHighlight]
     /// Apple Maps places matching `query` in `region`, limited to nightlife, restaurants and breweries.
     func searchPlaces(query: String, region: MKCoordinateRegion) async throws(BarServiceError) -> [PlaceResult]
+    /// Apple Maps nightlife places within `radiusM` of a point, for the scanner's bar picker.
+    func nearbyPlaces(around coordinate: CLLocationCoordinate2D, radiusM: Double) async throws(BarServiceError) -> [PlaceResult]
 }
 
 final class LiveBarService: BarService {
@@ -181,6 +183,20 @@ final class LiveBarService: BarService {
             return response.mapItems.compactMap(PlaceResult.init(mapItem:))
         } catch let error as MKError where error.code == .placemarkNotFound {
             // MapKit reports "no results" as an error.
+            return []
+        } catch {
+            let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError
+            throw underlying?.domain == NSURLErrorDomain ? .network : .searchFailed
+        }
+    }
+
+    func nearbyPlaces(around coordinate: CLLocationCoordinate2D, radiusM: Double) async throws(BarServiceError) -> [PlaceResult] {
+        let request = MKLocalPointsOfInterestRequest(center: coordinate, radius: radiusM)
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.nightlife])
+        do {
+            let response = try await MKLocalSearch(request: request).start()
+            return response.mapItems.compactMap(PlaceResult.init(mapItem:))
+        } catch let error as MKError where error.code == .placemarkNotFound {
             return []
         } catch {
             let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError
@@ -322,6 +338,12 @@ final class MockBarService: BarService {
         try await simulate()
         let query = query.lowercased()
         return places.filter { $0.name.lowercased().contains(query) || ($0.address?.lowercased().contains(query) ?? false) }
+    }
+
+    func nearbyPlaces(around coordinate: CLLocationCoordinate2D, radiusM: Double) async throws(BarServiceError) -> [PlaceResult] {
+        try await simulate()
+        let origin = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        return places.filter { origin.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lng)) <= radiusM }
     }
 
     private func simulate() async throws(BarServiceError) {
