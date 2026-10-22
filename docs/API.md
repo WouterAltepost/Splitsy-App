@@ -1,0 +1,298 @@
+# GSPOT backend API reference
+
+What the iOS app can read, write and call. Written in phase 01. **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
+
+- Schema and policies: `supabase/migrations/`
+- Tests: `supabase/tests/` (run with `supabase test db`)
+
+---
+
+## 1. Conventions
+
+**Auth.** Every table and RPC requires a signed-in user (role `authenticated`). The `anon` role has no access to anything. The `service_role` (edge functions only) bypasses RLS.
+
+**JSON keys** are snake_case. Swift models use explicit `CodingKeys` (see CLAUDE.md).
+
+**Timestamps** are `timestamptz`, serialized as ISO 8601 in UTC. Display them in the device time zone. `night_key` is a plain `date` (`"2026-10-22"`).
+
+**Return shapes in supabase-swift:**
+- An RPC that returns a single row type (`returns groups`, `returns bars`, `returns competitions`) decodes as **one object**.
+- An RPC that `returns table (...)` or `returns setof ...` decodes as an **array**, even when it always has exactly one row (for example `profile_stats`).
+- `returns text` decodes as a JSON string. `returns void` returns an empty body.
+
+**Errors.** RPCs raise a stable snake_case `message`. PostgREST wraps it as `{ "code", "message", "details", "hint" }`. Map `message` to user-facing copy.
+
+| `code` | HTTP | Meaning |
+|---|---|---|
+| `42501` | 403 | Not allowed: `not_authenticated`, `not_a_member`, `not_group_owner`, `not_allowed`. A table write that RLS rejects also gives `42501` (message `new row violates row-level security policy ...` or `permission denied for table ...`). |
+| `P0001` | 400 | Business rule; see each RPC (`group_full`, `invalid_invite_code`, ...). |
+| `23505` | 409 | Unique violation, for example a username that is already taken. |
+| `23514` | 400 | Check constraint failed (a field is too long, has a bad format, ...). |
+
+**Updates that RLS filters out** don't error; they affect 0 rows. If you need to know whether an update worked, use `.select()` to get the updated rows back.
+
+---
+
+## 2. Tables
+
+✓ means allowed for the signed-in user; the "Who" column narrows it further via RLS.
+
+### `profiles`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | = `auth.users.id` |
+| `username` | text | unique, `^[a-z0-9_]{3,20}$` |
+| `display_name` | text | 1–40 characters |
+| `avatar_color` | text | uppercase hex `#RRGGBB`, one of the 8 presets in DESIGN.md |
+| `age_confirmed_at` | timestamptz | defaults to `now()` on insert |
+| `created_at` | timestamptz | |
+
+| Op | Who | Columns |
+|---|---|---|
+| select | any signed-in user | all |
+| insert | own row (`id = auth.uid()`) | `id, username, display_name, avatar_color, age_confirmed_at` |
+| update | own row | `username, display_name, avatar_color` only |
+
+- Create the profile with **insert**, edit it with **update**. **Don't upsert:** an upsert also tries to update `id` and `age_confirmed_at`, which the column grants refuse.
+- To check username availability: `select id from profiles where username = $1`. An insert with a taken name fails with `23505`.
+
+### `bars`
+
+`id, name, address, lat, lng, status ('unconfirmed'|'confirmed'), confirmed_at, created_by, created_at`
+
+- **Read:** any signed-in user.
+- **Write:** none for the client. Use `add_bar`. Confirmation is done by `score-scan`.
+
+### `scans`
+
+`id, client_scan_id, user_id, bar_id, photo_path, lat, lng, distance_to_bar_m, at_bar, timezone, night_key, status ('scored'|'rejected'|'failed'), reject_reason, mode ('branded'|'unbranded'), measurements (jsonb), offset_ratio, direction ('on'|'above'|'below'), score (0–100), tier ('perfect'|'excellent'|'good'|'decent'|'miss'), model, created_at`
+
+- **Read:** your own scans, plus scans of anyone you share a group with. This includes their rejected and failed scans, so filter `status = 'scored'` for lists.
+- **Write:** none for the client. Only the `score-scan` edge function writes, with the service role.
+- **Invariants:**
+  - A `scored` row always has `score`, `mode`, `direction` and `tier`.
+  - A `rejected` row always has `reject_reason`.
+
+### `groups`
+
+`id, name (1–30), emoji, invite_code (6 chars), created_by, created_at`
+
+- **Read:** members only.
+- **Write:** RPCs only.
+
+### `group_members`
+
+`group_id, user_id, role ('owner'|'member'), joined_at`
+
+- Primary key is `(group_id, user_id)`. Exactly one owner per group.
+- **Read:** members of that group.
+- **Write:** RPCs only.
+
+### `competitions`
+
+`id, group_id, title (1–60), prize_text (1–140), starts_at, ends_at, top_n (1–10), min_nights (1..top_n), created_by, created_at`
+
+| Op | Who | Columns |
+|---|---|---|
+| select | group members | all |
+| insert | — | use `create_competition` |
+| update | creator, only while `starts_at > now()` (the new `starts_at` must also be in the future) | `title, prize_text, starts_at, ends_at, top_n, min_nights` |
+| delete | creator | — |
+
+- **Status is computed from time** (there is no status column):
+  - upcoming: `now < starts_at`
+  - active: `starts_at <= now < ends_at`
+  - ended: `now >= ends_at`
+- **Active or upcoming** for a group: `group_id = X and ends_at > now()` (at most one row).
+- **Past:** `ends_at <= now()`, ordered by `ends_at desc`.
+
+### `events`
+
+`id, group_id, created_by, title (default 'Pints', 1–60), bar_id, location_text (≤120), starts_at, note (≤200), cancelled_at, created_at`
+
+| Op | Who | Columns |
+|---|---|---|
+| select | group members | all |
+| insert | group members | `id` (optional), `group_id, title, bar_id, location_text, starts_at, note`. `created_by` defaults to the caller and must equal it. |
+| update | creator | `title, bar_id, location_text, starts_at, note, cancelled_at` |
+| delete | creator | — |
+
+- `bar_id` and `location_text` can't both be set. Both null is allowed.
+- **Cancel:** `update events set cancelled_at = now()`.
+- **On insert, a trigger RSVPs the creator as `going`.** The app doesn't need to do this itself.
+
+### `event_rsvps`
+
+`event_id, user_id, status ('going'|'declined'), created_at, updated_at`
+
+- **Read:** members of the event's group.
+- **Insert, update and delete:** your own row only, only as a member, and not on a cancelled event.
+- **Upsert** with `onConflict: "event_id,user_id"`. `updated_at` is set by a trigger.
+- **"No reply"** = group members without a row.
+
+### Useful direct queries (PostgREST)
+
+- **My groups with members and the current competition:**
+  `groups?select=*,group_members(user_id,role,joined_at,profiles(*)),competitions(*)`, filtering `competitions.ends_at > now` client-side or with `competitions.ends_at=gt.<iso>`. RLS returns only your groups.
+- **Recent splits for a group:**
+  - `scans?select=*,profiles(*),bars(name)&status=eq.scored&user_id=in.(<member ids>)&order=created_at.desc&limit=30`
+  - A scan that counted in a competition: `status = scored`, `at_bar = true`, `created_at` in `[starts_at, ends_at)`, `user_id` = that member.
+- **Profile history:** `scans?user_id=eq.<me>&status=eq.scored&order=created_at.desc`.
+
+---
+
+## 3. RPCs
+
+Call as `client.rpc("<name>", params: [...])`. The parameter names below are the JSON keys.
+
+### Groups
+
+#### `create_group(name text, emoji text) → groups` (one object)
+
+- Creates the group with a fresh invite code. The caller becomes the owner.
+- Errors: `profile_required`, `invalid_group_name` (1–30 after trimming), `invalid_emoji`.
+
+#### `group_preview_by_code(code text) → [{ id, name, emoji, member_count, is_member }]`
+
+- For the join confirmation sheet ("Join 🍺 Crew? 5 members").
+- Returns 0 rows when the code is unknown.
+- The code is case- and whitespace-insensitive.
+
+#### `join_group_by_code(code text) → groups` (one object)
+
+- Case- and whitespace-insensitive.
+- **Idempotent:** an existing member just gets the group back, even when the group is full.
+- Errors: `profile_required`, `invalid_invite_code`, `group_full` (20 members).
+
+#### `leave_group(group_id uuid) → void`
+
+- If the owner leaves, the longest-standing member becomes owner.
+- If nobody is left, the group (with its competitions and events) is deleted.
+- The same happens when a member's account is deleted.
+- Errors: `not_a_member`.
+
+#### `remove_member(group_id uuid, user_id uuid) → void`
+
+- Owner only.
+- Errors: `not_group_owner`, `cannot_remove_self` (use `leave_group`), `member_not_found`.
+
+#### `regenerate_invite_code(group_id uuid) → text` (the new code)
+
+- Owner only.
+- Errors: `not_group_owner`.
+
+**Invite codes** are 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
+
+### Bars
+
+#### `bars_in_bounds(min_lat, min_lng, max_lat, max_lng) → [bars]`
+
+- Bars inside the visible region.
+- Confirmed bars come first, then newest. Capped at 500.
+- No anti-meridian handling (not needed for the MVP).
+
+#### `nearest_bars(lat, lng, radius_m = 150, max_results = 5) → [bar columns + distance_m]`
+
+- Haversine distance in metres, nearest first.
+- `radius_m` is clamped to 1–50000 and `max_results` to 1–50.
+
+#### `add_bar(name text, address text|null, lat, lng) → bars` (one object)
+
+- Inserts an unconfirmed bar.
+- **Dedupe:** if a bar with the same name (case-insensitive, whitespace collapsed) exists within **30 m**, that bar is returned instead and nothing is inserted.
+- Errors: `profile_required`, `invalid_bar_name` (1–120), `invalid_coordinates`.
+
+#### `bar_crew_highlights(bar_id uuid) → [{ scan_id, user_id, username, display_name, avatar_color, score, tier, mode, photo_path, created_at }]`
+
+- "Your crew's best here": up to 3 rows, highest score first.
+- **One row per person:** that person's best scored scan with `at_bar = true` at this bar (the earliest wins on equal scores).
+- "Crew" = the caller plus everyone who shares a group with them. Without a group, only the caller's own scan appears.
+
+### Competitions
+
+#### `create_competition(group_id, title, prize_text, ends_at, starts_at = now(), top_n = 5, min_nights = 3) → competitions` (one object)
+
+- Pass parameters by name. `starts_at`, `top_n` and `min_nights` are optional.
+- Fails if the group already has a competition with `ends_at > now()` (active or upcoming).
+- Errors: `not_a_member`, `profile_required`, `starts_in_past` (more than 5 minutes ago), `ends_before_start`, `invalid_top_n`, `invalid_min_nights`, `competition_already_active`, `invalid_competition` (another check failed, for example title or prize length).
+
+#### `competition_standings(competition_id uuid) → [row]`
+
+One row per **current** group member, including members with 0 nights. Ordered by `rank`, then display name.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `user_id`, `username`, `display_name`, `avatar_color` | | profile |
+| `nights_counted` | int | nights with at least one counted scan, **capped at `top_n`** |
+| `average` | double, nullable | average of the best `top_n` nightly bests, **divided by the nights used** (3 nights with top_n 5 → sum / 3). Rounded to 2 decimals. Null with 0 nights. |
+| `qualified` | bool | total nights ≥ `min_nights` |
+| `perfect_count` | int | counted scans with score 100 |
+| `best_score` | int, nullable | highest counted score |
+| `rank` | int | shared on an exact tie, standard competition ranking (1, 2, 2, 4) |
+
+- **Counted scan:** `status = 'scored'`, `at_bar = true`, `created_at` in `[starts_at, ends_at)`.
+- **Nightly best:** max score per `night_key`.
+- **Ranking:** qualified first → `average` desc → `perfect_count` desc → `best_score` desc.
+- **Display hint:** "2/3 nights" is `nights_counted` / `min_nights`.
+- Errors: `not_a_member` (also when the competition doesn't exist).
+
+### Profile
+
+#### `profile_stats(user_id uuid) → [{ best_score, perfect_count, recent_average, scored_count }]` (always one row)
+
+- Covers **all** scored scans, at a bar or not.
+- `recent_average` = the average of the last 10 scored scans, 2 decimals.
+- `best_score` and `recent_average` are null when the user has no scans.
+- Allowed for yourself or someone you share a group with. Errors: `not_allowed`.
+
+---
+
+## 4. Storage
+
+- **Bucket:** `scans`, private. JPEG only, 5 MB max.
+- **Object key (inside the bucket):** `<user_id>/<client_scan_id>.jpg`, with the user id lowercased as Postgres prints it (`auth.uid()::text`). Use `userId.uuidString.lowercased()`.
+- **Upload:** only into your own folder.
+  - Use `upsert: false`. Clients can't update or delete objects.
+  - If a retry returns "already exists", treat it as uploaded.
+- **Read:** your own photos, or photos of anyone you share a group with. Show them through **signed URLs** (`createSignedURL`) and cache them.
+- **`scans.photo_path`:** SPEC section 8 writes it as `scans/<uid>/<client_scan_id>.jpg`. Phase 04 decides the exact format the function stores. Strip the `scans/` bucket prefix before calling the Storage API, which takes the key relative to the bucket.
+
+## 5. Realtime
+
+These tables are in the `supabase_realtime` publication: `scans`, `events`, `event_rsvps`, `group_members`.
+
+- RLS applies, so you only receive rows you could select.
+- **Filters:**
+  - `events`: `group_id=eq.<id>`
+  - `group_members`: `group_id=eq.<id>`
+  - `scans`: `user_id=in.(...)`
+  - `event_rsvps` has no `group_id`. Subscribe without a filter (RLS already limits it to your groups) and ignore events you don't show.
+- **Deletes** only carry the primary key (`old_record`) and can't be filtered. Refetch on any delete.
+
+---
+
+## 6. Deviations from SPEC section 6 (and why)
+
+| Change | Why |
+|---|---|
+| `profiles.display_name` 1–40, `avatar_color` must be `#RRGGBB` uppercase, `age_confirmed_at default now()` | Basic validation. The default saves the client a step. |
+| `bars.name` 1–120, `address` ≤300, lat/lng range checks | Basic validation. |
+| `scans`: tier checked against the 5 tier keys; a scored row must have score/mode/direction/tier; a rejected row must have reject_reason | Keeps rows written by the edge function consistent. |
+| `groups.emoji` 1–16 characters, `invite_code` format check | Validation. Emoji ZWJ sequences can be several code points. |
+| Unique index: one `owner` per group | Invariant for ownership transfer. |
+| `competitions.title` 1–60, `prize_text` must be non-empty, exclusion constraint against overlapping windows (`btree_gist`) | Validation; protection against overlap through edits. |
+| `create_competition` rejects `starts_at` more than 5 minutes in the past | Prevents backdating a competition to count earlier scans. |
+| `events.title` 1–60, `location_text` ≤120, `bar_id` and `location_text` not both set; `created_by default auth.uid()` | The spec says bar **or** free text. The default simplifies inserts. |
+| `event_rsvps.created_at` added | Spec: every table has `created_at`. |
+| Extra RPC `group_preview_by_code` | The phase 05 join sheet needs name and member count before the user is a member, and RLS hides the group until then. |
+| `competition_standings` also returns `username` | Handy for the UI. |
+| Member limit (20) and bar dedupe radius (30 m) are constants inside `join_group_by_code` and `add_bar` | Database rules, not used by the edge function. `config.ts` stays for scoring and rate limits. |
+| Extra indexes: `bars(lat,lng)`, `scans(user_id, created_at desc)`, `group_members(user_id)`, `competitions(group_id, ends_at desc)`, `events(group_id, starts_at)`, `event_rsvps(user_id)` | Query paths used by the RPCs and the app. |
+
+## 7. Adding migrations later
+
+- Never edit an applied migration; add a new file.
+- New functions in `public` are **not** executable by `anon` or `PUBLIC`, but **are** executable by `authenticated` by default. Internal helpers should `revoke execute ... from authenticated`.
+- New tables are not readable by `anon`, but `authenticated` gets full privileges by default. Revoke and grant explicitly, enable RLS, and add tests.
+- Add any new realtime table to the publication explicitly.
