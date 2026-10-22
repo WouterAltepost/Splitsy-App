@@ -1,0 +1,5 @@
+// Build settings shared by every configuration of the GSPOT app target.
+// Secrets live in Secrets.xcconfig (gitignored). Copy Secrets.example.xcconfig to get started.
+// The include is optional so a fresh clone still builds; Config.swift then fails loudly at launch.
+
+#include? "Secrets.xcconfig"

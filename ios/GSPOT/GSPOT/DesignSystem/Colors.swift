@@ -1,0 +1,83 @@
+import SwiftUI
+
+// Color tokens from docs/DESIGN.md. This is the only file that contains hex values.
+// Declared on ShapeStyle so both `Color.foam` and `.foregroundStyle(.foam)` work.
+nonisolated extension ShapeStyle where Self == Color {
+    /// App background.
+    static var stout: Color { Color(hex: 0x0E0C0A) }
+    /// Cards and list rows.
+    static var surface: Color { Color(hex: 0x1A1714) }
+    /// Sheets, elevated cards and input fields.
+    static var surfaceRaised: Color { Color(hex: 0x24201C) }
+    /// 1 pt borders and dividers.
+    static var hairline: Color { Color.white.opacity(0.08) }
+    /// Primary text and the primary button fill.
+    static var foam: Color { Color(hex: 0xF3E9D7) }
+    /// Secondary text and icons.
+    static var foamMuted: Color { Color(hex: 0xA89F92) }
+    /// Tertiary text and disabled states. Below AA for body text; don't use it for anything that must be read.
+    static var foamFaint: Color { Color(hex: 0x6E665C) }
+    /// Achievement only: perfect split, winner, podium #1, target line.
+    static var gold: Color { Color(hex: 0xC9A24B) }
+    /// Highlights in gold gradients and shimmer.
+    static var goldGlow: Color { Color(hex: 0xE8C877) }
+    /// Destructive actions and errors.
+    static var ruby: Color { Color(hex: 0xC8553D) }
+    /// "Going" RSVPs and success states.
+    static var moss: Color { Color(hex: 0x7FA06A) }
+}
+
+nonisolated extension Color {
+    init(hex: UInt32, opacity: Double = 1) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            opacity: opacity
+        )
+    }
+}
+
+/// Score tiers. The server decides the tier; the app only maps it to copy and color.
+nonisolated enum Tier: String, Codable, CaseIterable, Sendable {
+    case perfect, excellent, good, decent, miss
+
+    var label: String {
+        switch self {
+        case .perfect: "Perfect split"
+        case .excellent: "So close"
+        case .good: "Solid"
+        case .decent: "Not bad"
+        case .miss: "Missed the G"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .perfect: .gold
+        case .excellent: .foam
+        case .good: Color(hex: 0xD6C7A8)
+        case .decent: .foamMuted
+        case .miss: .foamFaint
+        }
+    }
+}
+
+/// The 8 avatar presets. The raw value is what's stored in `profiles.avatar_color`.
+nonisolated enum AvatarColor: String, Codable, CaseIterable, Sendable {
+    case clay, gold, moss, teal, indigo, violet, rose, taupe
+
+    var color: Color {
+        switch self {
+        case .clay: Color(hex: 0xB5654A)
+        case .gold: Color(hex: 0xC9A24B)
+        case .moss: Color(hex: 0x7FA06A)
+        case .teal: Color(hex: 0x5F8A8B)
+        case .indigo: Color(hex: 0x6C7BB5)
+        case .violet: Color(hex: 0x9A6FB0)
+        case .rose: Color(hex: 0xB56A86)
+        case .taupe: Color(hex: 0x8C7B6B)
+        }
+    }
+}

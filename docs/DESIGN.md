@@ -1,0 +1,159 @@
+# GSPOT: Design system
+
+## Direction
+
+**"A perfectly poured pint at night."**
+- Deep, warm blacks.
+- Cream as the main light color.
+- One warm gold accent, used sparingly for wins and perfection.
+
+The app should feel calm, premium and a bit playful, never like a loud drinking game.
+
+**Rules of thumb:**
+- **Native first.** Use standard SwiftUI components (`TabView`, `NavigationStack`, toolbars, sheets, `Menu`, `Form` where it fits). On iOS 26 they get the Liquid Glass look for free. Don't rebuild what the system already gives you.
+- **Use `.glassEffect()` sparingly**, only on floating controls over the map or camera (recenter button, bar chip, shutter area).
+- **Dark mode only** for the MVP: set `.preferredColorScheme(.dark)` at the root.
+- **One accent.** Gold means "achievement". Don't use it for ordinary buttons.
+- **Content over chrome.** Photos of pints and scores are the hero. Keep surfaces quiet.
+
+## Color tokens
+
+Define these in `DesignSystem/Colors.swift` as `Color` extensions, backed by an asset catalog or hex values. Never hardcode hex in views.
+
+| Token | Hex | Use |
+|---|---|---|
+| `stout` | `#0E0C0A` | App background |
+| `surface` | `#1A1714` | Cards, list rows |
+| `surfaceRaised` | `#24201C` | Sheets, elevated cards, input fields |
+| `hairline` | `#FFFFFF` at 8% | 1 px borders and dividers |
+| `foam` | `#F3E9D7` | Primary text, primary button fill |
+| `foamMuted` | `#A89F92` | Secondary text, icons |
+| `foamFaint` | `#6E665C` | Tertiary text, disabled |
+| `gold` | `#C9A24B` | Perfect split, winner, podium #1, target line |
+| `goldGlow` | `#E8C877` | Highlights in gold gradients and shimmer |
+| `ruby` | `#C8553D` | Destructive actions, errors |
+| `moss` | `#7FA06A` | "Going" RSVP, success states |
+
+**Tier colors:**
+
+| Tier | Color |
+|---|---|
+| perfect | `gold` with shimmer |
+| excellent | `foam` |
+| good | `#D6C7A8` |
+| decent | `foamMuted` |
+| miss | `foamFaint` |
+
+**Avatar palette** (8 presets, muted so they sit well on stout): `#B5654A`, `#C9A24B`, `#7FA06A`, `#5F8A8B`, `#6C7BB5`, `#9A6FB0`, `#B56A86`, `#8C7B6B`.
+
+Check contrast: body text on `surface` must reach WCAG AA (4.5:1). `foam` and `foamMuted` on `stout` and `surface` should pass, but verify `foamFaint` before using it for anything readable.
+
+## Typography
+
+System fonts only. No licensing hassle.
+
+| Style | Font | Use |
+|---|---|---|
+| `display` | New York (`.serif`), 34, bold | Big screen titles, celebration headlines |
+| `title` | New York, 22, semibold | Section titles, card titles |
+| `headline` | SF Pro, 17, semibold | Row titles, buttons |
+| `body` | SF Pro, 17, regular | Body |
+| `callout` | SF Pro, 15, regular | Secondary info |
+| `caption` | SF Pro, 12, medium, tracking +0.3 | Labels, badges, timestamps |
+| `scoreHuge` | SF Pro Rounded, 96, black, `.monospacedDigit()` | Scan result score |
+| `scoreSmall` | SF Pro Rounded, 17, bold, `.monospacedDigit()` | Badges, leaderboard numbers |
+
+- All styles must support **Dynamic Type**: use `.font(.system(.title, design: .serif, weight: ...))`-style APIs.
+- Numbers that change (scores, countdowns) always use `.monospacedDigit()` and `.contentTransition(.numericText())`.
+
+## Spacing, shape and layout
+
+- **Spacing scale** (4 pt grid): 4, 8, 12, 16, 24, 32, 48.
+- **Screen side padding**: 16 pt.
+- **Corner radii** (always `.continuous`):
+
+  | Element | Radius |
+  |---|---|
+  | Chips | 12 |
+  | Cards | 20 |
+  | Big hero cards and photos | 28 |
+
+- **Cards:** `surface` fill, `hairline` 1 px stroke. No drop shadows on dark backgrounds; use a raised fill instead.
+- **Touch targets:** at least 44 × 44 pt.
+
+## Components
+
+Build these in `DesignSystem/Components/`, each with a preview. Also add a **Component Gallery** screen, reachable from the DEBUG settings.
+
+| Component | Description |
+|---|---|
+| `PrimaryButton` | `foam` fill, `stout` text, full width, 52 pt high, radius 16. Press: scale 0.97 with a light haptic. Has loading and disabled states. |
+| `SecondaryButton` | `surfaceRaised` fill, `foam` text. |
+| `DestructiveButton` | Text-only `ruby`, or a filled variant for confirmations. |
+| `Card` | Container with the standard padding, fill and stroke. |
+| `Avatar` | Circle with initials on the avatar color. Sizes 24, 32, 44, 72. Optional gold ring for winners. |
+| `AvatarStack` | Overlapping avatars with a "+3" overflow. |
+| `ScoreBadge` | Rounded score pill colored by tier. A perfect score gets a subtle animated gold shimmer, unless Reduce Motion is on. |
+| `TierLabel` | Text label for a tier. |
+| `NoGBadge` | Small outlined chip reading "No-G". |
+| `Chip` | Selectable or tappable pill (bar chip, filters). |
+| `CountdownText` | Live countdown (`TimelineView`) with the numeric text transition. |
+| `EmptyState` | SF Symbol, title, one line of body text, optional action button. |
+| `SkeletonBlock` | Shimmer placeholder used while loading. |
+| `ErrorBanner` | Inline error with a Retry button. |
+| `ScanPhotoOverlay` | Draws the target line (gold, dashed) and the measured line (cream, solid) on a photo, from normalized coordinates. Optional debug mode draws every measurement. |
+| `PintLoader` | The "analysing" animation: bubbles drifting downward over the dimmed photo, with rotating copy. |
+
+**Icons:** SF Symbols only. Use the `hierarchical` rendering mode by default.
+
+## Motion
+
+Define motion tokens in `DesignSystem/Motion.swift`:
+
+| Token | Value | Use |
+|---|---|---|
+| `quick` | `.snappy(duration: 0.25)` | Taps, toggles, chip changes |
+| `standard` | `.smooth(duration: 0.35)` | Navigation-level changes, sheets content, list updates |
+| `playful` | `.bouncy(duration: 0.5)` | Rewards: tier badge, podium, winner crown |
+
+**Rules:**
+- Animate state changes, not everything. Every animation should explain a change (something appeared, moved, or improved).
+- Prefer system transitions: `.navigationTransition(.zoom(...))` from a scan thumbnail into scan detail, and from a bar card into the bar sheet where it fits.
+- Lists: use `.animation(standard, value:)` on data changes, so rank changes visibly reorder.
+- **Respect Reduce Motion.** Read `@Environment(\.accessibilityReduceMotion)` and replace motion with fades. Skip the shimmer and bubbles.
+
+**Key moments:**
+
+1. **Scan reveal**, about 1.8 s total, all tied to one state machine:
+   1. Analysing: `PintLoader` loops.
+   2. Result arrives: the overlay fades in, and the gold target line draws left to right (`trim`, 0.4 s).
+   3. The cream measured line draws (0.4 s).
+   4. The score counts up from 0 (numeric text, about 0.6 s).
+   5. The tier badge springs in (`playful`), with haptic `.success` (or `.impact(.heavy)` twice for a perfect score).
+   6. For a perfect score: a gold shimmer sweep across the badge and a brief foam-burst particle effect.
+2. **Leaderboard update**: rows reorder with `standard`. A user who moves up gets a short gold pulse on their row.
+3. **Competition winner**: full-screen celebration. Crown drops in (`playful`), the avatar gets a gold ring, a foam particle burst, and the prize text. Tap to dismiss.
+4. **RSVP**: the button morphs between states (`quick`), the avatar slides into or out of the stack, with a light haptic.
+5. **Map**: the bar sheet uses detents; pins scale up slightly when selected.
+
+**Haptics** (`.sensoryFeedback` modifier):
+
+| Moment | Haptic |
+|---|---|
+| Shutter | `.impact(.medium)` |
+| Result | `.success` (perfect: stronger pattern) |
+| Rejection | `.warning` |
+| RSVP | `.selection` |
+| Errors | `.error` |
+
+## Copy tone
+
+- Short, warm, a bit cheeky, never pushy about drinking.
+  - Good: "Not there yet. The line sits above the split."
+  - Avoid: "Drink faster!", "Another round?"
+- Use "crew" for a group in UI text where it reads naturally.
+- Never use "Guinness" or show the harp or G artwork. Generic terms only: "stout", "pint", "the G".
+
+## App icon (placeholder for MVP)
+
+An abstract pint silhouette on `stout`, with a cream head and a thin gold horizontal line through the middle of the glass. No letters, no logos.

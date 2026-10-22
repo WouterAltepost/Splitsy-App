@@ -1,0 +1,13 @@
+import SwiftUI
+
+/// Haptics per moment, from docs/DESIGN.md. Use with `.sensoryFeedback(Haptics.shutter, trigger: ...)`.
+enum Haptics {
+    static let buttonPress = SensoryFeedback.impact(weight: .light)
+    static let shutter = SensoryFeedback.impact(weight: .medium)
+    static let result = SensoryFeedback.success
+    /// Fire twice in a row for a perfect score.
+    static let perfect = SensoryFeedback.impact(weight: .heavy)
+    static let rejection = SensoryFeedback.warning
+    static let rsvp = SensoryFeedback.selection
+    static let error = SensoryFeedback.error
+}

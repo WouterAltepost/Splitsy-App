@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+.swiftpm/
+*.xcscmblueprint
+
+# Secrets
+ios/GSPOT/GSPOT/Config/Secrets.xcconfig
+supabase/.env*
+
+# Supabase
+supabase/.temp/
+supabase/.branches/
+
+# VS Code / SweetPad / build server
+.vscode/settings.json
+buildServer.json

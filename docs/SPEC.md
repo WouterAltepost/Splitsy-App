@@ -1,0 +1,593 @@
+# GSPOT: Product spec (MVP)
+
+Status: v0.1, written 22 Oct 2026. Values marked **[TUNE]** are deliberate first guesses. They will be re-evaluated after real-world testing, so keep them in config, not scattered through code.
+
+---
+
+## 1. Product principles
+
+1. **Friend groups first.** Private groups, not a global social network.
+2. **Quality over quantity.** Points reward how well you split the G, never how many pints you drink. This is both an App Store requirement (guideline 1.4.3 on excessive alcohol) and a product choice.
+3. **Fair enough between friends.** Anti-cheat is light: server-side scoring, live camera only, location checks, and every scan photo is visible to the group (social verification).
+4. **Feels premium.** Native iOS components, a dark stout-inspired theme, smooth spring animations and haptics.
+
+## 2. MVP scope
+
+**In:**
+- Onboarding with 18+ confirmation and email OTP login
+- Map of stout bars, including an "add a bar" flow
+- Scan and score: branded G glass, with automatic fallback to unbranded "No-G" scoring
+- Groups with invite codes
+- One active competition per group: deadline, free-text prize, live leaderboard
+- Events with Going / Can't RSVP, plus local reminders
+- Profile with stats, scan history and account deletion
+- Group "recent splits" list
+
+**Out (later):**
+- Sign in with Apple and push notifications (both need the paid Apple Developer account; planned in phase 07 or after)
+- Global leaderboards, public social feed, bar ratings, achievements and badges, chat
+- Any real money handling for prizes
+- On-device ML scoring
+- Universal links
+
+## 3. Navigation
+
+Native `TabView` with four tabs:
+
+1. **Map**
+2. **Scan**: selecting it presents the scanner as a full-screen cover. When closed, the user returns to the tab they came from.
+3. **Groups**
+4. **Profile**
+
+The app is **dark mode only** for the MVP.
+
+---
+
+## 4. Features
+
+### 4.1 Onboarding and auth
+
+**Flow:**
+1. **Welcome**: 1 to 2 short animated pages explaining the game ("Split the G with your crew").
+2. **Age gate**: "Are you 18 or older?" with a date-of-birth picker.
+   - Under 18: block with a friendly message. No account is created.
+   - 18 or older: store only `age_confirmed_at`. **Do not store the date of birth.**
+3. **Email login**: enter email, receive a 6-digit code (Supabase email OTP), enter it. Use a code, not a magic link, so no deep-link setup is needed.
+4. **Profile setup**:
+   - username: unique, 3 to 20 characters, `a-z 0-9 _`, checked live for availability
+   - display name
+   - avatar color, picked from 8 preset colors (the avatar shows initials)
+5. **Location primer**: explain why, then request **When In Use** permission. Never request Always.
+6. **"Got an invite code?"** step: optional join, can be skipped.
+
+**Other rules:**
+- Session persists via the Supabase SDK.
+- Returning users skip onboarding.
+- The camera permission primer is shown on first scan, not during onboarding.
+
+### 4.2 Map and bars
+
+**Map view:**
+- SwiftUI `Map` centered on the user, with a recenter button.
+- Bars come from the database for the visible region (RPC `bars_in_bounds`), refreshed when the camera settles. Debounce this.
+- Pin styles:
+  - **Confirmed**: someone has scored a scan there.
+  - **Unconfirmed**: added but not yet verified.
+- Clustering is not required for the MVP. Bar counts will be small.
+
+**Bar detail sheet** (detents medium and large):
+- Name, address and status badge
+- "Your crew's best here": the top 3 scans at this bar by people who share a group with you (RPC `bar_crew_highlights`), each with avatar, score and date
+- **Plan here**: creates an event with the bar prefilled (pick a group if the user has several)
+- **Directions**: opens Apple Maps
+
+**Add a bar** (+ button):
+- A search sheet using `MKLocalSearch` (text query plus current region), filtered to nightlife, restaurant and brewery points of interest.
+- The user picks a result and RPC `add_bar` inserts it as unconfirmed.
+- Dedupe: the server rejects a new bar within 30 m of an existing bar with the same case-insensitive name, and returns the existing bar instead.
+
+**Confirmation:** a bar becomes confirmed automatically on its first scored scan with `at_bar = true`.
+
+### 4.3 Scan and score
+
+**Before capture:**
+- The scanner gets the current location and calls RPC `nearest_bars(lat, lng, 150, 5)`.
+- A top chip shows **"At: <nearest bar>"**. Tapping it opens a picker with:
+  - nearby known bars
+  - nearby MapKit nightlife places (choosing one adds it as a bar)
+  - "Not at a bar"
+
+**Camera:**
+- Back camera, full screen.
+- Overlay: a subtle pint-glass outline guide and the hint "Get the whole glass and the G in frame".
+- Shutter button, then a preview with **Use** / **Retake**.
+
+**Glass type:** detected automatically by the server.
+- If a G is visible, the scan is scored in **branded** mode.
+- If no G is visible but the whole glass is, it is scored in **unbranded** mode and shown with a **"No-G"** badge.
+- No manual toggle.
+
+**Upload:**
+- Resize so the long edge is at most 1568 px.
+- JPEG quality 0.8, upright orientation.
+- Upload to Storage at `scans/{user_id}/{client_scan_id}.jpg`.
+- Then call the `score-scan` edge function.
+
+**Analysing state:**
+- The photo dims.
+- Animated bubbles drift **downward** (nitro stout bubbles sink, which makes a nice detail).
+- Rotating copy: "Letting it settle…", "Finding the G…", "Measuring the line…"
+
+**Result reveal** (details in DESIGN.md):
+1. Lines draw onto the photo: the target split line (gold, dashed) and the measured line (cream).
+2. The score counts up.
+3. The tier badge springs in, with a haptic.
+4. A message explains the result, for example:
+   - "Overshot: the line is 18% of a G below the split"
+   - "Not there yet: the line sits above the split"
+
+**Rejections** show a friendly reason with **Retake**. Possible reasons:
+- not a stout
+- G not found and glass not fully in frame
+- line not visible
+- too blurry or dark
+- low confidence
+
+**Cooldown:** shown as a countdown on the shutter button ("Next scan in 12:40").
+
+**Not at a bar:** the scan is still scored and saved, with `at_bar = false`. It does **not** count for competitions. The UI says so before upload.
+
+**DEBUG builds only:**
+- A "Pick from library" button, so scoring can be tested in the Simulator.
+- A "Show measurements" toggle that draws every returned coordinate on the photo and shows the raw JSON.
+
+### 4.4 Groups
+
+**Basics:**
+- Create a group: name (max 30 characters) and an emoji.
+- The creator becomes the owner.
+- The invite code is 6 characters, uppercase, from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Confusing characters are excluded.
+- Join by code: RPC `join_group_by_code`.
+- Max 20 members per group in the MVP.
+
+**Invite:**
+- The share sheet shares the text: "Join my crew on GSPOT: code XK7P2Q" plus `gspot://join/XK7P2Q`.
+- The custom URL scheme is handled with `onOpenURL`, which opens a join confirmation sheet. If the user isn't logged in yet, finish onboarding first, then show the join sheet.
+
+**Permissions:**
+- Members can leave.
+- The owner can remove members and regenerate the invite code.
+- If the owner leaves, ownership passes to the longest-standing member. If nobody is left, the group is deleted.
+
+**Group detail screen**, top to bottom:
+1. Header: emoji, name, member avatars, invite button
+2. Active competition card, or "Start a competition" if there is none
+3. Upcoming events
+4. Recent splits: the last 30 scored scans by members, each with photo thumbnail, avatar, score, bar and relative time. Tapping one opens the scan detail with overlay.
+5. Members list
+6. Past competitions with their winners
+
+**Groups tab:** a list of your groups with their active competition status. Plus buttons for "Create group" and "Join with code".
+
+### 4.5 Competitions and leaderboard
+
+**Rules:**
+- Any member can start a competition when the group has none active.
+- Only the creator can edit it, and only before `starts_at`.
+- Only the creator can delete it.
+
+**Fields:**
+
+| Field | Rules |
+|---|---|
+| title | e.g. "October Split-off" |
+| prize_text | max 140 characters, e.g. "Loser buys the first round" |
+| starts_at | default now |
+| ends_at | presets: end of this week (Sunday 23:59), end of this month, or custom |
+| top_n | default 5, range 1 to 10 |
+| min_nights | default 3, range 1 to top_n |
+
+**Leaderboard scoring** (see section 5.5): the average of each member's top N nightly bests within the window.
+- Qualified members (enough nights) rank above unqualified ones.
+- Unqualified members are shown dimmed with "2/3 nights".
+
+**UI:**
+- Podium for the top 3 (animated in), then a list.
+- Your own row is highlighted.
+- A countdown to `ends_at`.
+- The prize is shown on the card.
+- Live updates through Realtime on scans by group members: refetch standings, and animate rank changes.
+- Tapping a member shows the scans that counted for them in this competition.
+
+**End:**
+- After `ends_at`, the competition is "ended" (computed from time; no cron needed).
+- The first time each user opens it after the end, show a winner celebration (crown, confetti-style foam burst, haptic). Remember "seen" locally.
+- Ended competitions appear under Past competitions with the winner and the prize.
+
+### 4.6 Events
+
+**Create (inside a group):**
+- title (optional, default "Pints")
+- bar (optional, picked from known bars) **or** free-text location
+- date and time
+- note (optional, max 200 characters)
+
+**RSVP:**
+- Going / Can't.
+- The creator is automatically Going.
+- The card shows "4 going · 1 can't · 3 no reply" with avatars.
+
+**Lists:**
+- Upcoming events, sorted by time, appear on the group screen.
+- Past events are collapsed.
+
+**Editing:** the creator can edit or cancel. Cancelled events show as cancelled and do not trigger reminders.
+
+**Reminders:** when the user taps Going, schedule a **local notification** 1 hour before start. Remove it on Can't, cancel or delete.
+
+**Live:** RSVP changes update live via Realtime while the group screen is open.
+
+### 4.7 Profile
+
+**Header:** avatar, display name and @username.
+
+**Stats:**
+- personal best
+- number of perfect splits
+- average of the last 10 scored scans
+- number of splits scored
+
+Do not show or celebrate pint counts beyond "splits scored".
+
+**History:** a grid of your scans with score badges. Tapping one opens the scan detail.
+
+**Settings:**
+- Edit profile
+- Sign out
+- **Delete account**: required for the App Store. It calls the `delete-account` function, with a confirmation step.
+- About and "Enjoy responsibly" text
+- DEBUG section
+
+### 4.8 Scan detail (shared component)
+
+- Photo with overlay lines
+- Score, tier and direction message
+- Bar and time
+- "No-G" badge where it applies
+- "Didn't count for competitions (not at a bar)" note where it applies
+
+---
+
+## 5. Scoring
+
+### 5.1 The definition being scored
+
+**Target line:** the vertical middle of the G on the glass.
+`TARGET_WITHIN_G = 0.5` **[TUNE]**: 0.5 means exactly the middle. 0 would be the top of the G, 1 the bottom.
+
+**Measured line:** the boundary where the dark stout meets the cream head.
+
+### 5.2 Measurement (Claude vision)
+
+The edge function sends the image and forces the model to call one tool. The tool description should say **"measure only, do not judge"**. All coordinates are normalized `0..1` from the **top** of the image.
+
+```json
+{
+  "name": "report_measurements",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "is_stout_pint":       { "type": "boolean" },
+      "glass_fully_visible": { "type": "boolean" },
+      "g_logo_visible":      { "type": "boolean" },
+      "g_top_y":             { "type": ["number", "null"], "description": "Top edge of the G letter" },
+      "g_bottom_y":          { "type": ["number", "null"], "description": "Bottom edge of the G letter" },
+      "glass_rim_y":         { "type": ["number", "null"], "description": "Top rim of the glass" },
+      "glass_base_y":        { "type": ["number", "null"], "description": "Bottom of the liquid / inside base of the glass" },
+      "boundary_y":          { "type": ["number", "null"], "description": "Line where dark stout meets the cream head, measured at the horizontal center of the glass" },
+      "confidence":          { "type": "number", "minimum": 0, "maximum": 1 },
+      "issues": {
+        "type": "array",
+        "items": { "enum": ["blurry", "too_dark", "glass_cut_off", "multiple_glasses", "not_stout", "boundary_unclear", "extreme_angle"] }
+      }
+    },
+    "required": ["is_stout_pint", "glass_fully_visible", "g_logo_visible", "g_top_y", "g_bottom_y",
+                 "glass_rim_y", "glass_base_y", "boundary_y", "confidence", "issues"]
+  }
+}
+```
+
+**API call:**
+- Use `tool_choice: { "type": "tool", "name": "report_measurements" }`.
+- The model comes from env var `SCORING_MODEL`, default `claude-sonnet-5-5`.
+- `ANTHROPIC_API_KEY` is set as a Supabase secret.
+
+**System prompt:** write a precise one. It should explain what each line is, and that the photo is of a pint glass of stout, possibly with a large letter G printed on it. Ask the model to measure each line at the horizontal center of the glass. Ask for `null` rather than guessing.
+
+### 5.3 Validation and rejection
+
+Reject the scan (status `rejected`, with a reason) when any of these holds:
+
+| Reason | Condition |
+|---|---|
+| `not_a_stout` | `is_stout_pint` is false |
+| `low_confidence` | `confidence < MIN_CONFIDENCE` (0.5 **[TUNE]**) |
+| `line_not_visible` | `boundary_y` is null |
+| `g_not_found` | no usable G (`g_logo_visible` false, or G values null), and also `glass_fully_visible` false or rim/base null |
+| `bad_measurements` | sanity checks fail: values outside 0..1, `g_top_y >= g_bottom_y`, or `glass_rim_y >= glass_base_y` |
+
+**Mode:**
+- `branded` if a usable G exists.
+- Otherwise `unbranded`.
+
+### 5.4 Score formula
+
+**Branded:**
+```
+g_h      = g_bottom_y - g_top_y
+target_y = g_top_y + TARGET_WITHIN_G * g_h
+r        = (boundary_y - target_y) / g_h      // > 0: line below target (overshot); < 0: above (not there yet)
+```
+
+**Unbranded** (a virtual G placed at the typical position on a branded glass):
+```
+glass_h  = glass_base_y - glass_rim_y
+target_y = glass_rim_y + UNBRANDED_TARGET_FROM_RIM * glass_h   // 0.40 [TUNE]
+g_h      = UNBRANDED_VIRTUAL_G_RATIO * glass_h                 // 0.15 [TUNE]
+r        = (boundary_y - target_y) / g_h
+```
+
+**Score:**
+```
+PERFECT_TOL = 0.06   [TUNE]
+ZERO_AT     = 0.75   [TUNE]
+a = |r|
+if a <= PERFECT_TOL:  score = 100
+else:                 score = clamp(round(99 * (1 - (a - PERFECT_TOL) / (ZERO_AT - PERFECT_TOL))), 0, 99)
+direction = a <= PERFECT_TOL ? "on" : (r < 0 ? "above" : "below")
+```
+
+**Tiers [TUNE]:**
+
+| Score | Tier | Label |
+|---|---|---|
+| 100 | `perfect` | "Perfect split" |
+| 85 to 99 | `excellent` | "So close" |
+| 65 to 84 | `good` | "Solid" |
+| 40 to 64 | `decent` | "Not bad" |
+| 0 to 39 | `miss` | "Missed the G" |
+
+**User-facing offset:** shown as a percentage of a G's height. Example: `r = 0.18` gives "18% of a G below the split".
+
+**Calibrating the unbranded constants:** for branded scans the model also returns rim and base. After 20 or more branded scans, compute the medians of these two values and update the config:
+- `(target_y - glass_rim_y) / glass_h`
+- `g_h / glass_h`
+
+Add this query as `supabase/sql/calibrate_unbranded.sql`.
+
+**Known risk:** a vision model's localization is approximate, not pixel-exact. Phase 04 includes the debug overlay so accuracy can be judged on real photos. If measurements turn out noisy, the fallback plan, in order:
+1. A two-pass approach: locate the glass, crop it, then measure on the crop.
+2. A different model.
+3. Later: an on-device model trained on the stored scans and measurements.
+
+### 5.5 What counts for competitions
+
+**Counted scans:** `status = 'scored'` and `at_bar = true`.
+
+**Night key:** a "night" runs from 06:00 to 05:59 the next day, in the user's device time zone. The app sends its IANA time zone with each scan, and the server computes `night_key = date(local_time - 6h)`.
+
+**Nightly best:** for each user and night, the highest counted score.
+
+**Standing**, for a competition window `[starts_at, ends_at)`:
+- `nights_counted`: number of nights with at least one counted scan, capped at `top_n` for display
+- `average`: the average of the user's top `top_n` nightly bests
+- `qualified`: `nights_counted >= min_nights`
+- `perfect_count`: counted scans with a score of 100 in the window
+- `best_score`
+
+**Ranking order:**
+1. Qualified members first
+2. `average` descending
+3. `perfect_count` descending
+4. `best_score` descending
+5. Equal on everything: shared rank
+
+**Known trade-off:** going out more nights still gives more chances, but only up to `top_n` nights. Beyond that, extra nights add nothing. Re-evaluate after testing.
+
+### 5.6 Rate limits and anti-cheat [TUNE]
+
+| Rule | Value |
+|---|---|
+| Cooldown between **scored** scans per user (rejected and failed scans don't trigger it) | 20 minutes |
+| Max scan attempts per user per night, including rejected | 30 (caps API cost too) |
+| `at_bar` true when the device is within this distance of the chosen bar | 150 m (GPS indoors is inaccurate) |
+
+Other measures:
+- Live camera only in release builds.
+- All counted scan photos are visible to the user's groups.
+- Group rule, stated in onboarding: **"One scan per pint."**
+
+---
+
+## 6. Data model
+
+Postgres in Supabase. Claude Code writes these as migrations; the definitions below are guidance. Every table has `created_at timestamptz default now()` unless noted.
+
+```
+profiles
+  id                uuid pk references auth.users on delete cascade
+  username          text unique not null  (check: ^[a-z0-9_]{3,20}$)
+  display_name      text not null
+  avatar_color      text not null
+  age_confirmed_at  timestamptz not null
+
+bars
+  id            uuid pk default gen_random_uuid()
+  name          text not null
+  address       text
+  lat           double precision not null
+  lng           double precision not null
+  status        text not null default 'unconfirmed'  (check in 'unconfirmed','confirmed')
+  confirmed_at  timestamptz
+  created_by    uuid references profiles on delete set null
+
+scans
+  id                 uuid pk
+  client_scan_id     uuid unique not null      (idempotency)
+  user_id            uuid not null references profiles on delete cascade
+  bar_id             uuid references bars on delete set null
+  photo_path         text not null
+  lat, lng           double precision
+  distance_to_bar_m  double precision
+  at_bar             boolean not null default false
+  timezone           text not null
+  night_key          date not null
+  status             text not null  (check in 'scored','rejected','failed')
+  reject_reason      text
+  mode               text  (check in 'branded','unbranded')
+  measurements       jsonb             (raw tool output)
+  offset_ratio       double precision  (r)
+  direction          text  (check in 'on','above','below')
+  score              int   (check 0..100)
+  tier               text
+  model              text
+  index on (user_id, night_key), (bar_id), (created_at)
+
+groups
+  id           uuid pk
+  name         text not null
+  emoji        text not null
+  invite_code  text unique not null
+  created_by   uuid references profiles on delete set null
+
+group_members
+  group_id   uuid references groups on delete cascade
+  user_id    uuid references profiles on delete cascade
+  role       text not null default 'member'  (check in 'owner','member')
+  joined_at  timestamptz default now()
+  primary key (group_id, user_id)
+
+competitions
+  id          uuid pk
+  group_id    uuid not null references groups on delete cascade
+  title       text not null
+  prize_text  text not null  (max 140)
+  starts_at   timestamptz not null
+  ends_at     timestamptz not null  (check ends_at > starts_at)
+  top_n       int not null default 5   (check 1..10)
+  min_nights  int not null default 3   (check 1..top_n)
+  created_by  uuid references profiles on delete set null
+  -- no overlapping competitions per group: enforce in create_competition RPC
+  -- (or an exclusion constraint with btree_gist)
+
+events
+  id             uuid pk
+  group_id       uuid not null references groups on delete cascade
+  created_by     uuid references profiles on delete set null
+  title          text not null default 'Pints'
+  bar_id         uuid references bars on delete set null
+  location_text  text
+  starts_at      timestamptz not null
+  note           text  (max 200)
+  cancelled_at   timestamptz
+
+event_rsvps
+  event_id    uuid references events on delete cascade
+  user_id     uuid references profiles on delete cascade
+  status      text not null  (check in 'going','declined')
+  updated_at  timestamptz default now()
+  primary key (event_id, user_id)
+```
+
+**Helper function:** `shares_group(a uuid, b uuid) returns boolean`, security definer. True if users `a` and `b` are both members of at least one common group.
+
+**RPCs** (SQL functions, `security definer` where needed, always checking `auth.uid()`):
+
+| RPC | Purpose |
+|---|---|
+| `create_group(name, emoji)` | Inserts the group with a generated unique code, plus owner membership |
+| `join_group_by_code(code)` | Validates code and member limit; idempotent if already a member |
+| `leave_group(group_id)` | Handles owner transfer and deletes the group when empty |
+| `remove_member(group_id, user_id)` | Owner only |
+| `regenerate_invite_code(group_id)` | Owner only |
+| `bars_in_bounds(min_lat, min_lng, max_lat, max_lng)` | Bars for the visible map region |
+| `nearest_bars(lat, lng, radius_m, max_results)` | Haversine distance; returns bars with distance |
+| `add_bar(name, address, lat, lng)` | Includes dedupe (section 4.2) |
+| `bar_crew_highlights(bar_id)` | Top scans at the bar by people who share a group with the caller |
+| `create_competition(...)` | Enforces one active or upcoming competition per group |
+| `competition_standings(competition_id)` | Returns rows per member: user_id, display_name, avatar_color, nights_counted, average, qualified, perfect_count, best_score, rank |
+| `profile_stats(user_id)` | Self, or someone who shares a group |
+
+---
+
+## 7. Security (RLS)
+
+Enable RLS on every table.
+
+| Table | Read | Write |
+|---|---|---|
+| `profiles` | Any authenticated user (needed for usernames and avatars) | Update own row only; insert own row only |
+| `bars` | Any authenticated user | Insert only via `add_bar`; no client updates or deletes |
+| `scans` | Own scans, plus scans of users you `shares_group` with | **No client inserts or updates.** Only the edge function with the service role writes. |
+| `groups`, `group_members`, `competitions`, `events` | Members of the group only | Through RPCs, or member-checked policies |
+| `event_rsvps` | Members of the event's group | Own row only, and only if a member of the event's group |
+
+**Storage:** private bucket `scans`.
+- Upload allowed only to the user's own folder: `(storage.foldername(name))[1] = auth.uid()::text`.
+- Read allowed for the owner, or when `shares_group(auth.uid(), owner)`.
+- The app shows photos via signed URLs, cached.
+
+**Realtime:** add `scans`, `event_rsvps`, `events` and `group_members` to the `supabase_realtime` publication. RLS applies to Realtime.
+
+## 8. Edge functions
+
+### `score-scan` (POST, authenticated)
+
+**Request:**
+```json
+{
+  "client_scan_id": "uuid",
+  "photo_path": "scans/<uid>/<client_scan_id>.jpg",
+  "bar_id": "uuid|null",
+  "lat": 52.37,
+  "lng": 4.89,
+  "timezone": "Europe/Amsterdam"
+}
+```
+
+**Steps:**
+1. Verify the JWT and get the user.
+2. Idempotency: if `client_scan_id` already exists, return that scan.
+3. Validate that `photo_path` is in the user's folder and the file exists.
+4. Rate limits (section 5.6). Return `429` with `{ "retry_after_seconds": n, "reason": "cooldown" | "nightly_limit" }`.
+5. If a `bar_id` was given: load the bar, compute the distance, and set `at_bar = distance <= BAR_RADIUS_M`.
+6. Download the photo with the service role, base64-encode it, and call Anthropic (section 5.2). Timeout 30 s.
+7. Validate, score and insert the scan row (sections 5.3 and 5.4).
+8. If scored and `at_bar`, and the bar is unconfirmed: confirm it.
+9. Return the scan row plus:
+   ```json
+   { "display": { "tier_label": "...", "message": "...", "offset_percent": 18 },
+     "cooldown_until": "..." }
+   ```
+
+**Errors:**
+- An Anthropic error or timeout inserts a scan with status `failed` and returns `502`. A failed scan counts toward neither the cooldown nor the competition.
+- A rejected scan returns `200` with `status = rejected` and `reject_reason`, so the UI can handle it as a normal outcome.
+
+### `delete-account` (POST, authenticated)
+
+Deletes the user's storage folder, then the auth user. Rows are removed by cascade.
+
+## 9. Notifications
+
+- **MVP:** local notifications only, for event reminders.
+- **Later**, with the paid developer account: APNs push for new events, RSVPs, competition starts and ends, and being overtaken on the leaderboard.
+
+## 10. Open questions (decide after testing)
+
+1. Are the scoring constants right? Calibrate with real pints.
+2. Should unbranded "No-G" scans count fully, get a multiplier, or be a group setting? Watch whether people turn the glass to avoid the G.
+3. Is "average of top N nightly bests" fun, or should it be a sum with a cap?
+4. Is 20 minutes the right cooldown?
+5. A "call BS" button so group members can challenge a scan?
+6. The app name (GSPOT is a working title).
