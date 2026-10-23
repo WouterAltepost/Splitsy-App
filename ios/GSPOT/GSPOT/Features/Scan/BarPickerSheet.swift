@@ -147,7 +147,7 @@ struct BarPickerSheet: View {
                             PickerRow(
                                 title: nearby.bar.name,
                                 subtitle: distanceText(nearby.distanceM),
-                                systemImage: "mug.fill",
+                                systemImage: "mappin.circle",
                                 isSelected: current.bar?.id == nearby.bar.id
                             )
                         }
