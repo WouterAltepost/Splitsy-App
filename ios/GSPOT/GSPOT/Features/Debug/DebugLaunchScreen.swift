@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// Values: `gallery`, `debug`, `scan`, `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
-/// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`.
+/// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
     case gallery, debug, scan
@@ -17,7 +17,7 @@ enum DebugLaunchScreen: String {
     case welcome, age, blocked, email, code
     case profileSetup, location, invite, profile, inviteSheet
     case map, mapDenied, barSheet, barSheetEmpty, addBar
-    case scanResult, scanPerfect, scanAnalysing, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
+    case scanResult, scanPerfect, scanAnalysing, scanCooldown, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -122,6 +122,14 @@ private struct DebugLaunchScreenHost: View {
                 .screenBackground()
         case .scanAnalysing:
             ScanFlowView(model: DebugScanFlow.model(outcome: nil, environment: mock))
+        case .scanCooldown:
+            ScanFlowView(model: ScanModel(
+                scans: MockScanService(allowance: ScanAllowance(cooldownUntil: .now.addingTimeInterval(716), attemptsLeft: 27)),
+                bars: mock.bars,
+                location: MockLocationService(permission: .allowed),
+                store: mock.store,
+                userId: Profile.sample.id
+            ))
         case .scanRejected:
             ScanFlowView(model: DebugScanFlow.model(outcome: .success(.rejected(.rejectedSample)), environment: mock))
         case .scanFailed:

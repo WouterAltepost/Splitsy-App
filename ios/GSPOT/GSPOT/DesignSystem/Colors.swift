@@ -25,6 +25,10 @@ nonisolated extension ShapeStyle where Self == Color {
     static var ruby: Color { Color(hex: 0xC8553D) }
     /// "Going" RSVPs and success states.
     static var moss: Color { Color(hex: 0x7FA06A) }
+    /// Scanner only: the corner brackets that frame the pint while it's analysed.
+    static var scanFrame: Color { Color(hex: 0x5FBF76) }
+    /// Scanner only: the line that sweeps through the pint while it's analysed.
+    static var scanLine: Color { Color(hex: 0xB6F2A4) }
 }
 
 nonisolated extension Color {

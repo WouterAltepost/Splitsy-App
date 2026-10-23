@@ -38,6 +38,22 @@ struct ScanFlowView: View {
 
     @ViewBuilder
     private var backdrop: some View {
+        if model.phase.hasPhoto, let blurred = model.photoBackdrop {
+            // The photo itself, blurred and darkened, instead of black bars around it.
+            // Hosted in an overlay so the fill-scaled image can't grow the layout.
+            Color.clear
+                .overlay {
+                    Image(uiImage: blurred)
+                        .resizable()
+                        .scaledToFill()
+                        .blur(radius: 40, opaque: true)
+                        .overlay(Color.stout.opacity(0.45))
+                }
+                .clipped()
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+                .transition(.opacity)
+        }
         if model.phase.showsPlainPhoto, let photo = model.photo {
             ScanPhotoStage(image: photo, dimmed: model.phase != .preview)
         } else if [.idle, .capturing].contains(model.phase), !model.cameraUnavailable {
@@ -237,13 +253,19 @@ private struct ShutterButton: View {
                 if model.isNightlyLimitReached {
                     limitLabel("That's it for tonight")
                 } else if coolingDown, let until = model.cooldownUntil {
-                    CountdownText(target: until, prefix: "Next scan in", endedText: "Ready")
-                        .textStyle(.headline)
-                        .foregroundStyle(.foam)
-                        .padding(.horizontal, Spacing.m)
-                        .frame(height: 52)
-                        .glassEffect(.regular, in: Capsule())
-                        .accessibilityLabel("Next scan available soon")
+                    VStack(spacing: Spacing.xs) {
+                        CountdownText(target: until, prefix: "Next scan in", endedText: "Ready")
+                            .textStyle(.headline)
+                            .foregroundStyle(.foam)
+                            .padding(.horizontal, Spacing.m)
+                            .frame(height: 52)
+                            .glassEffect(.regular, in: Capsule())
+                        Text("Cooldown after each scored split")
+                            .textStyle(.caption)
+                            .foregroundStyle(.foamMuted)
+                            .fixedSize()
+                    }
+                    .accessibilityElement(children: .combine)
                 } else {
                     Button {
                         Task { await model.shutter() }
@@ -263,7 +285,7 @@ private struct ShutterButton: View {
                     .accessibilityLabel("Take photo")
                 }
             }
-            .frame(height: 78)
+            .frame(minHeight: 78)
         }
     }
 

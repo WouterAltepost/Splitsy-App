@@ -33,6 +33,8 @@ Define these in `DesignSystem/Colors.swift` as `Color` extensions, backed by an 
 | `goldGlow` | `#E8C877` | Highlights in gold gradients and shimmer |
 | `ruby` | `#C8553D` | Destructive actions, errors |
 | `moss` | `#7FA06A` | "Going" RSVP, success states |
+| `scanFrame` | `#5FBF76` | Scanner only: corner brackets around the pint while analysing |
+| `scanLine` | `#B6F2A4` | Scanner only: the sweeping scan line |
 
 **Tier colors:**
 
@@ -102,7 +104,7 @@ Build these in `DesignSystem/Components/`, each with a preview. Also add a **Com
 | `SkeletonBlock` | Shimmer placeholder used while loading. |
 | `ErrorBanner` | Inline error with a Retry button. |
 | `ScanPhotoOverlay` | Draws the target line (gold, dashed) and the measured line (cream, solid) on a photo, from normalized coordinates. Optional debug mode draws every measurement. |
-| `PintLoader` | The "analysing" animation: the photo dims around the pint, a border draws itself around the glass (located on-device with Vision, centred fallback), and a scan line sweeps up and down inside it, with rotating copy. |
+| `PintLoader` | The "analysing" animation: the photo dims around the pint, `scanFrame` corner brackets snap onto the glass (located on-device with Vision, centred fallback), and a `scanLine` line sweeps up and down between them, with rotating copy. Behind every photo phase the screen shows a blurred, darkened copy of the photo instead of black. |
 
 **Icons:** SF Symbols only. Use the `hierarchical` rendering mode by default.
 

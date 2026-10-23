@@ -30,6 +30,14 @@ final class ScanModel {
         case rejected(Scan)
         case failed(ScanServiceError)
 
+        /// Phases that have a photo, so the screen behind it gets the blurred backdrop.
+        var hasPhoto: Bool {
+            switch self {
+            case .preview, .uploading, .analysing, .result, .rejected, .failed: true
+            default: false
+            }
+        }
+
         /// Phases that show the bare photo behind their controls. Analysing and result draw their own.
         var showsPlainPhoto: Bool {
             switch self {
@@ -43,8 +51,15 @@ final class ScanModel {
     private struct Attempt {
         let clientScanId = UUID()
         let image: UIImage
+        /// A small copy for the blurred full-screen backdrop; blurring the full photo would be wasteful.
+        let backdrop: UIImage?
         var jpeg: Data?
         var photoPath: String?
+
+        init(image: UIImage) {
+            self.image = image
+            self.backdrop = image.preparingThumbnail(of: CGSize(width: 240, height: 320))
+        }
     }
 
     private(set) var phase: Phase = .starting
@@ -87,6 +102,7 @@ final class ScanModel {
     }
 
     var photo: UIImage? { attempt?.image }
+    var photoBackdrop: UIImage? { attempt?.backdrop ?? attempt?.image }
 
     func isCoolingDown(at date: Date) -> Bool {
         if let cooldownUntil { cooldownUntil > date } else { false }

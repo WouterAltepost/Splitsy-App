@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The "analysing" state: the photo dims around the pint, a border draws itself around the glass,
-/// and a scan line sweeps up and down inside it while the copy rotates.
-/// Under Reduce Motion the border fades in and the line pulses in place instead of sweeping.
+/// The "analysing" state: the photo dims around the pint, green corner brackets snap onto the glass,
+/// and a green scan line sweeps up and down between them while the copy rotates.
+/// Under Reduce Motion the brackets fade in and the line pulses in place instead of sweeping.
 struct PintLoader<Photo: View>: View {
     /// Where the glass is, normalized 0...1 from the top left. See `PintLocator`.
     var pintBox: CGRect = PintLocator.fallback
@@ -52,40 +52,36 @@ struct PintLoader<Photo: View>: View {
     }
 }
 
-/// Dims everything outside `box`, draws the border, then runs the scan line.
+/// Dims everything outside `box`, snaps the corner brackets on, then runs the scan line.
 private struct ScanFrame: View {
     let size: CGSize
     let box: CGRect
     let reduceMotion: Bool
 
-    @State private var borderProgress: CGFloat = 0
+    @State private var bracketsIn = false
     @State private var isSweepingDown = false
     @State private var isLineVisible = false
 
-    private let cornerRadius: CGFloat = 20
-    /// The line stays this far inside the border at the ends of its sweep.
-    private let lineInset: CGFloat = 10
+    private let cornerRadius: CGFloat = 22
+    /// The line stays this far inside the brackets at the ends of its sweep.
+    private let lineInset: CGFloat = 14
 
     var body: some View {
         ZStack {
-            // Dark outside the glass, a lighter veil over it.
+            // Dark outside the glass, untouched inside.
             Path { path in
                 path.addRect(CGRect(origin: .zero, size: size))
                 path.addRoundedRect(in: box, cornerSize: CGSize(width: cornerRadius, height: cornerRadius), style: .continuous)
             }
-            .fill(Color.stout.opacity(0.62), style: FillStyle(eoFill: true))
+            .fill(Color.stout.opacity(0.55), style: FillStyle(eoFill: true))
 
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color.stout.opacity(0.18))
+            CornerBrackets(cornerRadius: cornerRadius)
+                .stroke(Color.scanFrame, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                .shadow(color: Color.scanFrame.opacity(0.6), radius: 6)
                 .frame(width: box.width, height: box.height)
+                .scaleEffect(bracketsIn || reduceMotion ? 1 : 1.12)
+                .opacity(bracketsIn ? 1 : 0)
                 .position(x: box.midX, y: box.midY)
-
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .trim(from: 0, to: borderProgress)
-                .stroke(Color.foam.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .frame(width: box.width, height: box.height)
-                .position(x: box.midX, y: box.midY)
-                .shadow(color: Color.foam.opacity(0.35), radius: 6)
 
             scanLine
                 .frame(width: max(0, box.width - lineInset * 2))
@@ -101,15 +97,15 @@ private struct ScanFrame: View {
     private var scanLine: some View {
         ZStack {
             LinearGradient(
-                colors: [Color.foam.opacity(0), Color.foam.opacity(0.22), Color.foam.opacity(0)],
+                colors: [Color.scanLine.opacity(0), Color.scanLine.opacity(0.28), Color.scanLine.opacity(0)],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 44)
+            .frame(height: 48)
             Capsule()
-                .fill(Color.foam)
-                .frame(height: 2.5)
-                .shadow(color: Color.foam.opacity(0.8), radius: 4)
+                .fill(Color.scanLine)
+                .frame(height: 3)
+                .shadow(color: Color.scanLine.opacity(0.9), radius: 5)
         }
     }
 
@@ -120,13 +116,47 @@ private struct ScanFrame: View {
 
     private func animate() {
         if reduceMotion {
-            withAnimation(Motion.fade) { borderProgress = 1 }
+            withAnimation(Motion.fade) { bracketsIn = true }
             withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { isLineVisible = true }
             return
         }
-        withAnimation(.easeInOut(duration: 0.6)) { borderProgress = 1 }
-        withAnimation(Motion.fade.delay(0.5)) { isLineVisible = true }
-        withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true).delay(0.5)) { isSweepingDown = true }
+        withAnimation(Motion.quick) { bracketsIn = true }
+        withAnimation(Motion.fade.delay(0.35)) { isLineVisible = true }
+        withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true).delay(0.35)) { isSweepingDown = true }
+    }
+}
+
+/// Only the four corners of a rounded rectangle, like a camera's focus frame.
+private struct CornerBrackets: Shape {
+    var cornerRadius: CGFloat
+    /// How far each arm runs from the corner, as a share of the shorter side.
+    var armFraction: CGFloat = 0.18
+
+    nonisolated func path(in rect: CGRect) -> Path {
+        let arm = min(rect.width, rect.height) * armFraction
+        let r = min(cornerRadius, arm)
+        return Path { p in
+            // Top left
+            p.move(to: CGPoint(x: rect.minX, y: rect.minY + arm))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+            p.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY), control: CGPoint(x: rect.minX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.minX + arm, y: rect.minY))
+            // Top right
+            p.move(to: CGPoint(x: rect.maxX - arm, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+            p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r), control: CGPoint(x: rect.maxX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + arm))
+            // Bottom right
+            p.move(to: CGPoint(x: rect.maxX, y: rect.maxY - arm))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+            p.addQuadCurve(to: CGPoint(x: rect.maxX - r, y: rect.maxY), control: CGPoint(x: rect.maxX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.maxX - arm, y: rect.maxY))
+            // Bottom left
+            p.move(to: CGPoint(x: rect.minX + arm, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+            p.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - r), control: CGPoint(x: rect.minX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - arm))
+        }
     }
 }
 
