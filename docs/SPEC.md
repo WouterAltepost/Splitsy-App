@@ -90,7 +90,8 @@ The app is **dark mode only** for the MVP.
 
 **Where bars come from (phase 03b):** users aren't expected to fill the map by hand.
 - The `import-bars` edge function imports every pub, bar and beer garden of an area from OpenStreetMap (Overpass API) as a *candidate*.
-- A background worker (`pg_cron` every minute) has Claude research each candidate on the web (max 3 searches) and give a verdict: `yes` (a source shows the stout on draught), `likely` (an Irish pub or strong indirect evidence), `no` or `unknown`, with an evidence link.
+- Free first: OSM tags that list the stout give `yes`, recognisably Irish pubs give `likely`.
+- A background worker (`pg_cron` every minute) has Claude research the remaining **pubs** on the web (budget mode: Claude Haiku 5.5, one search each, hard total cap in `import-bars/config.ts`) and give a verdict: `yes` (a source shows the stout on draught), `likely` (an Irish pub or strong indirect evidence), `no` or `unknown`, with an evidence link.
 - Only `yes` and `likely` bars go on the map, as unconfirmed bars with `source = 'osm'`. Scans confirm them as usual.
 - "Add a bar" stays as a fallback for bars the import missed.
 - Areas are imported by name (first: Amsterdam). Automatic import of the area the user is in is planned, not built.

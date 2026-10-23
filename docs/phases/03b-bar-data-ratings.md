@@ -20,7 +20,7 @@ The map shows the bars that pour the stout, starting with Amsterdam, and users r
    - `pg_cron` + `pg_net` run the research worker every minute while there's work.
 2. **Edge function `import-bars`:**
    - **import:** an OpenStreetMap area becomes candidates. Several Overpass servers, with retries.
-   - **research:** Claude Opus 5.5 with web search, max 3 searches per bar, reports `yes`, `likely`, `no` or `unknown` with an evidence link. `yes` and `likely` go on the map.
+   - **research:** free OSM verdicts first; then Claude Haiku 5.5 with one web search per pub (budget mode, hard $16 cap) reports `yes`, `likely`, `no` or `unknown` with an evidence link. `yes` and `likely` go on the map.
    - Shared-secret auth, a daily cap, and usage and cost recorded per candidate.
 3. **iOS:**
    - **Bar sheet:** the pour rating (average, count, your own rating) and a 1–10 picker.
