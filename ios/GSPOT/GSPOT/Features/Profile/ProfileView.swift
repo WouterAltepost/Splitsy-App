@@ -128,38 +128,10 @@ struct ProfileView: View {
     }
 }
 
-/// Stand-in for the phase 05 join sheet: confirms an invite link was received and kept.
-struct PendingInviteSheet: View {
-    let code: String
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: Spacing.l) {
-            EmptyState(
-                systemImage: "person.3",
-                title: "Invite \(code) saved",
-                message: "Groups are coming soon. We'll keep your code, so you can join this crew as soon as they land."
-            )
-            PrimaryButton("Got it") { dismiss() }
-                .padding(.horizontal, Spacing.screen)
-                .padding(.bottom, Spacing.m)
-        }
-        .presentationDetents([.medium])
-        .presentationBackground(Color.surfaceRaised)
-    }
-}
-
 #Preview("Profile") {
     let environment = AppEnvironment.mockSignedIn()
     ProfileView(profile: .sample)
         .previewEnvironment(environment)
         .environment(SessionModel(auth: environment.auth, profiles: environment.profiles, store: environment.store))
-        .preferredColorScheme(.dark)
-}
-
-#Preview("Invite sheet") {
-    Color.stout
-        .sheet(isPresented: .constant(true)) { PendingInviteSheet(code: "XK7P2Q") }
         .preferredColorScheme(.dark)
 }

@@ -71,4 +71,32 @@ nonisolated enum Validation {
         guard code.count == inviteCodeLength, code.allSatisfy(inviteCodeAlphabet.contains) else { return nil }
         return code
     }
+
+    // MARK: Crews and competitions
+
+    static let crewNameLength = 1...30
+    static let competitionTitleLength = 1...60
+    static let prizeLength = 1...140
+    static let topNRange = 1...10
+
+    static func trimmed(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func isValidCrewName(_ name: String) -> Bool {
+        crewNameLength.contains(trimmed(name).count)
+    }
+
+    static func isValidCompetitionTitle(_ title: String) -> Bool {
+        competitionTitleLength.contains(trimmed(title).count)
+    }
+
+    static func isValidPrize(_ prize: String) -> Bool {
+        prizeLength.contains(trimmed(prize).count)
+    }
+
+    /// Uppercases, drops anything outside the invite alphabet and stops at 6 characters, for the code boxes.
+    static func sanitizedInviteInput(_ raw: String) -> String {
+        String(raw.uppercased().filter(inviteCodeAlphabet.contains).prefix(inviteCodeLength))
+    }
 }

@@ -24,7 +24,7 @@ final class SessionModel {
     }
 
     private(set) var phase: Phase = .launching
-    /// An invite code waiting for phase 05's join flow. Survives relaunches and onboarding.
+    /// An invite code from a link that hasn't been joined or dismissed yet. Survives relaunches and onboarding.
     private(set) var pendingInviteCode: String?
     var isInviteSheetPresented = false
 
@@ -33,8 +33,6 @@ final class SessionModel {
     private let store: LocalStore
     private var session: AuthSession?
     private var profileTask: Task<Void, Never>?
-    /// A link arrived before the user was in the app: show the invite sheet once they get there.
-    private var presentsInviteWhenReady = false
 
     init(auth: any AuthService, profiles: any ProfileService, store: LocalStore) {
         self.auth = auth
@@ -71,9 +69,8 @@ final class SessionModel {
 
     func finishSetup() {
         guard case .settingUp(let profile) = phase else { return }
-        // The invite step already showed (and prefilled) any code from a link.
-        presentsInviteWhenReady = false
-        phase = .ready(profile)
+        // The invite step joins or clears a code it was given; a link that arrived after it still gets the sheet.
+        enterApp(with: profile)
     }
 
     func profileUpdated(_ profile: Profile) {
@@ -97,8 +94,6 @@ final class SessionModel {
         savePendingInvite(code)
         if case .ready = phase {
             isInviteSheetPresented = true
-        } else {
-            presentsInviteWhenReady = true
         }
     }
 
@@ -170,10 +165,10 @@ final class SessionModel {
         }
     }
 
+    /// A code still waiting here (a link opened before onboarding finished, or saved by an older build) gets the join sheet.
     private func enterApp(with profile: Profile) {
         phase = .ready(profile)
-        if presentsInviteWhenReady, pendingInviteCode != nil {
-            presentsInviteWhenReady = false
+        if pendingInviteCode != nil {
             isInviteSheetPresented = true
         }
     }

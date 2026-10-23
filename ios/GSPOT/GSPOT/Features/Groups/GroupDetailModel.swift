@@ -1,0 +1,227 @@
+import Foundation
+import Observation
+
+/// One crew: members, the current competition with its top 3, recent splits and past winners.
+/// Follows Realtime while the screen is open and refetches when the competition starts or ends.
+@Observable @MainActor
+final class GroupDetailModel {
+    enum State: Equatable {
+        case loading
+        case loaded
+        case failed(String)
+        /// Removed by the owner, or left from another device.
+        case removed
+    }
+
+    private(set) var state: State
+    private(set) var crew: Crew?
+    private(set) var competition: Competition?
+    private(set) var standings: [Standing] = []
+    /// `nil` while loading.
+    private(set) var splits: [Scan]?
+    private(set) var past: [PastCompetition] = []
+    private(set) var pastFailed = false
+    /// The winner moment to show, once per competition per device.
+    var celebration: PastCompetition?
+    /// A failed action (leave, remove, new code), shown as an alert.
+    var actionError: String?
+    private(set) var isWorking = false
+    /// Set after leaving, so the view pops.
+    private(set) var didLeave = false
+
+    let crewId: UUID
+    let me: UUID
+    let groups: any GroupService
+    let competitions: any CompetitionService
+    let scans: any ScanService
+    private let store: LocalStore
+    private var refreshTask: Task<Void, Never>?
+
+    init(
+        crewId: UUID,
+        initialCrew: Crew?,
+        me: UUID,
+        groups: any GroupService,
+        competitions: any CompetitionService,
+        scans: any ScanService,
+        store: LocalStore
+    ) {
+        self.crewId = crewId
+        self.crew = initialCrew
+        self.competition = initialCrew?.currentCompetition()
+        self.me = me
+        self.groups = groups
+        self.competitions = competitions
+        self.scans = scans
+        self.store = store
+        self.state = initialCrew == nil ? .loading : .loaded
+    }
+
+    var isOwner: Bool { crew?.isOwner(me) ?? false }
+
+    /// Only the three best with a counted night, for the card.
+    var podium: [Standing] { Array(standings.filter(\.hasScored).prefix(3)) }
+
+    func member(_ userId: UUID) -> CrewMember? { crew?.member(userId) }
+
+    // MARK: Loading
+
+    func load() async {
+        if crew == nil { state = .loading }
+        await refresh(showsErrors: true)
+    }
+
+    func refresh(showsErrors: Bool = false) async {
+        let crew: Crew?
+        do {
+            crew = try await groups.crew(id: crewId)
+        } catch GroupServiceError.notMember {
+            state = .removed
+            return
+        } catch {
+            if showsErrors, self.crew == nil { state = .failed(error.errorDescription ?? "Couldn't load this crew.") }
+            return
+        }
+        guard let crew else {
+            state = .removed
+            return
+        }
+        self.crew = crew
+        state = .loaded
+
+        let competition = try? await competitions.current(crewId: crewId)
+        self.competition = competition
+        if let competition, competition.status() != .upcoming {
+            standings = (try? await competitions.standings(competitionId: competition.id)) ?? standings
+        } else {
+            standings = []
+        }
+
+        splits = (try? await groups.recentSplits(memberIds: crew.memberIds)) ?? splits ?? []
+
+        do {
+            past = try await competitions.past(crewId: crewId)
+            pastFailed = false
+        } catch {
+            pastFailed = past.isEmpty
+        }
+        checkCelebration()
+    }
+
+    /// Coalesces bursts of Realtime events into one refetch.
+    private func scheduleRefresh() {
+        refreshTask?.cancel()
+        refreshTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            await refresh()
+        }
+    }
+
+    // MARK: Live
+
+    /// Runs for as long as the screen is visible (the view's `.task`): Realtime plus a refetch when the competition
+    /// starts or ends, so the leaderboard and the winner moment arrive without pulling to refresh.
+    func followLive() async {
+        await withDiscardingTaskGroup { group in
+            group.addTask { await self.followRealtime() }
+            group.addTask { await self.refreshAtCompetitionBoundaries() }
+        }
+    }
+
+    private func followRealtime() async {
+        while !Task.isCancelled {
+            guard let memberIds = crew?.memberIds, !memberIds.isEmpty else {
+                try? await Task.sleep(for: .seconds(2))
+                continue
+            }
+            for await event in groups.liveUpdates(crewId: crewId, memberIds: memberIds) {
+                switch event {
+                case .scanChanged:
+                    scheduleRefresh()
+                case .membersChanged:
+                    await refresh()
+                }
+                // A new member list needs a new scans filter: resubscribe.
+                if Set(crew?.memberIds ?? []) != Set(memberIds) || state == .removed { break }
+            }
+            if state == .removed { return }
+            // The stream ended on its own (subscribe failed, network): try again shortly.
+            try? await Task.sleep(for: .seconds(3))
+        }
+    }
+
+    private func refreshAtCompetitionBoundaries() async {
+        while !Task.isCancelled {
+            guard let competition else {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                continue
+            }
+            let next = competition.status() == .upcoming ? competition.startsAt : competition.endsAt
+            do {
+                try await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
+            } catch {
+                return
+            }
+            await refresh()
+        }
+    }
+
+    // MARK: Celebration
+
+    private func checkCelebration() {
+        guard celebration == nil, let latest = past.first, !latest.winners.isEmpty,
+              !store.hasSeenCelebration(for: latest.id) else { return }
+        // Only for competitions this user was around for, not ones that ended before they joined.
+        if let joined = member(me)?.joinedAt, joined >= latest.competition.endsAt { return }
+        celebration = latest
+    }
+
+    func celebrationDismissed() {
+        if let celebration { store.markCelebrationSeen(for: celebration.id) }
+        celebration = nil
+    }
+
+    // MARK: Actions
+
+    func leave() async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await groups.leave(crewId: crewId)
+            didLeave = true
+        } catch {
+            actionError = error.errorDescription
+        }
+    }
+
+    func remove(_ member: CrewMember) async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await groups.removeMember(crewId: crewId, userId: member.userId)
+            crew?.members.removeAll { $0.userId == member.userId }
+            await refresh()
+        } catch {
+            actionError = error.errorDescription
+        }
+    }
+
+    func regenerateCode() async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            _ = try await groups.regenerateCode(crewId: crewId)
+            await refresh()
+        } catch {
+            actionError = error.errorDescription
+        }
+    }
+
+    /// After the competition sheet saved.
+    func competitionSaved(_ saved: Competition) {
+        competition = saved
+        standings = []
+        Task { await refresh() }
+    }
+}

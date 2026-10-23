@@ -9,7 +9,9 @@ import SwiftUI
 ///
 /// Values: `gallery`, `debug`, `scan`, `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
-/// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`.
+/// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
+/// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `createCrew`, `joinCode`, `competitionForm`, `leaderboard`, `memberScans`, `winner`.
+/// `inviteSheet` is the join confirmation a `gspot://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
     case gallery, debug, scan
@@ -19,6 +21,7 @@ enum DebugLaunchScreen: String {
     case map, mapDenied, barSheet, barSheetEmpty, addBar
     case barSheetRated, ratePicker, bestPours
     case scanResult, scanPerfect, scanAnalysing, scanCooldown, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
+    case groups, groupsEmpty, groupDetail, groupDetailQuiet, createCrew, joinCode, competitionForm, leaderboard, memberScans, winner
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -35,6 +38,7 @@ private struct DebugLaunchScreenHost: View {
     @Environment(AppEnvironment.self) private var liveEnvironment
     @State private var mock = AppEnvironment.mockSignedIn()
     @State private var session: SessionModel?
+    @Namespace private var scanZoom
 
     var body: some View {
         ZStack {
@@ -86,13 +90,15 @@ private struct DebugLaunchScreenHost: View {
         case .location:
             NavigationStack { LocationPrimerView(model: LocationPrimerModel(location: MockLocationService())) {} }
         case .invite:
-            NavigationStack { InviteCodeView(model: InviteCodeModel(prefilledCode: "XK7P2Q"), onSave: { _ in }, onSkip: {}, onDone: {}) }
+            NavigationStack { InviteCodeView(model: JoinCrewModel(groups: mock.groups, prefilledCode: "H8KQ3Z"), onJoined: { _ in }, onSkip: {}, onDone: {}) }
         case .profile:
             MainTabView(profile: .sample, initialTab: .profile)
                 .task { await session?.run() }
         case .inviteSheet:
             Color.stout.ignoresSafeArea()
-                .sheet(isPresented: .constant(true)) { PendingInviteSheet(code: "XK7P2Q") }
+                .sheet(isPresented: .constant(true)) {
+                    JoinCrewSheet(model: JoinCrewModel(groups: mock.groups, prefilledCode: "H8KQ3Z")) { _ in }
+                }
         case .map:
             MapScreen(model: MapModel(barService: MockBarService(), location: MockLocationService(permission: .allowed)))
         case .mapDenied:
@@ -166,6 +172,54 @@ private struct DebugLaunchScreenHost: View {
                 }
         case .cameraPrimer:
             CameraPrimerView {}
+        case .groups:
+            MainTabView(profile: .sample, initialTab: .groups)
+                .task { await session?.run() }
+        case .groupsEmpty:
+            GroupsListView(profile: .sample, path: .constant([]))
+                .environment(AppEnvironment.mock(groups: MockGroupService(crews: [])))
+        case .groupDetail:
+            NavigationStack {
+                GroupDetailView(crewId: Crew.sample.id, initialCrew: nil, me: .sample, scanZoom: scanZoom, environment: mock)
+            }
+            // The `winner` screen shows the celebration; here it would cover the crew.
+            .onAppear { mock.store.markCelebrationSeen(for: PastCompetition.samples[0].id) }
+        case .groupDetailQuiet:
+            let quiet = AppEnvironment.mock(competitions: MockCompetitionService(current: nil, past: []))
+            NavigationStack {
+                GroupDetailView(crewId: Crew.quietSample.id, initialCrew: nil, me: .sample, scanZoom: scanZoom, environment: quiet)
+            }
+        case .createCrew:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    CreateCrewSheet(model: CreateCrewModel(groups: mock.groups)) { _ in }
+                }
+        case .joinCode:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    JoinCrewSheet(model: JoinCrewModel(groups: mock.groups)) { _ in }
+                }
+        case .competitionForm:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    CompetitionFormSheet(model: {
+                        let model = CompetitionFormModel(mode: .create(crewId: Crew.sample.id), service: MockCompetitionService(current: nil))
+                        model.title = "October Split-off"
+                        model.prize = "Loser buys the first round"
+                        model.showsAdvanced = true
+                        return model
+                    }()) { _ in }
+                }
+        case .leaderboard:
+            NavigationStack {
+                LeaderboardView(competition: .sample, me: Profile.sample.id, environment: mock)
+            }
+        case .memberScans:
+            NavigationStack {
+                MemberScansView(competition: .sample, standing: Standing.samples[0], scanZoom: scanZoom, environment: mock)
+            }
+        case .winner:
+            WinnerCelebrationView(past: PastCompetition.samples[0], me: Profile.sample.id) {}
         }
     }
 }

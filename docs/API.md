@@ -1,6 +1,6 @@
 # GSPOT backend API reference
 
-What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
+What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan) and phase 05 (`group_past_competitions`, Realtime use). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
 
 - Schema and policies: `supabase/migrations/`
 - Tests: `supabase/tests/` (run with `supabase test db`)
@@ -182,6 +182,7 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 - If the owner leaves, the longest-standing member becomes owner.
 - If nobody is left, the group (with its competitions and events) is deleted.
 - The same happens when a member's account is deleted.
+- The parameter is `for_group` (not `group_id`, which is an output column).
 - Errors: `not_a_member`.
 
 #### `remove_member(group_id uuid, user_id uuid) → void`
@@ -266,6 +267,14 @@ One row per **current** group member, including members with 0 nights. Ordered b
 - **Display hint:** "2/3 nights" is `nights_counted` / `min_nights`.
 - Errors: `not_a_member` (also when the competition doesn't exist).
 
+#### `group_past_competitions(for_group uuid) → [competitions columns + winners]`
+
+- The group's **ended** competitions (`ends_at <= now()`), newest first, at most 20. For the "Past competitions" list.
+- `winners` is a JSON array of the rank-1 rows of `competition_standings`: `[{ user_id, username, display_name, avatar_color, average, qualified }]`. An exact tie gives several; nobody with a counted night gives `[]`.
+- Same rules as the standings, so only **current** members can be winners: if a winner leaves the crew, the best remaining member shows instead.
+- The parameter is `for_group` (not `group_id`, which is an output column).
+- Errors: `not_a_member`.
+
 ### Profile
 
 #### `profile_stats(user_id uuid) → [{ best_score, perfect_count, recent_average, scored_count }]` (always one row)
@@ -346,6 +355,12 @@ These tables are in the `supabase_realtime` publication: `scans`, `events`, `eve
   - `event_rsvps` has no `group_id`. Subscribe without a filter (RLS already limits it to your groups) and ignore events you don't show.
 - **Deletes** only carry the primary key (`old_record`) and can't be filtered. Refetch on any delete.
 
+**How the app uses it (phase 05).** While a crew screen or leaderboard is visible, `GroupService.liveUpdates` opens one channel with:
+- `scans` inserts **and updates** for `user_id=in.(<members>)` (a retried `failed` scan is scored in place, which is an update), then refetches standings and recent splits, debounced by 400 ms;
+- `group_members` changes for `group_id=eq.<id>`, plus unfiltered deletes checked against `old_record.group_id`, then refetches the crew (a removed member sees "You're no longer in this crew").
+
+The channel is removed when the screen disappears. `competitions` isn't in the publication: the app refetches at `starts_at` and `ends_at` instead, which is also when the winner celebration appears.
+
 ---
 
 ## 7. Deviations from SPEC section 6 (and why)
@@ -374,6 +389,13 @@ These tables are in the `supabase_realtime` publication: `scans`, `events`, `eve
 | Retrying a `failed` scan re-scores the same row | Otherwise Retry with the same `client_scan_id` would only get the failed row back. |
 | `measurements.derived` | The app needs `target_y` to draw the overlay, and scoring math stays server-side. |
 | Preflight request | The shutter can show the cooldown before a photo is taken and uploaded. |
+
+### Phase 05 deviations
+
+| Change | Why |
+|---|---|
+| Extra RPC `group_past_competitions` | Past competitions with their winners in one call, instead of one `competition_standings` call per competition. |
+| Competitions can start later (optional start time in the create sheet) | Editing is only allowed before `starts_at`; with "start now" only, nobody could ever edit. |
 
 ## 8. Adding migrations later
 

@@ -1,14 +1,386 @@
+import Foundation
 import Supabase
 
-/// Crews: create, join by code, leave, members and recent splits. Implemented in phase 05.
-protocol GroupService: AnyObject {}
+nonisolated enum GroupServiceError: LocalizedError, Equatable {
+    case network
+    case profileRequired
+    /// `invalid_group_name` or `invalid_emoji`.
+    case invalidCrew
+    case invalidCode
+    case crewFull
+    case notMember
+    case notOwner
+    case unknown(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .network: "You're offline. Check your connection and try again."
+        case .profileRequired: "Finish setting up your profile first."
+        case .invalidCrew: "Pick a name of up to 30 characters and an emoji."
+        case .invalidCode: "No crew has that code. Check it and try again."
+        case .crewFull: "That crew is full (\(Crew.maxMembers) members)."
+        case .notMember: "You're no longer in this crew."
+        case .notOwner: "Only the crew's owner can do that."
+        case .unknown(let message): message
+        }
+    }
+}
+
+/// Something changed in an open crew: refetch what's on screen.
+nonisolated enum CrewLiveEvent: Equatable, Sendable {
+    /// A member scanned, or a failed scan was scored on retry (any status; standings only count scored scans at a bar).
+    case scanChanged(userId: UUID)
+    /// Someone joined, left, was removed or changed role.
+    case membersChanged
+}
+
+/// Crews: create, join by code, leave, members, recent splits and live updates.
+protocol GroupService: AnyObject {
+    /// Your crews with members and their active or upcoming competition. RLS returns only your crews.
+    func myCrews() async throws(GroupServiceError) -> [Crew]
+    /// `nil` when you're not (or no longer) a member.
+    func crew(id: UUID) async throws(GroupServiceError) -> Crew?
+    func createCrew(name: String, emoji: String) async throws(GroupServiceError) -> Crew
+    /// `nil` when no crew has that code.
+    func preview(code: String) async throws(GroupServiceError) -> CrewPreview?
+    /// Idempotent: joining a crew you're already in just returns it.
+    func join(code: String) async throws(GroupServiceError) -> Crew
+    func leave(crewId: UUID) async throws(GroupServiceError)
+    func removeMember(crewId: UUID, userId: UUID) async throws(GroupServiceError)
+    /// Returns the new code.
+    func regenerateCode(crewId: UUID) async throws(GroupServiceError) -> String
+    /// The last 30 scored scans by these members, newest first, with bar names.
+    func recentSplits(memberIds: [UUID]) async throws(GroupServiceError) -> [Scan]
+    /// Realtime changes for an open crew screen. Cancelling the iterating task unsubscribes.
+    func liveUpdates(crewId: UUID, memberIds: [UUID]) -> AsyncStream<CrewLiveEvent>
+}
 
 final class LiveGroupService: GroupService {
     private let client: SupabaseClient
 
+    /// Members with profiles, plus only the competition that hasn't ended yet.
+    private static let crewSelect = "*, group_members(user_id, role, joined_at, profiles(*)), competitions(*)"
+
     init(client: SupabaseClient) {
         self.client = client
     }
+
+    func myCrews() async throws(GroupServiceError) -> [Crew] {
+        do {
+            return try await client.from("groups")
+                .select(Self.crewSelect)
+                .gt("competitions.ends_at", value: Self.nowString())
+                .order("created_at", ascending: false)
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func crew(id: UUID) async throws(GroupServiceError) -> Crew? {
+        do {
+            let rows: [Crew] = try await client.from("groups")
+                .select(Self.crewSelect)
+                .eq("id", value: id)
+                .gt("competitions.ends_at", value: Self.nowString())
+                .limit(1)
+                .execute()
+                .value
+            return rows.first
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func createCrew(name: String, emoji: String) async throws(GroupServiceError) -> Crew {
+        do {
+            return try await client.rpc("create_group", params: CreateParams(name: name, emoji: emoji)).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func preview(code: String) async throws(GroupServiceError) -> CrewPreview? {
+        do {
+            let rows: [CrewPreview] = try await client.rpc("group_preview_by_code", params: CodeParams(code: code)).execute().value
+            return rows.first
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func join(code: String) async throws(GroupServiceError) -> Crew {
+        do {
+            return try await client.rpc("join_group_by_code", params: CodeParams(code: code)).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func leave(crewId: UUID) async throws(GroupServiceError) {
+        do {
+            try await client.rpc("leave_group", params: CrewParams(groupId: crewId)).execute()
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func removeMember(crewId: UUID, userId: UUID) async throws(GroupServiceError) {
+        do {
+            try await client.rpc("remove_member", params: MemberParams(groupId: crewId, userId: userId)).execute()
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func regenerateCode(crewId: UUID) async throws(GroupServiceError) -> String {
+        do {
+            return try await client.rpc("regenerate_invite_code", params: CrewParams(groupId: crewId)).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func recentSplits(memberIds: [UUID]) async throws(GroupServiceError) -> [Scan] {
+        guard !memberIds.isEmpty else { return [] }
+        do {
+            return try await client.from("scans")
+                .select("*, bars(name)")
+                .in("user_id", values: memberIds.map { $0.uuidString.lowercased() })
+                .eq("status", value: ScanStatus.scored.rawValue)
+                .order("created_at", ascending: false)
+                .limit(30)
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func liveUpdates(crewId: UUID, memberIds: [UUID]) -> AsyncStream<CrewLiveEvent> {
+        let client = client
+        let crewKey = crewId.uuidString.lowercased()
+        let memberKeys = memberIds.map { $0.uuidString.lowercased() }
+
+        return AsyncStream { continuation in
+            let task = Task {
+                // A fresh name per subscription, so a quick close-and-reopen never reuses a channel being torn down.
+                let channel = client.channel("crew-\(crewKey)-\(UUID().uuidString.prefix(8))")
+                // Inserts and updates: retrying a failed scan scores the same row in place (API.md section 5).
+                let scans = channel.postgresChange(
+                    AnyAction.self, table: "scans", filter: .in("user_id", values: memberKeys)
+                )
+                let memberChanges = channel.postgresChange(
+                    AnyAction.self, table: "group_members", filter: .eq("group_id", value: crewKey)
+                )
+                // Deletes can't be filtered (API.md section 6); their old record still carries the primary key.
+                let memberDeletes = channel.postgresChange(DeleteAction.self, table: "group_members")
+
+                do {
+                    try await channel.subscribeWithError()
+                } catch {
+                    continuation.finish()
+                    await client.removeChannel(channel)
+                    return
+                }
+
+                await withDiscardingTaskGroup { group in
+                    group.addTask {
+                        for await change in scans {
+                            let record: [String: AnyJSON]
+                            switch change {
+                            case .insert(let insert): record = insert.record
+                            case .update(let update): record = update.record
+                            case .delete: continue
+                            }
+                            guard let id = record["user_id"]?.stringValue.flatMap(UUID.init(uuidString:)) else { continue }
+                            continuation.yield(.scanChanged(userId: id))
+                        }
+                    }
+                    group.addTask {
+                        for await _ in memberChanges {
+                            continuation.yield(.membersChanged)
+                        }
+                    }
+                    group.addTask {
+                        for await delete in memberDeletes where delete.oldRecord["group_id"]?.stringValue?.lowercased() == crewKey {
+                            continuation.yield(.membersChanged)
+                        }
+                    }
+                }
+                await client.removeChannel(channel)
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: Parameters
+
+    private nonisolated struct CreateParams: Encodable, Sendable {
+        let name: String
+        let emoji: String
+
+        enum CodingKeys: String, CodingKey {
+            case name
+            case emoji
+        }
+    }
+
+    private nonisolated struct CodeParams: Encodable, Sendable {
+        let code: String
+
+        enum CodingKeys: String, CodingKey {
+            case code
+        }
+    }
+
+    private nonisolated struct CrewParams: Encodable, Sendable {
+        let groupId: UUID
+
+        enum CodingKeys: String, CodingKey {
+            case groupId = "group_id"
+        }
+    }
+
+    private nonisolated struct MemberParams: Encodable, Sendable {
+        let groupId: UUID
+        let userId: UUID
+
+        enum CodingKeys: String, CodingKey {
+            case groupId = "group_id"
+            case userId = "user_id"
+        }
+    }
+
+    private static func nowString() -> String {
+        ISO8601DateFormatter().string(from: .now)
+    }
+
+    private static func map(_ error: any Error) -> GroupServiceError {
+        if error is URLError { return .network }
+        if let postgrest = error as? PostgrestError {
+            switch postgrest.message {
+            case "profile_required": return .profileRequired
+            case "invalid_group_name", "invalid_emoji": return .invalidCrew
+            case "invalid_invite_code": return .invalidCode
+            case "group_full": return .crewFull
+            case "not_a_member": return .notMember
+            case "not_group_owner", "cannot_remove_self": return .notOwner
+            case "member_not_found": return .unknown("That person already left the crew.")
+            default: return .unknown(postgrest.message)
+            }
+        }
+        return .unknown(error.localizedDescription)
+    }
 }
 
-final class MockGroupService: GroupService {}
+/// For previews and tests: crews live in memory, so creating, joining and leaving behave like the real thing.
+final class MockGroupService: GroupService {
+    var crews: [Crew]
+    /// Crews that `preview`/`join` can find by code without being a member yet.
+    var joinable: [Crew]
+    var splits: [Scan]
+    var latency: Duration
+    var failure: GroupServiceError?
+    let me: Profile
+
+    init(
+        crews: [Crew] = Crew.samples,
+        joinable: [Crew] = [Crew(
+            id: UUID(uuidString: "C0FFEE00-0000-4000-8000-000000000003")!, name: "Sunday Session", emoji: "🌙",
+            inviteCode: "H8KQ3Z", createdBy: Profile.crewSamples[3].id, createdAt: .now,
+            members: Crew.quietSample.members.filter { $0.userId != Profile.sample.id }
+        )],
+        splits: [Scan] = Scan.historySamples,
+        latency: Duration = .milliseconds(400),
+        failure: GroupServiceError? = nil,
+        me: Profile = .sample
+    ) {
+        self.crews = crews
+        self.joinable = joinable
+        self.splits = splits
+        self.latency = latency
+        self.failure = failure
+        self.me = me
+    }
+
+    func myCrews() async throws(GroupServiceError) -> [Crew] {
+        try await simulate()
+        return crews
+    }
+
+    func crew(id: UUID) async throws(GroupServiceError) -> Crew? {
+        try await simulate()
+        return crews.first { $0.id == id }
+    }
+
+    func createCrew(name: String, emoji: String) async throws(GroupServiceError) -> Crew {
+        try await simulate()
+        guard Validation.isValidCrewName(name), !emoji.isEmpty else { throw .invalidCrew }
+        let crew = Crew(
+            id: UUID(), name: Validation.trimmed(name), emoji: emoji, inviteCode: "N3WCRW", createdBy: me.id, createdAt: .now,
+            members: [CrewMember(userId: me.id, role: .owner, joinedAt: .now, profile: me)]
+        )
+        crews.insert(crew, at: 0)
+        return crew
+    }
+
+    func preview(code: String) async throws(GroupServiceError) -> CrewPreview? {
+        try await simulate()
+        guard let crew = (crews + joinable).first(where: { $0.inviteCode == code }) else { return nil }
+        return CrewPreview(
+            id: crew.id, name: crew.name, emoji: crew.emoji, memberCount: crew.members.count,
+            isMember: crews.contains { $0.id == crew.id }
+        )
+    }
+
+    func join(code: String) async throws(GroupServiceError) -> Crew {
+        try await simulate()
+        if let existing = crews.first(where: { $0.inviteCode == code }) { return existing }
+        guard var crew = joinable.first(where: { $0.inviteCode == code }) else { throw .invalidCode }
+        guard crew.members.count < Crew.maxMembers else { throw .crewFull }
+        crew.members.append(CrewMember(userId: me.id, role: .member, joinedAt: .now, profile: me))
+        joinable.removeAll { $0.id == crew.id }
+        crews.insert(crew, at: 0)
+        return crew
+    }
+
+    func leave(crewId: UUID) async throws(GroupServiceError) {
+        try await simulate()
+        crews.removeAll { $0.id == crewId }
+    }
+
+    func removeMember(crewId: UUID, userId: UUID) async throws(GroupServiceError) {
+        try await simulate()
+        guard let index = crews.firstIndex(where: { $0.id == crewId }) else { throw .notMember }
+        guard crews[index].isOwner(me.id) else { throw .notOwner }
+        crews[index].members.removeAll { $0.userId == userId }
+    }
+
+    func regenerateCode(crewId: UUID) async throws(GroupServiceError) -> String {
+        try await simulate()
+        guard let index = crews.firstIndex(where: { $0.id == crewId }) else { throw .notMember }
+        let code = String((0..<6).map { _ in Validation.inviteCodeAlphabet.randomElement()! })
+        let old = crews[index]
+        crews[index] = Crew(
+            id: old.id, name: old.name, emoji: old.emoji, inviteCode: code, createdBy: old.createdBy,
+            createdAt: old.createdAt, members: old.members, competitions: old.competitions
+        )
+        return code
+    }
+
+    func recentSplits(memberIds: [UUID]) async throws(GroupServiceError) -> [Scan] {
+        try await simulate()
+        return splits.filter { memberIds.contains($0.userId) }
+    }
+
+    func liveUpdates(crewId: UUID, memberIds: [UUID]) -> AsyncStream<CrewLiveEvent> {
+        AsyncStream { _ in }
+    }
+
+    private func simulate() async throws(GroupServiceError) {
+        try? await Task.sleep(for: latency)
+        if let failure { throw failure }
+    }
+}

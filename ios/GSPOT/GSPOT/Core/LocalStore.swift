@@ -36,6 +36,7 @@ final class LocalStore {
         static let isAgeBlocked = "gspot.isAgeBlocked"
         static let pendingInviteCode = "gspot.pendingInviteCode"
         static let hasSeenCameraPrimer = "gspot.hasSeenCameraPrimer"
+        static let seenCelebrations = "gspot.seenCelebrations"
     }
 
     /// The signed-in user's last known profile, so a returning user lands in the app without waiting.
@@ -68,10 +69,24 @@ final class LocalStore {
         set { defaults.set(newValue, forKey: Key.hasSeenCameraPrimer) }
     }
 
+    /// Competitions whose winner celebration this device has shown, so it plays once per competition.
+    func hasSeenCelebration(for competitionId: UUID) -> Bool {
+        seenCelebrations.contains(competitionId.uuidString)
+    }
+
+    func markCelebrationSeen(for competitionId: UUID) {
+        defaults.set(Array(seenCelebrations.union([competitionId.uuidString])), forKey: Key.seenCelebrations)
+    }
+
+    private var seenCelebrations: Set<String> {
+        Set(defaults.stringArray(forKey: Key.seenCelebrations) ?? [])
+    }
+
     /// Clears everything tied to the signed-in account. The age gate result and the block stay:
     /// they belong to the device's owner, not the account.
     func clearAccountData() {
         cachedProfile = nil
         pendingInviteCode = nil
+        defaults.removeObject(forKey: Key.seenCelebrations)
     }
 }

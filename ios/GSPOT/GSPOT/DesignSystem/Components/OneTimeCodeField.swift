@@ -1,9 +1,15 @@
 import SwiftUI
 
-/// Six digit boxes over one invisible text field. The field gets the `.oneTimeCode` content type,
-/// so iOS offers the code from Mail or Messages above the keyboard, and long-press pastes work.
+/// Six boxes over one invisible text field. Long-press pastes work.
+/// `.digits` gets the `.oneTimeCode` content type, so iOS offers the code from Mail or Messages above the keyboard.
+/// `.inviteCode` takes letters and digits; the binding's setter should sanitize (`Validation.sanitizedInviteInput`).
 struct OneTimeCodeField: View {
+    enum Kind {
+        case digits, inviteCode
+    }
+
     @Binding var code: String
+    var kind: Kind = .digits
     var length = 6
     var isError = false
     /// Increment to shake the boxes (replaced by nothing under Reduce Motion; the error color still shows).
@@ -32,12 +38,14 @@ struct OneTimeCodeField: View {
         }
         .overlay {
             TextField("", text: $code)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
+                .keyboardType(kind == .digits ? .numberPad : .asciiCapable)
+                .textContentType(kind == .digits ? .oneTimeCode : nil)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
                 .focused(isFocused)
                 .foregroundStyle(.clear)
                 .tint(.clear)
-                .accessibilityLabel("Verification code")
+                .accessibilityLabel(kind == .digits ? "Verification code" : "Invite code")
                 .accessibilityValue(code.isEmpty ? "Empty" : code.map(String.init).joined(separator: " "))
         }
         .contentShape(Rectangle())
@@ -78,6 +86,7 @@ struct OneTimeCodeField: View {
     VStack(spacing: Spacing.l) {
         OneTimeCodeField(code: $code, isFocused: $focused)
         OneTimeCodeField(code: .constant("987654"), isError: true, isFocused: $focused)
+        OneTimeCodeField(code: .constant("XK7P"), kind: .inviteCode, isFocused: $focused)
     }
     .padding(Spacing.screen)
     .screenBackground()

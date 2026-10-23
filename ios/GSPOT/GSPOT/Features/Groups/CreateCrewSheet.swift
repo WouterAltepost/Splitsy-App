@@ -1,0 +1,144 @@
+import SwiftUI
+
+@Observable @MainActor
+final class CreateCrewModel {
+    var name = ""
+    var emoji = Crew.emojiChoices[0]
+    private(set) var isSaving = false
+    private(set) var errorMessage: String?
+    private(set) var created: Crew?
+
+    private let groups: any GroupService
+
+    init(groups: any GroupService) {
+        self.groups = groups
+    }
+
+    var canSave: Bool { Validation.isValidCrewName(name) && !isSaving }
+
+    var nameStatus: FieldStatus {
+        let count = Validation.trimmed(name).count
+        if count > Validation.crewNameLength.upperBound {
+            return .error("Keep it to \(Validation.crewNameLength.upperBound) characters.")
+        }
+        return .help("\(count)/\(Validation.crewNameLength.upperBound)")
+    }
+
+    func save() async {
+        guard canSave else { return }
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            created = try await groups.createCrew(name: Validation.trimmed(name), emoji: emoji)
+        } catch {
+            errorMessage = error.errorDescription
+        }
+    }
+}
+
+/// Name and emoji for a new crew. The creator becomes its owner.
+struct CreateCrewSheet: View {
+    @State var model: CreateCrewModel
+    let onCreated: (Crew) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var isNameFocused: Bool
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: Spacing.xs), count: 6)
+
+    var body: some View {
+        @Bindable var model = model
+
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.l) {
+                    Text(model.emoji)
+                        .font(.system(size: 64))
+                        .frame(width: 112, height: 112)
+                        .background(Color.surfaceRaised, in: Circle())
+                        .frame(maxWidth: .infinity)
+                        .contentTransition(.interpolate)
+                        .accessibilityHidden(true)
+
+                    FormField("Crew name", status: model.nameStatus) {
+                        TextField("Thursday Club", text: $model.name)
+                            .textInputAutocapitalization(.words)
+                            .submitLabel(.done)
+                            .focused($isNameFocused)
+                    }
+
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        Text("Emoji")
+                            .textStyle(.caption)
+                            .foregroundStyle(.foamMuted)
+                            .textCase(.uppercase)
+                        LazyVGrid(columns: columns, spacing: Spacing.xs) {
+                            ForEach(Crew.emojiChoices, id: \.self) { choice in
+                                emojiButton(choice)
+                            }
+                        }
+                    }
+
+                    if let message = model.errorMessage {
+                        ErrorBanner(message: message)
+                    }
+                }
+                .padding(.horizontal, Spacing.screen)
+                .padding(.vertical, Spacing.m)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                PrimaryButton("Create crew", isLoading: model.isSaving) {
+                    Task { await model.save() }
+                }
+                .disabled(!model.canSave)
+                .padding(.horizontal, Spacing.screen)
+                .padding(.vertical, Spacing.s)
+                .background(Color.stout)
+            }
+            .screenBackground()
+            .navigationTitle("New crew")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+            }
+        }
+        .presentationBackground(Color.stout)
+        .onAppear { isNameFocused = true }
+        .sensoryFeedback(.success, trigger: model.created) { _, created in created != nil }
+        .onChange(of: model.created) { _, crew in
+            if let crew { onCreated(crew) }
+        }
+    }
+
+    private func emojiButton(_ choice: String) -> some View {
+        let isSelected = model.emoji == choice
+        return Button {
+            withAnimation(Motion.quick) { model.emoji = choice }
+        } label: {
+            Text(choice)
+                .font(.title2)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(isSelected ? Color.surfaceRaised : Color.surface, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.chip, style: .continuous)
+                        .strokeBorder(isSelected ? Color.foam : Color.hairline, lineWidth: isSelected ? 1.5 : 1)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(choice)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .sensoryFeedback(.selection, trigger: isSelected) { _, selected in selected }
+    }
+}
+
+#Preview {
+    Color.stout
+        .sheet(isPresented: .constant(true)) {
+            CreateCrewSheet(model: CreateCrewModel(groups: MockGroupService())) { _ in }
+        }
+        .preferredColorScheme(.dark)
+}

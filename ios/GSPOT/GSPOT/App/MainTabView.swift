@@ -10,6 +10,10 @@ enum AppTab: Hashable {
 final class MainTabModel {
     private(set) var selectedTab: AppTab
     var isScannerPresented = false
+    /// The Groups tab's navigation, so a crew joined from a link can be opened from outside the tab.
+    var groupsPath: [CrewRoute] = []
+    /// Bumped when crews change outside the Groups tab (joined from a link).
+    private(set) var crewsChangedCount = 0
     /// Bumped whenever the scanner closes, so screens that list scans refresh.
     private(set) var scannerClosedCount = 0
 
@@ -21,6 +25,13 @@ final class MainTabModel {
         scannerClosedCount += 1
     }
 
+    /// Shows a crew that was just joined from an invite link.
+    func showCrew(_ id: UUID) {
+        crewsChangedCount += 1
+        selectedTab = .groups
+        groupsPath = [.crew(id)]
+    }
+
     func select(_ tab: AppTab) {
         if tab == .scan {
             isScannerPresented = true
@@ -30,7 +41,7 @@ final class MainTabModel {
     }
 }
 
-/// The signed-in app: four tabs, the scanner cover and the invite sheet.
+/// The signed-in app: four tabs, the scanner cover and the join sheet for invite links.
 struct MainTabView: View {
     let profile: Profile
 
@@ -54,7 +65,11 @@ struct MainTabView: View {
                 Color.stout.ignoresSafeArea()
             }
             Tab("Groups", systemImage: "person.3", value: AppTab.groups) {
-                GroupsPlaceholderView()
+                GroupsListView(
+                    profile: profile,
+                    path: $model.groupsPath,
+                    refreshToken: model.scannerClosedCount + model.crewsChangedCount
+                )
             }
             Tab("Profile", systemImage: "person.crop.circle", value: AppTab.profile) {
                 ProfileView(profile: profile, refreshToken: model.scannerClosedCount)
@@ -72,9 +87,12 @@ struct MainTabView: View {
                 )
             )
         }
-        .sheet(isPresented: $session.isInviteSheetPresented) {
+        .sheet(isPresented: $session.isInviteSheetPresented, onDismiss: { session.savePendingInvite(nil) }) {
             if let code = session.pendingInviteCode {
-                PendingInviteSheet(code: code)
+                JoinCrewSheet(model: JoinCrewModel(groups: environment.groups, prefilledCode: code)) { crew in
+                    session.isInviteSheetPresented = false
+                    model.showCrew(crew.id)
+                }
             }
         }
     }

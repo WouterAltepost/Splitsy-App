@@ -97,4 +97,10 @@ nonisolated enum AvatarColor: String, Codable, CaseIterable, Sendable {
     var color: Color {
         Color(hex: UInt32(rawValue.dropFirst(), radix: 16) ?? 0)
     }
+
+    /// A color outside the presets (say, a palette change later) decodes as taupe instead of failing the row.
+    init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AvatarColor(rawValue: raw.uppercased()) ?? .taupe
+    }
 }
