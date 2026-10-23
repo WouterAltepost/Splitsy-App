@@ -76,8 +76,14 @@ The MVP is for Wouter and his friends via TestFlight. If it works, an App Store 
    `xcodebuild -project ios/GSPOT/GSPOT.xcodeproj -scheme GSPOT -destination 'platform=iOS Simulator,name=<available iPhone>' build`
    Find an available simulator with `xcrun simctl list devices available`.
    To check a screen visually, install the build and launch it with a DEBUG launch argument, then screenshot:
-   `xcrun simctl launch booted com.altepost.GSPOT -GSPOTScreen gallery` (values in `Features/Debug/DebugLaunchScreen.swift`),
+   `xcrun simctl launch booted com.altepost.GSPOT.dev -GSPOTScreen gallery` (values in `Features/Debug/DebugLaunchScreen.swift`;
+   Debug builds use the bundle ID `com.altepost.GSPOT.dev`, Release keeps `com.altepost.GSPOT`),
    `xcrun simctl io booted screenshot <file>.png`. Wouter works in VS Code, so SwiftUI previews are not visible to him.
+   **Physical iPhone** (free Personal Team signing, cable, Developer Mode on): find the device with
+   `xcrun devicectl list devices`, build with
+   `xcodebuild -project ios/GSPOT/GSPOT.xcodeproj -scheme GSPOT -destination 'platform=iOS,id=<udid>' -allowProvisioningUpdates build`,
+   then `xcrun devicectl device install app --device <udid> <DerivedData>/Build/Products/Debug-iphoneos/GSPOT.app`.
+   Free signing expires after 7 days; reinstalling renews it.
 3. **Database changes** only through new migration files, applied with `supabase db push`. Deploy functions with `supabase functions deploy <name>`. Ask Wouter before the first remote push in a session.
 4. **Never commit secrets.** `ios/GSPOT/GSPOT/Config/Secrets.xcconfig` and `supabase/.env*` are gitignored.
 5. For steps you cannot do yourself (Xcode GUI, Apple account, Supabase dashboard, running on a physical device), list them clearly under **"Wouter needs to do"** at the end of your report.
