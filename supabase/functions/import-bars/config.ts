@@ -21,18 +21,36 @@ export const OVERPASS_URLS = [
 export const OVERPASS_USER_AGENT = "GSPOT bar import (contact via app store listing)";
 
 // --- Research ---
+// Budget mode (2026-10-23): Wouter capped spend at $10–20. The first 33 bars ran on Opus 5.5 ($6.06);
+// the rest use Haiku 5.5 with one search, pubs only, under a hard total cap.
 
 /** The model that researches each candidate on the web. */
-export const RESEARCH_MODEL = "claude-opus-5-5";
-export const RESEARCH_EFFORT = "medium";
+export const RESEARCH_MODEL = "claude-haiku-5-5";
+export const RESEARCH_EFFORT = "low";
+/** The basic web search tool (the dynamic-filtering variant needs Opus or Sonnet). */
+export const WEB_SEARCH_TOOL = "web_search_20250305";
 /** Web searches allowed per candidate. Each costs $0.01 on top of tokens. */
-export const MAX_WEB_SEARCHES = 3;
-export const RESEARCH_MAX_TOKENS = 16_000;
+export const MAX_WEB_SEARCHES = 1;
+export const RESEARCH_MAX_TOKENS = 8_000;
 /** Per-candidate timeout. Retries happen through the candidate's attempts, not the SDK. */
-export const RESEARCH_TIMEOUT_MS = 100_000;
+export const RESEARCH_TIMEOUT_MS = 60_000;
 
 /** Candidates researched per run, in parallel. A run must finish inside the function's time limit. */
-export const RESEARCH_BATCH_SIZE = 3;
+export const RESEARCH_BATCH_SIZE = 5;
 
-/** Cost cap: at most this many candidates researched per UTC day. */
+/** Only these OSM amenities get an AI call; the others are marked "not researched" for free. */
+export const RESEARCH_AMENITIES = ["pub"];
+
+/** Hard cap on total research spend (all candidates, all models, list prices). The worker stops at it. */
+export const RESEARCH_BUDGET_USD = 16;
+
+/** Cost cap by count: at most this many candidates researched per UTC day. */
 export const MAX_RESEARCH_PER_DAY = 700;
+
+/** List prices in US dollars per million tokens, for the cost estimate and the budget cap. */
+export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
+  "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+};
+export const WEB_SEARCH_PRICE_USD = 0.01;

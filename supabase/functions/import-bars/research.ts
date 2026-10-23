@@ -1,8 +1,8 @@
 // One candidate, one research call: Claude searches the web and reports a verdict with report_verdict.
-// A client tool with tool_choice auto (forced tool use isn't available on Claude Opus 5.5).
+// A client tool with tool_choice auto (forced tool use isn't available on Claude Opus 5.5 or Sonnet 5.5).
 
 import Anthropic from "@anthropic-ai/sdk";
-import { MAX_WEB_SEARCHES, RESEARCH_EFFORT, RESEARCH_MAX_TOKENS, RESEARCH_MODEL, RESEARCH_TIMEOUT_MS } from "./config.ts";
+import { MAX_WEB_SEARCHES, RESEARCH_EFFORT, RESEARCH_MAX_TOKENS, RESEARCH_MODEL, RESEARCH_TIMEOUT_MS, WEB_SEARCH_TOOL } from "./config.ts";
 import { type Candidate, parseVerdict, REPORT_TOOL, RESEARCH_SYSTEM_PROMPT, researchPrompt, type ResearchResult } from "./import.ts";
 
 export interface ResearchUsage {
@@ -32,17 +32,21 @@ export async function research(candidate: Candidate, area: { label: string; coun
     { role: "user", content: researchPrompt(candidate, area.label) },
   ];
 
+  // Claude Haiku 5.5 has no server-side refusal fallback; send the parameter only for models that do.
+  const fallback = RESEARCH_MODEL.includes("haiku")
+    ? {}
+    : { betas: ["server-side-fallback-2026-07-01"] as Anthropic.Beta.AnthropicBeta[], fallbacks: "default" as const };
+
   for (let turn = 0; turn <= MAX_CONTINUATIONS; turn++) {
     const response = await client.beta.messages.create({
       model: RESEARCH_MODEL,
       max_tokens: RESEARCH_MAX_TOKENS,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...fallback,
       system: RESEARCH_SYSTEM_PROMPT,
       output_config: { effort: RESEARCH_EFFORT },
       tools: [
         {
-          type: "web_search_20260209",
+          type: WEB_SEARCH_TOOL,
           name: "web_search",
           max_uses: MAX_WEB_SEARCHES,
           user_location: { type: "approximate", city: area.label, country: area.country },

@@ -4,8 +4,8 @@
 // Not for clients: every request must carry the shared x-worker-secret (stored in Vault for pg_cron).
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { AREAS, MAX_RESEARCH_PER_DAY, OVERPASS_URLS, OVERPASS_USER_AGENT, RESEARCH_BATCH_SIZE } from "./config.ts";
-import { type Candidate, estimatedCost, overpassQuery, parseOverpass } from "./import.ts";
+import { AREAS, MAX_RESEARCH_PER_DAY, OVERPASS_URLS, OVERPASS_USER_AGENT, RESEARCH_BATCH_SIZE, RESEARCH_BUDGET_USD } from "./config.ts";
+import { type Candidate, estimatedCost, osmVerdict, overpassQuery, parseOverpass, type ResearchResult, shouldResearch } from "./import.ts";
 import { research } from "./research.ts";
 
 function json(body: unknown, status = 200): Response {
@@ -67,6 +67,13 @@ async function importArea(admin: SupabaseClient, areaKey: string): Promise<Respo
   return json({ area: areaKey, found: candidates.length, pending: count ?? 0 });
 }
 
+/** Sum of the recorded research cost. A few hundred small rows; summed here because PostgREST has no aggregates. */
+async function totalSpend(admin: SupabaseClient): Promise<number> {
+  const { data, error } = await admin.from("bar_candidates").select("usage").not("usage", "is", null);
+  if (error) throw error;
+  return (data ?? []).reduce((sum, row) => sum + Number((row.usage as { cost_usd?: number })?.cost_usd ?? 0), 0);
+}
+
 async function researchBatch(admin: SupabaseClient): Promise<Response> {
   const startOfDay = new Date();
   startOfDay.setUTCHours(0, 0, 0, 0);
@@ -76,12 +83,31 @@ async function researchBatch(admin: SupabaseClient): Promise<Response> {
   if (countError) throw countError;
   if ((today ?? 0) >= MAX_RESEARCH_PER_DAY) return json({ skipped: "daily_cap", researched_today: today });
 
+  // Hard budget cap: the total list-price cost of every research call so far.
+  const spent = await totalSpend(admin);
+  if (spent >= RESEARCH_BUDGET_USD) return json({ skipped: "budget_cap", spent_usd: spent, budget_usd: RESEARCH_BUDGET_USD });
+
   const { data: claimed, error: claimError } = await admin.rpc("claim_bar_candidates", { n: RESEARCH_BATCH_SIZE });
   if (claimError) throw claimError;
   const batch = (claimed ?? []) as Candidate[];
 
   const results = await Promise.all(batch.map(async (candidate) => {
     const area = AREAS[candidate.area] ?? { label: candidate.area, country: "" };
+    // Free verdicts first: OSM tags and Irish pubs need no AI call; non-pubs aren't researched in budget mode.
+    const free: ResearchResult | null = osmVerdict(candidate)
+      ?? (shouldResearch(candidate) ? null : { verdict: "unknown", evidence_url: null, note: "Not researched: only pubs are researched." });
+    if (free) {
+      const { error } = await admin.rpc("finish_bar_candidate", {
+        ref: candidate.osm_ref,
+        verdict: free.verdict,
+        evidence_url: null,
+        evidence_note: free.note,
+        model: "osm",
+        usage: { cost_usd: 0 },
+      });
+      if (error) throw error;
+      return { ref: candidate.osm_ref, verdict: free.verdict, free: true };
+    }
     try {
       const outcome = await research(candidate, area);
       const { error } = await admin.rpc("finish_bar_candidate", {
@@ -90,7 +116,7 @@ async function researchBatch(admin: SupabaseClient): Promise<Response> {
         evidence_url: outcome.result.evidence_url,
         evidence_note: outcome.result.note,
         model: outcome.model,
-        usage: { ...outcome.usage, cost_usd: Number(estimatedCost(outcome.usage).toFixed(4)) },
+        usage: { ...outcome.usage, cost_usd: Number(estimatedCost(outcome.model, outcome.usage).toFixed(4)) },
       });
       if (error) throw error;
       return { ref: candidate.osm_ref, verdict: outcome.result.verdict };

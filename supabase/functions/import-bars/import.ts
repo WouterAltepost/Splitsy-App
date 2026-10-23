@@ -1,7 +1,7 @@
 // Pure logic for the bar import: Overpass parsing, the research prompt and verdict parsing.
 // No I/O, so it's unit-tested in import_test.ts.
 
-import { OSM_AMENITIES } from "./config.ts";
+import { MODEL_PRICES, OSM_AMENITIES, RESEARCH_AMENITIES, WEB_SEARCH_PRICE_USD } from "./config.ts";
 
 export interface Candidate {
   osm_ref: string;
@@ -105,7 +105,7 @@ export const RESEARCH_SYSTEM_PROMPT = `You research bars for a map of places tha
 
 You get one bar from OpenStreetMap. Use web search to find evidence: the bar's own website or menu, tap lists, Untappd, review sites, or photos described in reviews. Bottles or cans don't count; draught does. Irish pubs nearly always pour it.
 
-Work efficiently: one or two targeted searches usually settle it. Then call report_verdict exactly once:
+You have one web search, so make it count: search for the bar's name, its street and the word Guinness. Then call report_verdict exactly once:
 - yes: a source shows Guinness on draught at this bar.
 - likely: an Irish pub, or strong indirect evidence (reviews mentioning a pint of Guinness, stout on tap at a pub known for it).
 - no: evidence it doesn't serve it, or the place is permanently closed, or it's clearly a cocktail bar, club or restaurant without draught stout.
@@ -133,8 +133,36 @@ export function parseVerdict(input: unknown): ResearchResult | null {
   return { verdict: v.verdict as Verdict, evidence_url: url, note: v.note.slice(0, 500) };
 }
 
-/** List-price cost of one research call, in US dollars, for reporting. */
-export function estimatedCost(usage: { input_tokens: number; output_tokens: number; web_search_requests: number }): number {
-  // Claude Opus 5.5: $4 / $20 per million tokens; web search $10 per 1,000.
-  return usage.input_tokens * 4e-6 + usage.output_tokens * 20e-6 + usage.web_search_requests * 0.01;
+/** List-price cost of one research call, in US dollars. Unknown models are priced like Opus, to stay safe. */
+export function estimatedCost(
+  model: string,
+  usage: { input_tokens: number; output_tokens: number; web_search_requests: number },
+): number {
+  const price = MODEL_PRICES[model] ?? MODEL_PRICES["claude-opus-5-5"];
+  return (usage.input_tokens * price.input + usage.output_tokens * price.output) / 1e6
+    + usage.web_search_requests * WEB_SEARCH_PRICE_USD;
+}
+
+const STOUT_TAG = /guinness|\bstout\b|murphy'?s|beamish/i;
+const IRISH = /\birish\b|\bo'\w+|\bmulligans?\b|\bmolly malone|\bdubliner\b|\bshamrock\b|\bsl[aá]inte\b|\btemple bar\b|st\.? james'?s gate/i;
+
+/**
+ * A free verdict from OpenStreetMap alone, or null when the bar needs research.
+ * OSM listing the stout on tap → yes; a recognisably Irish pub → likely.
+ */
+export function osmVerdict(candidate: Candidate): ResearchResult | null {
+  const tags = candidate.tags;
+  const taps = [tags.brewery, tags.beer, tags["drink:stout"] === "yes" ? "stout" : undefined].filter(Boolean).join(";");
+  if (STOUT_TAG.test(taps)) {
+    return { verdict: "yes", evidence_url: null, note: "OpenStreetMap lists the stout among this bar's beers." };
+  }
+  if (tags.cuisine?.toLowerCase().includes("irish") || IRISH.test(candidate.name)) {
+    return { verdict: "likely", evidence_url: null, note: "An Irish pub, going by its OpenStreetMap name or tags." };
+  }
+  return null;
+}
+
+/** Budget mode: only these amenities are worth an AI call. */
+export function shouldResearch(candidate: Candidate): boolean {
+  return RESEARCH_AMENITIES.includes(candidate.tags.amenity ?? "");
 }

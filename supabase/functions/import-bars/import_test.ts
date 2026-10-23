@@ -1,5 +1,5 @@
 import { assertAlmostEquals, assertEquals, assertStringIncludes } from "@std/assert";
-import { buildAddress, estimatedCost, overpassQuery, parseOverpass, parseVerdict, researchPrompt } from "./import.ts";
+import { buildAddress, type Candidate, estimatedCost, osmVerdict, overpassQuery, parseOverpass, parseVerdict, researchPrompt, shouldResearch } from "./import.ts";
 
 const overpass = {
   elements: [
@@ -65,6 +65,30 @@ Deno.test("verdicts are checked", () => {
   assertEquals(parseVerdict("yes"), null);
 });
 
-Deno.test("cost estimate at list prices", () => {
-  assertAlmostEquals(estimatedCost({ input_tokens: 20_000, output_tokens: 1_000, web_search_requests: 2 }), 0.12);
+Deno.test("cost estimate at list prices, per model", () => {
+  const usage = { input_tokens: 20_000, output_tokens: 1_000, web_search_requests: 2 };
+  assertAlmostEquals(estimatedCost("claude-opus-5-5", usage), 0.12);
+  assertAlmostEquals(estimatedCost("claude-haiku-5-5", usage), 0.0225);
+  assertAlmostEquals(estimatedCost("some-new-model", usage), 0.12, 1e-9, "unknown models are priced like Opus");
+});
+
+function candidate(name: string, tags: Record<string, string>): Candidate {
+  return { osm_ref: "node/1", area: "amsterdam", name, address: null, lat: 0, lng: 0, tags };
+}
+
+Deno.test("free verdicts from OpenStreetMap", () => {
+  assertEquals(osmVerdict(candidate("Café Hoek", { amenity: "pub", brewery: "Heineken;Guinness" }))?.verdict, "yes");
+  assertEquals(osmVerdict(candidate("Café Hoek", { amenity: "pub", "drink:stout": "yes" }))?.verdict, "yes");
+  assertEquals(osmVerdict(candidate("O'Reilly's", { amenity: "pub" }))?.verdict, "likely");
+  assertEquals(osmVerdict(candidate("The Irish Pub", { amenity: "bar" }))?.verdict, "likely");
+  assertEquals(osmVerdict(candidate("Mulligans", { amenity: "pub" }))?.verdict, "likely");
+  assertEquals(osmVerdict(candidate("De Pijp", { amenity: "pub", cuisine: "irish" }))?.verdict, "likely");
+  assertEquals(osmVerdict(candidate("The Bulldog - Mack Café", { amenity: "bar" })), null, "Mack isn't Irish");
+  assertEquals(osmVerdict(candidate("Café Hegeraad", { amenity: "pub", brewery: "Amstel" })), null);
+});
+
+Deno.test("budget mode researches pubs only", () => {
+  assertEquals(shouldResearch(candidate("A", { amenity: "pub" })), true);
+  assertEquals(shouldResearch(candidate("B", { amenity: "bar" })), false);
+  assertEquals(shouldResearch(candidate("C", { amenity: "biergarten" })), false);
 });
