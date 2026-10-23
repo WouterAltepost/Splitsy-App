@@ -115,7 +115,7 @@ The app is **dark mode only** for the MVP.
 
 **Analysing state:**
 - The photo dims.
-- Animated bubbles drift **downward** (nitro stout bubbles sink, which makes a nice detail).
+- A border frames the pint (found on-device, purely cosmetic), and a horizontal scan line sweeps up and down inside it.
 - Rotating copy: "Letting it settle…", "Finding the G…", "Measuring the line…"
 
 **Result reveal** (details in DESIGN.md):

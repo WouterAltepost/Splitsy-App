@@ -14,6 +14,9 @@ struct SamplePintImage: View {
     /// The middle of the fake G.
     static let targetY = 0.43
 
+    /// Where the drawn glass sits, normalized from the top left (for `PintLoader` previews).
+    static let glassBox = CGRect(x: 0.24, y: 0.08, width: 0.52, height: 0.84)
+
     /// The drawing as a 3:4 bitmap, for previews and DEBUG screens that need a "photo".
     static var uiImage: UIImage {
         let renderer = ImageRenderer(content: SamplePintImage().frame(width: 600, height: 800))

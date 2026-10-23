@@ -71,7 +71,7 @@ struct ScanFlowView: View {
             PreviewControls(model: model)
         case .uploading, .analysing:
             if let photo = model.photo {
-                ScanPhotoStage(image: photo, dimmed: false) { PintLoader { Color.clear } }
+                ScanPhotoStage(image: photo, dimmed: false) { PintLoader(pintBox: model.pintBox) { Color.clear } }
             }
         case .result(let scan, let display):
             if let photo = model.photo {

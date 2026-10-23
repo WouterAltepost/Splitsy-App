@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// Values: `gallery`, `debug`, `scan`, `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
-/// `scanResult`, `scanPerfect`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`.
+/// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
     case gallery, debug, scan
@@ -17,7 +17,7 @@ enum DebugLaunchScreen: String {
     case welcome, age, blocked, email, code
     case profileSetup, location, invite, profile, inviteSheet
     case map, mapDenied, barSheet, barSheetEmpty, addBar
-    case scanResult, scanPerfect, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
+    case scanResult, scanPerfect, scanAnalysing, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -120,8 +120,12 @@ private struct DebugLaunchScreenHost: View {
         case .scanPerfect:
             ScanResultView(scan: .perfectSample, display: nil, photo: SamplePintImage.uiImage, onDone: {})
                 .screenBackground()
-        case .scanRejected, .scanFailed:
-            ScanFlowView(model: DebugScanFlow.model(rejected: screen == .scanRejected, environment: mock))
+        case .scanAnalysing:
+            ScanFlowView(model: DebugScanFlow.model(outcome: nil, environment: mock))
+        case .scanRejected:
+            ScanFlowView(model: DebugScanFlow.model(outcome: .success(.rejected(.rejectedSample)), environment: mock))
+        case .scanFailed:
+            ScanFlowView(model: DebugScanFlow.model(outcome: .failure(.scoringUnavailable), environment: mock))
         case .scanDetail:
             NavigationStack { ScanDetailView(scan: .sample(), service: mock.scans) }
         case .profileHistory:
@@ -141,13 +145,15 @@ private struct DebugLaunchScreenHost: View {
         }
     }
 }
-/// Drives a mock scanner straight to the rejected or failed screen, with the sample photo.
+/// Drives a mock scanner straight to the screen for `outcome`, with the sample photo.
+/// A nil outcome never finishes, so the analysing animation stays on screen.
 @MainActor
 enum DebugScanFlow {
-    static func model(rejected: Bool, environment: AppEnvironment) -> ScanModel {
+    static func model(outcome: Result<ScoreOutcome, ScanServiceError>?, environment: AppEnvironment) -> ScanModel {
         let scans = MockScanService(
-            outcomes: [rejected ? .success(.rejected(.rejectedSample)) : .failure(.scoringUnavailable)],
-            latency: .zero
+            outcomes: [outcome ?? .failure(.scoringUnavailable)],
+            latency: .zero,
+            scoreDuration: outcome == nil ? .seconds(3_600) : .seconds(2)
         )
         let model = ScanModel(
             scans: scans,

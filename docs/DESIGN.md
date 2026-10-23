@@ -102,7 +102,7 @@ Build these in `DesignSystem/Components/`, each with a preview. Also add a **Com
 | `SkeletonBlock` | Shimmer placeholder used while loading. |
 | `ErrorBanner` | Inline error with a Retry button. |
 | `ScanPhotoOverlay` | Draws the target line (gold, dashed) and the measured line (cream, solid) on a photo, from normalized coordinates. Optional debug mode draws every measurement. |
-| `PintLoader` | The "analysing" animation: bubbles drifting downward over the dimmed photo, with rotating copy. |
+| `PintLoader` | The "analysing" animation: the photo dims around the pint, a border draws itself around the glass (located on-device with Vision, centred fallback), and a scan line sweeps up and down inside it, with rotating copy. |
 
 **Icons:** SF Symbols only. Use the `hierarchical` rendering mode by default.
 
@@ -120,7 +120,7 @@ Define motion tokens in `DesignSystem/Motion.swift`:
 - Animate state changes, not everything. Every animation should explain a change (something appeared, moved, or improved).
 - Prefer system transitions: `.navigationTransition(.zoom(...))` from a scan thumbnail into scan detail, and from a bar card into the bar sheet where it fits.
 - Lists: use `.animation(standard, value:)` on data changes, so rank changes visibly reorder.
-- **Respect Reduce Motion.** Read `@Environment(\.accessibilityReduceMotion)` and replace motion with fades. Skip the shimmer and bubbles.
+- **Respect Reduce Motion.** Read `@Environment(\.accessibilityReduceMotion)` and replace motion with fades. Skip the shimmer; the analysing scan line pulses in place instead of sweeping.
 
 **Key moments:**
 

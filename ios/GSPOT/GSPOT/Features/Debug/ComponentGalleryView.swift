@@ -245,7 +245,7 @@ struct ComponentGalleryView: View {
 
     private var loader: some View {
         GallerySection("Pint loader") {
-            PintLoader {
+            PintLoader(pintBox: SamplePintImage.glassBox) {
                 SamplePintImage()
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))

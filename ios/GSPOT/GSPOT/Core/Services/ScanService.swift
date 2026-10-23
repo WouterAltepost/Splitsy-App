@@ -234,6 +234,8 @@ final class MockScanService: ScanService {
     var history: [Scan]
     var allowanceValue: ScanAllowance
     var latency: Duration
+    /// How long `score` "analyses" on top of `latency`.
+    var scoreDuration: Duration
     var failure: ScanServiceError?
     private var scoreCalls = 0
 
@@ -242,12 +244,14 @@ final class MockScanService: ScanService {
         history: [Scan] = Scan.historySamples,
         allowance: ScanAllowance = ScanAllowance(cooldownUntil: nil, attemptsLeft: 30),
         latency: Duration = .milliseconds(500),
+        scoreDuration: Duration = .seconds(2),
         failure: ScanServiceError? = nil
     ) {
         self.outcomes = outcomes
         self.history = history
         self.allowanceValue = allowance
         self.latency = latency
+        self.scoreDuration = scoreDuration
         self.failure = failure
     }
 
@@ -262,7 +266,7 @@ final class MockScanService: ScanService {
 
     func score(_ request: ScoreRequest) async throws(ScanServiceError) -> ScoreOutcome {
         try await simulate()
-        try? await Task.sleep(for: .seconds(2))
+        try? await Task.sleep(for: scoreDuration)
         let outcome = outcomes[min(scoreCalls, outcomes.count - 1)]
         scoreCalls += 1
         return try outcome.get()

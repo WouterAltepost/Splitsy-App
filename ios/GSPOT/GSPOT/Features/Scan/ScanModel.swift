@@ -54,6 +54,8 @@ final class ScanModel {
     private(set) var cameraUnavailable = false
     private(set) var captureError: String?
     private(set) var shutterCount = 0
+    /// Where the glass is in the current photo, for the analysing animation. Found on-device; cosmetic only.
+    private(set) var pintBox = PintLocator.fallback
     var isBarPickerPresented = false
 
     let camera: CameraController
@@ -173,6 +175,7 @@ final class ScanModel {
             let image = try await camera.capturePhoto()
             attempt = Attempt(image: image)
             phase = .preview
+            await locatePint(in: image)
         } catch {
             captureError = error.errorDescription
             phase = .idle
@@ -184,6 +187,15 @@ final class ScanModel {
         guard [.idle, .primer, .cameraDenied].contains(phase) else { return }
         attempt = Attempt(image: image)
         phase = .preview
+        Task { await locatePint(in: image) }
+    }
+
+    /// Runs while the preview is on screen, so the box is ready by the time analysing starts.
+    private func locatePint(in image: UIImage) async {
+        pintBox = PintLocator.fallback
+        let box = await PintLocator.locate(in: image)
+        guard attempt?.image === image else { return }
+        pintBox = box
     }
 
     func retake() async {
