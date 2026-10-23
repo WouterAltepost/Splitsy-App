@@ -7,6 +7,7 @@ import {
   type Measurements,
   nextNightStart,
   nightKey,
+  parseExemptUserIds,
   parseMeasurements,
   rateLimit,
   score,
@@ -259,6 +260,13 @@ Deno.test("the nightly attempt limit blocks until the next night", () => {
     reason: "nightly_limit",
     retryAfterSeconds: 6 * 3600, // until 06:00 local
   });
+});
+
+Deno.test("exempt test accounts are read from a comma or space separated list", () => {
+  assertEquals(parseExemptUserIds(undefined).size, 0);
+  assertEquals(parseExemptUserIds("").size, 0);
+  const ids = parseExemptUserIds(" 6F1C2B0E-8C4F-4F4B-9E59-2D3A1B7C9E01, abc \n def ");
+  assertEquals([...ids], ["6f1c2b0e-8c4f-4f4b-9e59-2d3a1b7c9e01", "abc", "def"]);
 });
 
 // --- Distance ---

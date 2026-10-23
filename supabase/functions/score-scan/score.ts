@@ -298,6 +298,14 @@ export function rateLimit(input: {
   return null;
 }
 
+/**
+ * Test accounts that skip the cooldown and the nightly limit, from the RATE_LIMIT_EXEMPT_USER_IDS secret:
+ * comma- or whitespace-separated user ids. Meant for accuracy testing; remove the secret before launch.
+ */
+export function parseExemptUserIds(raw: string | undefined): Set<string> {
+  return new Set((raw ?? "").split(/[\s,]+/).map((id) => id.trim().toLowerCase()).filter((id) => id.length > 0));
+}
+
 export function attemptsLeft(attemptsTonight: number): number {
   return Math.max(0, MAX_ATTEMPTS_PER_NIGHT - attemptsTonight);
 }

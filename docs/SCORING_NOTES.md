@@ -8,6 +8,14 @@ supabase functions deploy score-scan --project-ref behrghxycoekezovzdjx
 
 ## 1. Collect photos and look at the overlay
 
+**Skip the cooldown while testing.** Exempt your test accounts from the 20-minute cooldown and the nightly limit (find the ids under Authentication → Users in the dashboard):
+
+```
+supabase secrets set RATE_LIMIT_EXEMPT_USER_IDS=<user-id>,<user-id> --project-ref behrghxycoekezovzdjx
+```
+
+Remove it before TestFlight: `supabase secrets unset RATE_LIMIT_EXEMPT_USER_IDS --project-ref behrghxycoekezovzdjx`.
+
 1. Collect 15 to 20 real pint photos. Mix them up: different bars, light levels and angles, at least 3 or 4 without a G, and at least one that isn't a stout.
 2. In the Simulator, drag the photos into the Photos app (or run `xcrun simctl addmedia booted *.jpg`).
 3. Open the scanner and tap **Pick from library** (bottom left, DEBUG builds only), then **Use photo**.

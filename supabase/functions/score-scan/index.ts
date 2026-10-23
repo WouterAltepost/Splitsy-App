@@ -3,7 +3,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { encodeBase64 } from "@std/encoding/base64";
-import { BAR_RADIUS_M } from "./config.ts";
+import { BAR_RADIUS_M, MAX_ATTEMPTS_PER_NIGHT } from "./config.ts";
 import { MeasureError, measure, scoringModel } from "./measure.ts";
 import {
   attemptsLeft,
@@ -12,6 +12,7 @@ import {
   haversineM,
   isValidTimeZone,
   nightKey,
+  parseExemptUserIds,
   rateLimit,
   score,
   validate,
@@ -105,6 +106,7 @@ async function handle(req: Request): Promise<Response> {
   const { data: auth, error: authError } = await admin.auth.getUser(jwt);
   if (authError || !auth.user) return error(401, "unauthorized", "Sign in first");
   const userId = auth.user.id.toLowerCase();
+  const isExempt = parseExemptUserIds(Deno.env.get("RATE_LIMIT_EXEMPT_USER_IDS")).has(userId);
 
   let body: Record<string, unknown>;
   try {
@@ -120,8 +122,8 @@ async function handle(req: Request): Promise<Response> {
     const { lastScoredAt, attemptsTonight } = await usage(admin, userId, nightKey(now, timeZone));
     const until = cooldownUntil(lastScoredAt);
     return json({
-      cooldown_until: until && until > now ? until.toISOString() : null,
-      attempts_left: attemptsLeft(attemptsTonight),
+      cooldown_until: !isExempt && until && until > now ? until.toISOString() : null,
+      attempts_left: isExempt ? MAX_ATTEMPTS_PER_NIGHT : attemptsLeft(attemptsTonight),
     });
   }
 
@@ -145,7 +147,7 @@ async function handle(req: Request): Promise<Response> {
   }
 
   // 4. Rate limits. A retried failed scan is already counted in tonight's attempts.
-  const limit = rateLimit({
+  const limit = isExempt ? null : rateLimit({
     now,
     timeZone: request.timezone,
     lastScoredAt,
@@ -255,7 +257,8 @@ async function handle(req: Request): Promise<Response> {
 
   // 9. Respond.
   const lastScored = row.status === "scored" ? new Date(row.created_at as string) : lastScoredAt;
-  return json({ scan: row, display: displayForRow(row), cooldown_until: cooldownUntil(lastScored)?.toISOString() ?? null });
+  const until = isExempt ? null : cooldownUntil(lastScored);
+  return json({ scan: row, display: displayForRow(row), cooldown_until: until?.toISOString() ?? null });
 }
 
 Deno.serve(async (req) => {

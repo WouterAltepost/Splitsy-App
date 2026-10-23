@@ -294,7 +294,7 @@ Request:
 
 **Other behaviour:** `night_key` is computed from the request time in `timezone` (nights start at 06:00). `at_bar` = distance to `bar_id` ≤ 150 m (false without a location). The first scored scan with `at_bar = true` confirms an unconfirmed bar.
 
-**Model call:** structured outputs (`output_config.format` with the SPEC 5.2 schema), not forced tool use, because the default model `claude-sonnet-5-5` rejects forced `tool_choice`. Secrets: `ANTHROPIC_API_KEY` (required), `SCORING_MODEL` (default `claude-sonnet-5-5`), `SCORING_EFFORT` (default `medium`). 30 s timeout, one retry, and Anthropic's server-side refusal fallback (`fallbacks: "default"`).
+**Model call:** structured outputs (`output_config.format` with the SPEC 5.2 schema), not forced tool use, because the default model `claude-sonnet-5-5` rejects forced `tool_choice`. Secrets: `ANTHROPIC_API_KEY` (required), `SCORING_MODEL` (default `claude-sonnet-5-5`), `SCORING_EFFORT` (default `medium`), and for testing only `RATE_LIMIT_EXEMPT_USER_IDS` (comma-separated user ids that skip the cooldown and nightly limit; remove before launch). 30 s timeout, one retry, and Anthropic's server-side refusal fallback (`fallbacks: "default"`).
 
 ## 6. Realtime
 
