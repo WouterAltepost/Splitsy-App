@@ -25,7 +25,7 @@ Status: v0.1, written 22 Oct 2026. Values marked **[TUNE]** are deliberate first
 
 **Out (later):**
 - Sign in with Apple and push notifications (both need the paid Apple Developer account; planned in phase 07 or after)
-- Global leaderboards, public social feed, bar ratings, achievements and badges, chat
+- Global leaderboards, public social feed, achievements and badges, chat
 - Any real money handling for prizes
 - On-device ML scoring
 - Universal links
@@ -87,6 +87,15 @@ The app is **dark mode only** for the MVP.
 - Dedupe: the server rejects a new bar within 30 m of an existing bar with the same case-insensitive name, and returns the existing bar instead.
 
 **Confirmation:** a bar becomes confirmed automatically on its first scored scan with `at_bar = true`.
+
+**Where bars come from (phase 03b):** users aren't expected to fill the map by hand.
+- The `import-bars` edge function imports every pub, bar and beer garden of an area from OpenStreetMap (Overpass API) as a *candidate*.
+- A background worker (`pg_cron` every minute) has Claude research each candidate on the web (max 3 searches) and give a verdict: `yes` (a source shows the stout on draught), `likely` (an Irish pub or strong indirect evidence), `no` or `unknown`, with an evidence link.
+- Only `yes` and `likely` bars go on the map, as unconfirmed bars with `source = 'osm'`. Scans confirm them as usual.
+- "Add a bar" stays as a fallback for bars the import missed.
+- Areas are imported by name (first: Amsterdam). Automatic import of the area the user is in is planned, not built.
+- The brand name appears only in the research prompt and stored evidence, never in the UI.
+- Imported bars show "Bar data © OpenStreetMap contributors" (ODbL attribution).
 
 ### 4.3 Scan and score
 
@@ -255,6 +264,14 @@ Do not show or celebrate pint counts beyond "splits scored".
 - Bar and time
 - "No-G" badge where it applies
 - "Didn't count for competitions (not at a bar)" note where it applies
+
+### 4.9 Pour ratings (phase 03b)
+
+Users rate how good the pint is at a bar, IMDb-style. This is about the quality of the pour, never about drinking more.
+- Any signed-in user can rate any bar from 1 to 10. One rating per person per bar; it can be changed or removed.
+- The bar sheet shows the average (one decimal) and the number of ratings, plus your own rating and a picker ("How's the pint here?").
+- Map pins show the average once a bar has at least 3 ratings.
+- **Best pours nearby** (a map control) lists rated bars within 3 km of the map centre, ranked by a weighted rating `(v / (v + m)) · R + (m / (v + m)) · C` with `m = 3` and a fixed prior `C = 6`, so one 10 can't outrank three 9s.
 
 ---
 
@@ -430,6 +447,24 @@ bars
   status        text not null default 'unconfirmed'  (check in 'unconfirmed','confirmed')
   confirmed_at  timestamptz
   created_by    uuid references profiles on delete set null
+  source              text not null default 'user'  (check in 'user','osm')       -- phase 03b
+  osm_ref             text unique                    (e.g. 'node/123')
+  stout_confidence    text  (check in 'yes','likely')
+  stout_evidence_url  text
+  rating_count        int not null default 0
+  rating_avg          numeric(3,1)
+
+bar_candidates   (phase 03b; internal, no client access)
+  osm_ref pk, area, name, address, lat, lng, tags jsonb,
+  status (pending|researching|yes|likely|no|unknown|error), attempts, claimed_at, researched_at,
+  evidence_url, evidence_note, model, usage jsonb, error, bar_id
+
+bar_ratings   (phase 03b)
+  bar_id   uuid references bars on delete cascade
+  user_id  uuid references profiles on delete cascade
+  rating   int not null  (check 1..10)
+  updated_at timestamptz default now()
+  primary key (bar_id, user_id)
 
 scans
   id                 uuid pk
@@ -527,7 +562,9 @@ Enable RLS on every table.
 | Table | Read | Write |
 |---|---|---|
 | `profiles` | Any authenticated user (needed for usernames and avatars) | Update own row only; insert own row only |
-| `bars` | Any authenticated user | Insert only via `add_bar`; no client updates or deletes |
+| `bars` | Any authenticated user | Insert only via `add_bar`; no client updates or deletes. Imports and rating aggregates are written server-side. |
+| `bar_ratings` | Own rows only | Through `rate_bar` / `clear_bar_rating` |
+| `bar_candidates` | No client access | Service role and the import worker only |
 | `scans` | Own scans, plus scans of users you `shares_group` with | **No client inserts or updates.** Only the edge function with the service role writes. |
 | `groups`, `group_members`, `competitions`, `events` | Members of the group only | Through RPCs, or member-checked policies |
 | `event_rsvps` | Members of the event's group | Own row only, and only if a member of the event's group |

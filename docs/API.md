@@ -59,10 +59,22 @@ What the iOS app can read, write and call. Written in phase 01, updated in phase
 
 ### `bars`
 
-`id, name, address, lat, lng, status ('unconfirmed'|'confirmed'), confirmed_at, created_by, created_at`
+`id, name, address, lat, lng, status ('unconfirmed'|'confirmed'), confirmed_at, created_by, created_at, source ('user'|'osm'), osm_ref, stout_confidence ('yes'|'likely'|null), stout_evidence_url, rating_count, rating_avg (numeric 1 decimal, null without ratings)`
 
 - **Read:** any signed-in user.
-- **Write:** none for the client. Use `add_bar`. Confirmation is done by `score-scan`.
+- **Write:** none for the client. Use `add_bar` and the rating RPCs. Confirmation is done by `score-scan`; imports by `import-bars`; `rating_count`/`rating_avg` by a trigger on `bar_ratings`.
+- `nearest_bars` returns only the original columns (plus `distance_m`); `bars_in_bounds`, `add_bar` and the rating RPCs return all of them.
+
+### `bar_ratings`
+
+`bar_id, user_id, rating (1–10), created_at, updated_at`. Primary key `(bar_id, user_id)`.
+
+- **Read:** your own rows only. Everyone sees the aggregates on `bars`.
+- **Write:** RPCs only (`rate_bar`, `clear_bar_rating`).
+
+### `bar_candidates`
+
+Internal to the import pipeline (OpenStreetMap places and their research verdicts). No client access at all.
 
 ### `scans`
 
@@ -210,6 +222,22 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 - **One row per person:** that person's best scored scan with `at_bar = true` at this bar (the earliest wins on equal scores).
 - "Crew" = the caller plus everyone who shares a group with them. Without a group, only the caller's own scan appears.
 
+#### `rate_bar(bar_id uuid, rating int) → bars` (one object)
+
+- Sets or changes the caller's pour rating. Returns the bar with fresh `rating_count`/`rating_avg`.
+- Errors: `profile_required`, `invalid_rating` (not 1–10), `bar_not_found`.
+
+#### `clear_bar_rating(bar_id uuid) → bars` (one object)
+
+- Removes the caller's rating, if any. Errors: `bar_not_found`.
+
+#### `my_bar_rating(bar_id uuid) → int | null`
+
+#### `best_bars_nearby(lat, lng, radius_m = 3000, max_results = 20) → [bars columns + distance_m, weighted_rating]`
+
+- Rated bars within `radius_m`, best first, by `(v/(v+3))·R + (3/(v+3))·6`: every bar starts as if it had three ratings of 6.
+- `radius_m` is clamped to 1–50000, `max_results` to 1–50.
+
 ### Competitions
 
 #### `create_competition(group_id, title, prize_text, ends_at, starts_at = now(), top_n = 5, min_nights = 3) → competitions` (one object)
@@ -295,6 +323,16 @@ Request:
 **Other behaviour:** `night_key` is computed from the request time in `timezone` (nights start at 06:00). `at_bar` = distance to `bar_id` ≤ 150 m (false without a location). The first scored scan with `at_bar = true` confirms an unconfirmed bar.
 
 **Model call:** structured outputs (`output_config.format` with the SPEC 5.2 schema), not forced tool use, because the default model `claude-sonnet-5-5` rejects forced `tool_choice`. Secrets: `ANTHROPIC_API_KEY` (required), `SCORING_MODEL` (default `claude-sonnet-5-5`), `SCORING_EFFORT` (default `medium`), and for testing only `RATE_LIMIT_EXEMPT_USER_IDS` (comma-separated user ids that skip the cooldown and nightly limit; remove before launch). 30 s timeout, one retry, and Anthropic's server-side refusal fallback (`fallbacks: "default"`).
+
+## 5b. Edge function `import-bars` (not for clients)
+
+Puts the bars that pour the stout on the map (SPEC 4.2). Every request needs the `x-worker-secret` header, which equals the `IMPORT_WORKER_SECRET` function secret; Vault holds the same value (`import_worker_secret`) plus the function URL (`import_bars_url`) for `pg_cron`.
+
+- `{ "action": "import", "area": "amsterdam" }` → `{ area, found, pending }`. Fetches the area's pubs, bars and beer gardens from Overpass (servers in `config.ts`, with retries) and adds new candidates as `pending`. Start it from SQL: `select public.request_bar_import('amsterdam');`.
+- `{ "action": "research" }` → `{ researched: [{ ref, verdict }] }`. Claims up to 3 candidates, has Claude Opus 5.5 research each with web search (max 3), and stores the verdict through `finish_bar_candidate`. `yes`/`likely` bars are inserted (or linked to a user-added bar with the same name within 30 m). Errors go back to `pending` until the third attempt. Respects `MAX_RESEARCH_PER_DAY`.
+- The `import-bars-research` cron job calls `research` every minute while candidates are pending. Pause it with `select cron.alter_job((select jobid from cron.job where jobname = 'import-bars-research'), active := false);`.
+- Cost per candidate is in `bar_candidates.usage.cost_usd` (list prices).
+- Secrets: `ANTHROPIC_API_KEY` (shared with `score-scan`), `IMPORT_WORKER_SECRET`.
 
 ## 6. Realtime
 
