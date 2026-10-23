@@ -420,3 +420,10 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/score-scan/deno.json"
 entrypoint = "./functions/score-scan/index.ts"
+
+[functions.import-bars]
+enabled = true
+# Not for clients: the function checks the x-worker-secret header itself.
+verify_jwt = false
+import_map = "./functions/import-bars/deno.json"
+entrypoint = "./functions/import-bars/index.ts"
