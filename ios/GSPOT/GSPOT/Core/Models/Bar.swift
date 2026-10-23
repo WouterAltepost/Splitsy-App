@@ -8,7 +8,15 @@ nonisolated enum BarStatus: String, Codable, Sendable {
     case confirmed
 }
 
-/// A row of `bars`. Readable by every signed-in user; only `add_bar` and `score-scan` write it.
+nonisolated enum BarSource: String, Codable, Sendable {
+    /// Added in the app with "Add a bar".
+    case user
+    /// Imported from OpenStreetMap and researched by `import-bars`.
+    case osm
+}
+
+/// A row of `bars`. Readable by every signed-in user; written only by RPCs, `score-scan` and `import-bars`.
+/// The fields after `createdAt` are optional because `nearest_bars` doesn't return them.
 nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
     let id: UUID
     let name: String
@@ -19,6 +27,12 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
     let confirmedAt: Date?
     let createdBy: UUID?
     let createdAt: Date
+    var source: BarSource? = nil
+    var ratingCount: Int? = nil
+    var ratingAvg: Double? = nil
+
+    /// Pins show the rating once a bar has at least this many, so one opinion doesn't label a bar.
+    static let ratingsForBadge = 3
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -30,10 +44,46 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
         case confirmedAt = "confirmed_at"
         case createdBy = "created_by"
         case createdAt = "created_at"
+        case source
+        case ratingCount = "rating_count"
+        case ratingAvg = "rating_avg"
     }
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: lat, longitude: lng)
+    }
+
+    /// The average for the map pin, when enough people have rated the bar.
+    var badgeRating: Double? {
+        guard let ratingAvg, (ratingCount ?? 0) >= Self.ratingsForBadge else { return nil }
+        return ratingAvg
+    }
+}
+
+/// A `best_bars_nearby` row: the bar, its distance and its weighted rating.
+nonisolated struct RatedBar: Decodable, Hashable, Identifiable, Sendable {
+    let bar: Bar
+    let distanceM: Double
+    let weightedRating: Double
+
+    var id: UUID { bar.id }
+
+    enum CodingKeys: String, CodingKey {
+        case distanceM = "distance_m"
+        case weightedRating = "weighted_rating"
+    }
+
+    init(bar: Bar, distanceM: Double, weightedRating: Double) {
+        self.bar = bar
+        self.distanceM = distanceM
+        self.weightedRating = weightedRating
+    }
+
+    init(from decoder: any Decoder) throws {
+        bar = try Bar(from: decoder)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        distanceM = try container.decode(Double.self, forKey: .distanceM)
+        weightedRating = try container.decode(Double.self, forKey: .weightedRating)
     }
 }
 
@@ -155,21 +205,24 @@ extension Bar {
             name: "The Tara",
             address: "Rusland 2, Amsterdam",
             lat: 52.3699, lng: 4.8971,
-            status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now
+            status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now,
+            source: .osm, ratingCount: 14, ratingAvg: 8.6
         ),
         Bar(
             id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A02")!,
             name: "Mulligans",
             address: "Amstel 100, Amsterdam",
             lat: 52.3664, lng: 4.8979,
-            status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now
+            status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now,
+            source: .osm, ratingCount: 5, ratingAvg: 7.9
         ),
         Bar(
             id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A03")!,
             name: "O'Reilly's",
             address: "Paleisstraat 103, Amsterdam",
             lat: 52.3730, lng: 4.8905,
-            status: .unconfirmed, confirmedAt: nil, createdBy: nil, createdAt: .now
+            status: .unconfirmed, confirmedAt: nil, createdBy: nil, createdAt: .now,
+            source: .osm, ratingCount: 1, ratingAvg: 10
         ),
         Bar(
             id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A04")!,

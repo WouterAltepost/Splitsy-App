@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// Values: `gallery`, `debug`, `scan`, `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
-/// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`.
+/// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
     case gallery, debug, scan
@@ -17,6 +17,7 @@ enum DebugLaunchScreen: String {
     case welcome, age, blocked, email, code
     case profileSetup, location, invite, profile, inviteSheet
     case map, mapDenied, barSheet, barSheetEmpty, addBar
+    case barSheetRated, ratePicker, bestPours
     case scanResult, scanPerfect, scanAnalysing, scanCooldown, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
 
     static var requested: DebugLaunchScreen? {
@@ -122,6 +123,21 @@ private struct DebugLaunchScreenHost: View {
                 .screenBackground()
         case .scanAnalysing:
             ScanFlowView(model: DebugScanFlow.model(outcome: nil, environment: mock))
+        case .barSheetRated:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    BarDetailSheet(model: BarDetailModel(bar: Bar.samples[0], barService: MockBarService(myRatings: [Bar.samples[0].id: 9])))
+                }
+        case .ratePicker:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    RatePourSheet(model: BarDetailModel(bar: Bar.samples[0], barService: MockBarService()))
+                }
+        case .bestPours:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    BestPoursSheet(model: BestPoursModel(barService: MockBarService(), center: Bar.defaultCenter)) { _ in }
+                }
         case .scanCooldown:
             ScanFlowView(model: ScanModel(
                 scans: MockScanService(allowance: ScanAllowance(cooldownUntil: .now.addingTimeInterval(716), attemptsLeft: 27)),

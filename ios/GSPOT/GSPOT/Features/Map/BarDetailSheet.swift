@@ -9,15 +9,67 @@ final class BarDetailModel {
         case failed(String)
     }
 
-    let bar: Bar
+    private(set) var bar: Bar
     private(set) var highlights: HighlightsState = .loading
+    /// The signed-in user's own pour rating, once loaded.
+    private(set) var myRating: Int?
+    private(set) var isSavingRating = false
+    private(set) var ratingError: String?
     var isPlanPlaceholderPresented = false
+    var isRatePickerPresented = false
 
     private let barService: any BarService
+    /// Called with the bar after a rating changed its aggregates, so the map can update the pin.
+    private let onBarUpdated: (Bar) -> Void
 
-    init(bar: Bar, barService: any BarService) {
+    init(bar: Bar, barService: any BarService, onBarUpdated: @escaping (Bar) -> Void = { _ in }) {
         self.bar = bar
         self.barService = barService
+        self.onBarUpdated = onBarUpdated
+    }
+
+    func load() async {
+        async let mine: Void = loadMyRating()
+        async let crew: Void = loadHighlights()
+        _ = await (mine, crew)
+    }
+
+    private func loadMyRating() async {
+        myRating = try? await barService.myRating(barId: bar.id)
+    }
+
+    /// Saves (or changes) the user's rating. Returns true when it worked, so the picker can close.
+    func rate(_ rating: Int) async -> Bool {
+        isSavingRating = true
+        ratingError = nil
+        defer { isSavingRating = false }
+        do {
+            apply(try await barService.rateBar(id: bar.id, rating: rating))
+            myRating = rating
+            return true
+        } catch {
+            ratingError = error.errorDescription
+            return false
+        }
+    }
+
+    func clearRating() async -> Bool {
+        isSavingRating = true
+        ratingError = nil
+        defer { isSavingRating = false }
+        do {
+            apply(try await barService.clearRating(barId: bar.id))
+            myRating = nil
+            return true
+        } catch {
+            ratingError = error.errorDescription
+            return false
+        }
+    }
+
+    private func apply(_ updated: Bar) {
+        bar = updated
+        onBarUpdated(updated)
     }
 
     func loadHighlights() async {
@@ -55,6 +107,12 @@ struct BarDetailSheet: View {
             VStack(alignment: .leading, spacing: Spacing.l) {
                 header
 
+                PourRatingCard(
+                    average: model.bar.ratingAvg,
+                    count: model.bar.ratingCount ?? 0,
+                    myRating: model.myRating
+                ) { model.isRatePickerPresented = true }
+
                 HStack(spacing: Spacing.s) {
                     PrimaryButton("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill", action: model.openDirections)
                     SecondaryButton("Plan here", systemImage: "calendar.badge.plus", action: model.planHere)
@@ -72,13 +130,22 @@ struct BarDetailSheet: View {
                         .foregroundStyle(.foam)
                     highlights
                 }
+
+                if model.bar.source == .osm {
+                    Text("Bar data © OpenStreetMap contributors")
+                        .textStyle(.caption)
+                        .foregroundStyle(.foamMuted)
+                }
             }
             .padding(.horizontal, Spacing.screen)
             .padding(.top, Spacing.l)
             .padding(.bottom, Spacing.xl)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .task { await model.loadHighlights() }
+        .task { await model.load() }
+        .sheet(isPresented: $model.isRatePickerPresented) {
+            RatePourSheet(model: model)
+        }
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.highlights)
         .alert("Plan a night here", isPresented: $model.isPlanPlaceholderPresented) {
             Button("OK", role: .cancel) {}

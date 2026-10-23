@@ -7,6 +7,8 @@ struct BarPin: View {
     let name: String
     let status: BarStatus
     let isSelected: Bool
+    /// The pour rating badge, shown once a bar has enough ratings (`Bar.badgeRating`).
+    var rating: Double?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
@@ -27,6 +29,19 @@ struct BarPin: View {
                     .frame(width: 13, height: 18)
             }
             .frame(width: 32, height: 32)
+            .overlay(alignment: .topTrailing) {
+                if let rating {
+                    Text(rating, format: .number.precision(.fractionLength(1)))
+                        .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.stout)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(.foam, in: Capsule())
+                        .overlay { Capsule().strokeBorder(Color.stout, lineWidth: 1) }
+                        .offset(x: 12, y: -6)
+                        .accessibilityHidden(true)
+                }
+            }
 
             PinTail()
                 .fill(isConfirmed ? Color.foam : Color.foamMuted)
@@ -41,8 +56,14 @@ struct BarPin: View {
             withAnimation(Motion.respecting(reduceMotion, Motion.quick)) { hasAppeared = true }
         }
         .accessibilityElement()
-        .accessibilityLabel("\(name), \(isConfirmed ? "confirmed" : "not confirmed yet")")
+        .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var accessibilityText: String {
+        var text = "\(name), \(isConfirmed ? "confirmed" : "not confirmed yet")"
+        if let rating { text += ", pour rating \(rating.formatted(.number.precision(.fractionLength(1))))" }
+        return text
     }
 
     private var scale: CGFloat {
@@ -101,7 +122,7 @@ nonisolated private struct PinTail: Shape {
 
 #Preview {
     HStack(spacing: Spacing.l) {
-        BarPin(name: "The Tara", status: .confirmed, isSelected: false)
+        BarPin(name: "The Tara", status: .confirmed, isSelected: false, rating: 8.6)
         BarPin(name: "The Tara", status: .confirmed, isSelected: true)
         BarPin(name: "The Tara", status: .unconfirmed, isSelected: false)
         BarPin(name: "The Tara", status: .unconfirmed, isSelected: true)

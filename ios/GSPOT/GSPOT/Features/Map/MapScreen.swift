@@ -6,11 +6,13 @@ final class MapModel {
     enum Sheet: Identifiable, Hashable {
         case bar(UUID)
         case addBar
+        case bestPours
 
         var id: String {
             switch self {
             case .bar(let id): "bar-\(id)"
             case .addBar: "add-bar"
+            case .bestPours: "best-pours"
             }
         }
     }
@@ -175,6 +177,27 @@ final class MapModel {
         sheet = .addBar
     }
 
+    func showBestPours() {
+        sheet = .bestPours
+    }
+
+    /// The middle of what's on screen, for "Best pours nearby".
+    var mapCenter: CLLocationCoordinate2D {
+        visibleRegion?.center ?? userLocation?.coordinate ?? Bar.defaultCenter
+    }
+
+    /// A rating changed a bar's aggregates: refresh its pin.
+    func updateBar(_ bar: Bar) {
+        barsById[bar.id] = bar
+    }
+
+    /// From "Best pours nearby": show that bar on the map with its sheet.
+    func selectFromList(_ bar: Bar) {
+        barsById[bar.id] = bar
+        focus(on: bar)
+        sheet = .bar(bar.id)
+    }
+
     func finishAdding(_ result: AddBarResult) {
         let bar = result.bar
         barsById[bar.id] = bar
@@ -252,8 +275,13 @@ struct MapScreen: View {
             switch sheet {
             case .bar(let id):
                 if let bar = model.bar(id: id) {
-                    BarDetailSheet(model: BarDetailModel(bar: bar, barService: model.barService))
+                    BarDetailSheet(model: BarDetailModel(bar: bar, barService: model.barService, onBarUpdated: model.updateBar))
                 }
+            case .bestPours:
+                BestPoursSheet(
+                    model: BestPoursModel(barService: model.barService, center: model.mapCenter),
+                    onSelect: model.selectFromList
+                )
             case .addBar:
                 AddBarSheet(
                     model: AddBarModel(
@@ -275,7 +303,7 @@ struct MapScreen: View {
             UserAnnotation()
             ForEach(model.bars) { bar in
                 Annotation(bar.name, coordinate: bar.coordinate, anchor: .bottom) {
-                    BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id)
+                    BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id, rating: bar.badgeRating)
                 }
                 .tag(bar.id)
             }
@@ -316,6 +344,7 @@ struct MapScreen: View {
     private var controls: some View {
         GlassEffectContainer(spacing: Spacing.s) {
             VStack(spacing: Spacing.s) {
+                MapGlassButton(systemImage: "star.fill", accessibilityLabel: "Best pours nearby", action: model.showBestPours)
                 MapGlassButton(systemImage: "location.fill", accessibilityLabel: "Center on my location", action: model.recenter)
                     .disabled(model.permission != .allowed)
                 MapGlassButton(systemImage: "plus", accessibilityLabel: "Add a bar", action: model.showAddBar)

@@ -112,6 +112,14 @@ protocol BarService: AnyObject {
     func searchPlaces(query: String, region: MKCoordinateRegion) async throws(BarServiceError) -> [PlaceResult]
     /// Apple Maps nightlife places within `radiusM` of a point, for the scanner's bar picker.
     func nearbyPlaces(around coordinate: CLLocationCoordinate2D, radiusM: Double) async throws(BarServiceError) -> [PlaceResult]
+    /// Sets the caller's pour rating (1...10). Returns the bar with fresh aggregates.
+    func rateBar(id: UUID, rating: Int) async throws(BarServiceError) -> Bar
+    /// Removes the caller's rating. Returns the bar with fresh aggregates.
+    func clearRating(barId: UUID) async throws(BarServiceError) -> Bar
+    /// The caller's rating for a bar, or nil.
+    func myRating(barId: UUID) async throws(BarServiceError) -> Int?
+    /// Rated bars near a point, best weighted rating first.
+    func bestNearby(lat: Double, lng: Double, radiusM: Double) async throws(BarServiceError) -> [RatedBar]
 }
 
 final class LiveBarService: BarService {
@@ -204,6 +212,65 @@ final class LiveBarService: BarService {
         }
     }
 
+    func rateBar(id: UUID, rating: Int) async throws(BarServiceError) -> Bar {
+        do {
+            return try await client.rpc("rate_bar", params: RateParams(barId: id, rating: rating)).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func clearRating(barId: UUID) async throws(BarServiceError) -> Bar {
+        do {
+            return try await client.rpc("clear_bar_rating", params: BarIDParams(barId: barId)).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func myRating(barId: UUID) async throws(BarServiceError) -> Int? {
+        do {
+            return try await client.rpc("my_bar_rating", params: BarIDParams(barId: barId)).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func bestNearby(lat: Double, lng: Double, radiusM: Double) async throws(BarServiceError) -> [RatedBar] {
+        do {
+            return try await client
+                .rpc("best_bars_nearby", params: BestNearbyParams(lat: lat, lng: lng, radiusM: radiusM, maxResults: 20))
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    private nonisolated struct RateParams: Encodable, Sendable {
+        let barId: UUID
+        let rating: Int
+
+        enum CodingKeys: String, CodingKey {
+            case barId = "bar_id"
+            case rating
+        }
+    }
+
+    private nonisolated struct BestNearbyParams: Encodable, Sendable {
+        let lat: Double
+        let lng: Double
+        let radiusM: Double
+        let maxResults: Int
+
+        enum CodingKeys: String, CodingKey {
+            case lat
+            case lng
+            case radiusM = "radius_m"
+            case maxResults = "max_results"
+        }
+    }
+
     private nonisolated struct BoundsParams: Encodable, Sendable {
         let minLat: Double
         let minLng: Double
@@ -252,7 +319,7 @@ final class LiveBarService: BarService {
         if let postgrest = error as? PostgrestError {
             switch postgrest.message {
             case "profile_required": return .profileRequired
-            case "invalid_bar_name", "invalid_coordinates": return .invalid
+            case "invalid_bar_name", "invalid_coordinates", "invalid_rating", "bar_not_found": return .invalid
             default: return .unknown(postgrest.message)
             }
         }
@@ -279,6 +346,8 @@ final class MockBarService: BarService {
     var bars: [Bar]
     var highlights: [UUID: [CrewHighlight]]
     var places: [PlaceResult]
+    /// The signed-in mock user's ratings, by bar.
+    var myRatings: [UUID: Int]
     var latency: Duration
     var failure: BarServiceError?
 
@@ -286,12 +355,14 @@ final class MockBarService: BarService {
         bars: [Bar] = Bar.samples,
         highlights: [UUID: [CrewHighlight]] = [Bar.samples[0].id: CrewHighlight.samples],
         places: [PlaceResult] = PlaceResult.samples,
+        myRatings: [UUID: Int] = [:],
         latency: Duration = .milliseconds(400),
         failure: BarServiceError? = nil
     ) {
         self.bars = bars
         self.highlights = highlights
         self.places = places
+        self.myRatings = myRatings
         self.latency = latency
         self.failure = failure
     }
@@ -344,6 +415,52 @@ final class MockBarService: BarService {
         try await simulate()
         let origin = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         return places.filter { origin.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lng)) <= radiusM }
+    }
+
+    func rateBar(id: UUID, rating: Int) async throws(BarServiceError) -> Bar {
+        try await simulate()
+        guard let index = bars.firstIndex(where: { $0.id == id }) else { throw .invalid }
+        var bar = bars[index]
+        let count = bar.ratingCount ?? 0
+        let total = (bar.ratingAvg ?? 0) * Double(count) - Double(myRatings[id] ?? 0)
+        let newCount = myRatings[id] == nil ? count + 1 : count
+        bar.ratingCount = newCount
+        bar.ratingAvg = ((total + Double(rating)) / Double(newCount) * 10).rounded() / 10
+        myRatings[id] = rating
+        bars[index] = bar
+        return bar
+    }
+
+    func clearRating(barId: UUID) async throws(BarServiceError) -> Bar {
+        try await simulate()
+        guard let index = bars.firstIndex(where: { $0.id == barId }) else { throw .invalid }
+        var bar = bars[index]
+        if let mine = myRatings.removeValue(forKey: barId), let count = bar.ratingCount, count > 0 {
+            let remaining = count - 1
+            bar.ratingCount = remaining
+            bar.ratingAvg = remaining == 0 ? nil : (((bar.ratingAvg ?? 0) * Double(count) - Double(mine)) / Double(remaining) * 10).rounded() / 10
+        }
+        bars[index] = bar
+        return bar
+    }
+
+    func myRating(barId: UUID) async throws(BarServiceError) -> Int? {
+        try await simulate()
+        return myRatings[barId]
+    }
+
+    func bestNearby(lat: Double, lng: Double, radiusM: Double) async throws(BarServiceError) -> [RatedBar] {
+        try await simulate()
+        let origin = CLLocation(latitude: lat, longitude: lng)
+        return bars
+            .compactMap { bar -> RatedBar? in
+                guard let count = bar.ratingCount, count > 0, let avg = bar.ratingAvg else { return nil }
+                let distance = origin.distance(from: CLLocation(latitude: bar.lat, longitude: bar.lng))
+                guard distance <= radiusM else { return nil }
+                let weighted = Double(count) / Double(count + 3) * avg + 3 / Double(count + 3) * 6
+                return RatedBar(bar: bar, distanceM: distance, weightedRating: weighted)
+            }
+            .sorted { $0.weightedRating > $1.weightedRating }
     }
 
     private func simulate() async throws(BarServiceError) {
