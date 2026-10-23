@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The app's abstract pint: a tapered glass, cream head over dark stout, and a thin gold line where
-/// the split should be. No letters, no logo. `boundary` (0 at the rim, 1 at the base) is animatable,
-/// so the head can settle onto the line.
+/// The app's pint: a stout tulip glass (`TulipGlass`), cream head over dark stout, a thick clear base, and a
+/// thin gold line where the split should be. No letters, no logo. `boundary` (0 at the rim, 1 at the base) is
+/// animatable, so the head can settle onto the line.
 struct PintMark: View, Animatable {
     /// Where the cream meets the stout, as a fraction of the glass height.
     var boundary: CGFloat = PintMark.target
@@ -11,7 +11,9 @@ struct PintMark: View, Animatable {
     /// The gold line's position, matching the unbranded scoring default (0.40 from the rim).
     static let target: CGFloat = 0.40
     /// How far below the rim the liquid starts.
-    private let liquidTop: CGFloat = 0.06
+    private let liquidTop: CGFloat = 0.05
+    /// Where the liquid ends and the heavy glass base begins.
+    private let liquidBottom: CGFloat = 0.93
 
     var animatableData: CGFloat {
         get { boundary }
@@ -22,23 +24,17 @@ struct PintMark: View, Animatable {
         Canvas { context, size in
             let w = size.width
             let h = size.height
-            let topHalf = w * 0.5
-            let bottomHalf = w * 0.36
             let cx = w / 2
-
-            let glass = Path { p in
-                p.move(to: CGPoint(x: cx - topHalf, y: 0))
-                p.addLine(to: CGPoint(x: cx + topHalf, y: 0))
-                p.addLine(to: CGPoint(x: cx + bottomHalf, y: h))
-                p.addLine(to: CGPoint(x: cx - bottomHalf, y: h))
-                p.closeSubpath()
-            }
+            let outline = max(1, w * 0.02)
+            // Inset by half the outline, so the stroke at the belly isn't cut off by the frame.
+            let glass = TulipGlass().path(in: CGRect(origin: .zero, size: size).insetBy(dx: outline / 2, dy: outline / 2))
 
             var inside = context
             inside.clip(to: glass)
 
             let headTop = liquidTop * h
-            let split = max(headTop, boundary * h)
+            let bottom = liquidBottom * h
+            let split = min(bottom, max(headTop, boundary * h))
             inside.fill(
                 Path(CGRect(x: 0, y: headTop, width: w, height: split - headTop)),
                 with: .linearGradient(
@@ -48,20 +44,22 @@ struct PintMark: View, Animatable {
                 )
             )
             inside.fill(
-                Path(CGRect(x: 0, y: split, width: w, height: h - split)),
+                Path(CGRect(x: 0, y: split, width: w, height: bottom - split)),
                 with: .linearGradient(
                     Gradient(colors: [Color(hex: 0x3B1A10), Color(hex: 0x0B0605), Color(hex: 0x0B0605), Color(hex: 0x3B1A10)]),
-                    startPoint: CGPoint(x: cx - topHalf, y: 0),
-                    endPoint: CGPoint(x: cx + topHalf, y: 0)
+                    startPoint: CGPoint(x: 0, y: 0),
+                    endPoint: CGPoint(x: w, y: 0)
                 )
             )
-            // Glass highlight.
-            inside.fill(
-                Path(roundedRect: CGRect(x: w * 0.16, y: h * 0.08, width: w * 0.05, height: h * 0.78), cornerRadius: w * 0.025),
-                with: .color(.white.opacity(0.1))
-            )
+            // The thick clear base of the glass.
+            inside.fill(Path(CGRect(x: 0, y: bottom, width: w, height: h - bottom)), with: .color(.white.opacity(0.14)))
+            // A highlight that follows the curve of the glass.
+            var highlight = Path()
+            highlight.move(to: CGPoint(x: cx - w * 0.36, y: h * 0.12))
+            highlight.addQuadCurve(to: CGPoint(x: cx - w * 0.22, y: h * 0.84), control: CGPoint(x: cx - w * 0.42, y: h * 0.42))
+            inside.stroke(highlight, with: .color(.white.opacity(0.12)), style: StrokeStyle(lineWidth: max(1, w * 0.05), lineCap: .round))
 
-            context.stroke(glass, with: .color(.white.opacity(0.22)), lineWidth: max(1, w * 0.02))
+            context.stroke(glass, with: .color(.white.opacity(0.22)), lineWidth: outline)
 
             if showsTarget {
                 let y = Self.target * h
@@ -71,7 +69,7 @@ struct PintMark: View, Animatable {
                 context.stroke(line, with: .color(.gold), lineWidth: max(1.5, w * 0.025))
             }
         }
-        .aspectRatio(0.72, contentMode: .fit)
+        .aspectRatio(TulipGlass.aspectRatio, contentMode: .fit)
         .accessibilityHidden(true)
     }
 }

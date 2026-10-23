@@ -87,7 +87,15 @@ struct ScanFlowView: View {
             PreviewControls(model: model)
         case .uploading, .analysing:
             if let photo = model.photo {
-                ScanPhotoStage(image: photo, dimmed: false) { PintLoader(pintBox: model.pintBox) { Color.clear } }
+                // Same layout as the result screen: photo on top, words below it, never over the pint.
+                VStack(spacing: Spacing.m) {
+                    ScanPhotoStage(image: photo, dimmed: false) { PintLoader(pintBox: model.pintBox) { Color.clear } }
+                        .padding(.top, Spacing.xxl)
+                    PintLoaderCaption()
+                        .frame(height: 120, alignment: .top)
+                        .padding(.top, Spacing.s)
+                }
+                .padding(.bottom, Spacing.s)
             }
         case .result(let scan, let display):
             if let photo = model.photo {

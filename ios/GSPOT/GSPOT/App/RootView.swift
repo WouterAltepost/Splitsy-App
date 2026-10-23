@@ -1,14 +1,23 @@
 import SwiftUI
 
 /// Picks the part of the app to show from the session phase. Each switch is a plain cross-fade.
+/// The loading screen stays on top until the session is known, and for at least `minimumSplash`,
+/// so it never just flashes.
 struct RootView: View {
     @Environment(SessionModel.self) private var session
+    @State private var minimumSplashElapsed = false
+
+    private static let minimumSplash: Duration = .seconds(1.2)
+
+    private var showsSplash: Bool {
+        !minimumSplashElapsed || session.phase == .launching
+    }
 
     var body: some View {
         ZStack {
             switch session.phase {
             case .launching:
-                LaunchView()
+                Color.stout.ignoresSafeArea()
             case .launchFailed(let message):
                 LaunchView(errorMessage: message, retry: session.retry)
             case .signedOut:
@@ -20,8 +29,19 @@ struct RootView: View {
             case .ready(let profile):
                 MainTabView(profile: profile)
             }
+
+            if showsSplash {
+                LaunchView()
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
         }
         .animation(Motion.standard, value: phaseKey)
+        .animation(Motion.standard, value: showsSplash)
+        .task {
+            try? await Task.sleep(for: Self.minimumSplash)
+            minimumSplashElapsed = true
+        }
         .preferredColorScheme(.dark)
     }
 

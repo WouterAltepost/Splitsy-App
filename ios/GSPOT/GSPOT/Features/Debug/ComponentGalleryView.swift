@@ -249,6 +249,7 @@ struct ComponentGalleryView: View {
                 SamplePintImage()
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+            PintLoaderCaption()
         }
     }
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A bar on the map: a little pint (cream head on dark stout) in a round badge.
+/// A bar on the map: a little tulip pint (cream head on dark stout) in a round badge.
 /// Confirmed bars get a solid foam ring; unconfirmed ones a quieter dashed one.
 /// Pops in when it first appears and grows a little when selected.
 struct BarPin: View {
@@ -26,9 +26,9 @@ struct BarPin: View {
                         style: StrokeStyle(lineWidth: isConfirmed ? 2 : 1.5, dash: isConfirmed ? [] : [3, 2.5])
                     )
                 PintGlyph(tint: isConfirmed ? .foam : .foamMuted)
-                    .frame(width: 13, height: 18)
+                    .frame(width: 14, height: 14 / TulipGlass.aspectRatio)
             }
-            .frame(width: 32, height: 32)
+            .frame(width: 34, height: 34)
             .overlay(alignment: .topTrailing) {
                 if let rating {
                     Text(rating, format: .number.precision(.fractionLength(1)))
@@ -73,38 +73,22 @@ struct BarPin: View {
     }
 }
 
-/// A tiny pint: tapered glass, cream head on top, dark stout below. No letters or logo.
+/// A tiny tulip pint: cream head on top, dark stout below, outlined. No letters or logo.
 private struct PintGlyph: View {
     let tint: Color
+    /// The head's share of the glass height; generous, so it still reads at pin size.
+    private let head: CGFloat = 0.22
 
     var body: some View {
-        ZStack {
-            PintSection(from: 0.3, to: 1).fill(Color.stout)
-            PintSection(from: 0, to: 0.3).fill(tint)
-            PintSection(from: 0, to: 1).stroke(tint, style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        Canvas { context, size in
+            let glass = TulipGlass().path(in: CGRect(origin: .zero, size: size).insetBy(dx: 0.6, dy: 0.6))
+            var inside = context
+            inside.clip(to: glass)
+            inside.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.stout))
+            inside.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: size.height * head)), with: .color(tint))
+            context.stroke(glass, with: .color(tint), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// The slice of a pint glass between two heights (0 = rim, 1 = base).
-nonisolated private struct PintSection: Shape {
-    let from: CGFloat
-    let to: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        let topHalf = rect.width / 2
-        let baseHalf = rect.width * 0.34
-        func halfWidth(at t: CGFloat) -> CGFloat { topHalf + (baseHalf - topHalf) * t }
-        let yTop = rect.minY + rect.height * from
-        let yBottom = rect.minY + rect.height * to
-        return Path { p in
-            p.move(to: CGPoint(x: rect.midX - halfWidth(at: from), y: yTop))
-            p.addLine(to: CGPoint(x: rect.midX + halfWidth(at: from), y: yTop))
-            p.addLine(to: CGPoint(x: rect.midX + halfWidth(at: to), y: yBottom))
-            p.addLine(to: CGPoint(x: rect.midX - halfWidth(at: to), y: yBottom))
-            p.closeSubpath()
-        }
     }
 }
 

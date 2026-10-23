@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The "analysing" state: the photo dims around the pint, green corner brackets snap onto the glass,
-/// and a green scan line sweeps up and down between them while the copy rotates.
+/// The "analysing" state on the photo: it dims around the pint, green corner brackets snap onto the glass,
+/// and a green scan line sweeps up and down between them. The rotating copy is `PintLoaderCaption`,
+/// placed below the photo so it never covers the pint.
 /// Under Reduce Motion the brackets fade in and the line pulses in place instead of sweeping.
 struct PintLoader<Photo: View>: View {
     /// Where the glass is, normalized 0...1 from the top left. See `PintLocator`.
@@ -9,33 +10,12 @@ struct PintLoader<Photo: View>: View {
     @ViewBuilder let photo: Photo
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var start = Date.now
-
-    private let messages = ["Letting it settle…", "Finding the G…", "Measuring the line…"]
-    private let messageDuration: TimeInterval = 1.8
 
     var body: some View {
         photo
             .overlay {
-                ZStack {
-                    GeometryReader { proxy in
-                        ScanFrame(size: proxy.size, box: frame(in: proxy.size), reduceMotion: reduceMotion)
-                    }
-
-                    TimelineView(.periodic(from: start, by: messageDuration)) { context in
-                        let index = max(0, Int(context.date.timeIntervalSince(start) / messageDuration)) % messages.count
-                        ZStack {
-                            Text(messages[index])
-                                .textStyle(.title)
-                                .foregroundStyle(.foam)
-                                .shadow(color: .black.opacity(0.6), radius: 4)
-                                .id(index)
-                                .transition(Motion.transition(reduceMotion, .push(from: .bottom)))
-                        }
-                        .animation(Motion.respecting(reduceMotion, Motion.standard), value: index)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, Spacing.xl)
-                    }
+                GeometryReader { proxy in
+                    ScanFrame(size: proxy.size, box: frame(in: proxy.size), reduceMotion: reduceMotion)
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -55,6 +35,33 @@ struct PintLoader<Photo: View>: View {
         )
         let inner = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 6)
         return box.insetBy(dx: -outset.width, dy: -outset.height).intersection(inner)
+    }
+}
+
+/// "Letting it settle…", "Finding the G…", "Measuring the line…", rotating under the photo while it's analysed.
+struct PintLoaderCaption: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start = Date.now
+
+    private let messages = ["Letting it settle…", "Finding the G…", "Measuring the line…"]
+    private let messageDuration: TimeInterval = 1.8
+
+    var body: some View {
+        TimelineView(.periodic(from: start, by: messageDuration)) { context in
+            let index = max(0, Int(context.date.timeIntervalSince(start) / messageDuration)) % messages.count
+            ZStack {
+                Text(messages[index])
+                    .textStyle(.title)
+                    .foregroundStyle(.foam)
+                    .id(index)
+                    .transition(Motion.transition(reduceMotion, .push(from: .bottom)))
+            }
+            .animation(Motion.respecting(reduceMotion, Motion.standard), value: index)
+            .frame(maxWidth: .infinity)
+            .clipped()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Analysing your pint")
     }
 }
 
@@ -167,10 +174,13 @@ private struct CornerBrackets: Shape {
 }
 
 #Preview {
-    PintLoader(pintBox: SamplePintImage.glassBox) {
-        SamplePintImage()
+    VStack(spacing: Spacing.l) {
+        PintLoader(pintBox: SamplePintImage.glassBox) {
+            SamplePintImage()
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+        PintLoaderCaption()
     }
-    .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
     .padding(Spacing.screen)
     .screenBackground()
 }
