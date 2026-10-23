@@ -68,10 +68,10 @@ Deno.test("line below the target is overshot", () => {
   const result = scored(pint({ boundary_y: 0.536 })); // r = +0.18
   assertAlmostEquals(result.r, 0.18);
   assertEquals(result.direction, "below");
-  assertEquals(result.score, 82); // round(99 × (1 − 0.12 / 0.69))
-  assertEquals(result.tier, "good");
+  assertEquals(result.score, 91); // round(99 × (1 − 0.12 / 1.44))
+  assertEquals(result.tier, "excellent");
   assertEquals(displayFor(result), {
-    tier_label: "Solid",
+    tier_label: "So close",
     message: "Overshot: the line is 18% of a G below the split",
     offset_percent: 18,
   });
@@ -81,19 +81,29 @@ Deno.test("line above the target is not there yet", () => {
   const result = scored(pint({ boundary_y: 0.476 })); // r = −0.12
   assertAlmostEquals(result.r, -0.12);
   assertEquals(result.direction, "above");
-  assertEquals(result.score, 90); // round(99 × (1 − 0.06 / 0.69))
+  assertEquals(result.score, 95); // round(99 × (1 − 0.06 / 1.44))
   assertEquals(result.tier, "excellent");
   assertEquals(displayFor(result).message, "Not there yet: the line is 12% of a G above the split");
 });
 
 Deno.test("score falls linearly and clamps at 0", () => {
-  assertEquals(scoreFor(0.75), 0);
   assertEquals(scoreFor(1.5), 0);
+  assertEquals(scoreFor(2), 0);
   assertEquals(scoreFor(-5), 0);
-  assertEquals(scoreFor(0.2325), 74); // a quarter of the way from 0.06 to 0.75 → round(74.25)
+  assertEquals(scoreFor(0.42), 74); // a quarter of the way from 0.06 to 1.5 → round(74.25)
+  assertEquals(scoreFor(0.5), 69); // the line right at the top or bottom edge of the G
   const far = scored(pint({ boundary_y: 0.95 })); // r = +2.25
   assertEquals(far.score, 0);
   assertEquals(far.tier, "miss");
+});
+
+Deno.test("first real photo: line just above the G is a near miss, not a zero", () => {
+  // Measured 23 Oct 2026: the boundary sits just above the lettering's G.
+  const result = scored(pint({ g_top_y: 0.418, g_bottom_y: 0.462, glass_rim_y: 0.13, glass_base_y: 0.88, boundary_y: 0.405, confidence: 0.6 }));
+  assertAlmostEquals(result.r, -0.795, 0.001);
+  assertEquals(result.direction, "above");
+  assertEquals(result.score, 48);
+  assertEquals(result.tier, "decent");
 });
 
 Deno.test("perfect message", () => {
@@ -117,7 +127,7 @@ Deno.test("no G but a full glass is scored unbranded against a virtual G", () =>
 Deno.test("unbranded offsets are measured in virtual G heights", () => {
   const result = scored(unbranded({ boundary_y: 0.4416 })); // 0.0216 / 0.12 = +0.18
   assertAlmostEquals(result.r, 0.18);
-  assertEquals(result.score, 82);
+  assertEquals(result.score, 91);
   assertEquals(result.direction, "below");
 });
 

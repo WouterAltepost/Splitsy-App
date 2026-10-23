@@ -37,7 +37,7 @@ A simple tally works fine: "line within ~2 mm on 14 of 18, G box too big on 3".
 
 | You see | Change | Effect |
 |---|---|---|
-| Lines are right, but scores feel too harsh | Raise `ZERO_AT` (0.75), for example to 0.9 | Bigger misses still get points |
+| Lines are right, but scores feel too harsh | Raise `ZERO_AT` (1.5; was 0.75), for example to 2.0 | Bigger misses still get points |
 | Too many 100s for splits that clearly aren't perfect | Lower `PERFECT_TOL` (0.06), for example to 0.04 | Tighter perfect window |
 | Perfect splits score 97 or 98 | Raise `PERFECT_TOL` slightly | More forgiving at the top |
 | Good photos rejected as `low_confidence` | Lower `MIN_CONFIDENCE` (0.5) to 0.4 | Fewer rejections, more noisy scores |
@@ -45,7 +45,7 @@ A simple tally works fine: "line within ~2 mm on 14 of 18, G box too big on 3".
 | The target should sit a bit higher or lower in the G | `TARGET_WITHIN_G` (0.5): lower is higher up | Moves every branded target |
 | No-G scores feel off compared to branded ones | Calibrate (section 3) | Places the virtual G where real G's sit |
 
-The score falls linearly: 100 up to `PERFECT_TOL` G-heights away, then down to 0 at `ZERO_AT`. With the defaults, 0.18 of a G off scores 82, and half a G off scores 39.
+The score falls linearly: 100 up to `PERFECT_TOL` G-heights away, then down to 0 at `ZERO_AT`. With the current values, 0.18 of a G off scores 91, a line right at the edge of the G (0.5 off) scores 69, and a full G off scores 34.
 
 **If the lines themselves are off** (not the scores), constants won't fix that. Try these in order:
 1. Higher effort: `supabase secrets set SCORING_EFFORT=high --project-ref behrghxycoekezovzdjx`. Slower, often more precise.

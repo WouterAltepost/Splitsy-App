@@ -340,7 +340,7 @@ r        = (boundary_y - target_y) / g_h
 **Score:**
 ```
 PERFECT_TOL = 0.06   [TUNE]
-ZERO_AT     = 0.75   [TUNE]
+ZERO_AT     = 1.5    [TUNE]   (was 0.75; raised 2026-10-23 after the first real photos)
 a = |r|
 if a <= PERFECT_TOL:  score = 100
 else:                 score = clamp(round(99 * (1 - (a - PERFECT_TOL) / (ZERO_AT - PERFECT_TOL))), 0, 99)

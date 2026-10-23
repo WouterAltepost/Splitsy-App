@@ -17,8 +17,12 @@ export const UNBRANDED_VIRTUAL_G_RATIO = 0.15;
 /** |r| at or below this (in G heights) is a perfect 100. */
 export const PERFECT_TOL = 0.06;
 
-/** |r| at or beyond this scores 0. Between PERFECT_TOL and here the score falls linearly from 99. */
-export const ZERO_AT = 0.75;
+/**
+ * |r| at or beyond this scores 0. Between PERFECT_TOL and here the score falls linearly from 99.
+ * Was 0.75 in the spec; raised to 1.5 on 2026-10-23 after the first real photos: a line just above the G
+ * (0.8 G-heights from the target) scored 0, the same as a pint nowhere near it.
+ */
+export const ZERO_AT = 1.5;
 
 /** Lowest score per tier. Checked from the top down. */
 export const TIER_MIN_SCORES = {
