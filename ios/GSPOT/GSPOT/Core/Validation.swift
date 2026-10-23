@@ -95,6 +95,18 @@ nonisolated enum Validation {
         prizeLength.contains(trimmed(prize).count)
     }
 
+    // MARK: Events
+
+    static let eventTitleLength = 1...60
+    static let eventPlaceMaxLength = 120
+    static let eventNoteMaxLength = 200
+
+    /// Trimmed text, or `nil` when nothing is left (so an empty note is stored as null).
+    static func nonEmpty(_ raw: String) -> String? {
+        let text = trimmed(raw)
+        return text.isEmpty ? nil : text
+    }
+
     /// Uppercases, drops anything outside the invite alphabet and stops at 6 characters, for the code boxes.
     static func sanitizedInviteInput(_ raw: String) -> String {
         String(raw.uppercased().filter(inviteCodeAlphabet.contains).prefix(inviteCodeLength))

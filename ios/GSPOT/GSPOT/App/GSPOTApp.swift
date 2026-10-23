@@ -8,7 +8,9 @@ struct GSPOTApp: App {
     init() {
         let environment = AppEnvironment.live()
         _environment = State(initialValue: environment)
-        _session = State(initialValue: SessionModel(auth: environment.auth, profiles: environment.profiles, store: environment.store))
+        _session = State(initialValue: SessionModel(
+            auth: environment.auth, profiles: environment.profiles, store: environment.store, reminders: environment.reminders
+        ))
     }
 
     var body: some Scene {

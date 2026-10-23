@@ -56,7 +56,7 @@ struct ProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
-                        DebugSettingsView(model: DebugSettingsModel(health: environment.health))
+                        DebugSettingsView(model: DebugSettingsModel(health: environment.health, reminders: environment.reminders))
                     } label: {
                         Image(systemName: "ladybug")
                     }

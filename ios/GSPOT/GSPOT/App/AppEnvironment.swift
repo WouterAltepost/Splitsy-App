@@ -16,6 +16,7 @@ final class AppEnvironment {
     let health: any HealthCheckService
     let location: any LocationService
     let store: LocalStore
+    let reminders: EventReminders
 
     init(
         auth: any AuthService,
@@ -27,7 +28,8 @@ final class AppEnvironment {
         events: any EventService,
         health: any HealthCheckService,
         location: any LocationService,
-        store: LocalStore
+        store: LocalStore,
+        reminders: EventReminders
     ) {
         self.auth = auth
         self.profiles = profiles
@@ -39,10 +41,13 @@ final class AppEnvironment {
         self.health = health
         self.location = location
         self.store = store
+        self.reminders = reminders
     }
 
     static func live() -> AppEnvironment {
         let client = SupabaseClient.shared
+        let events = LiveEventService(client: client)
+        let store = LocalStore()
         return AppEnvironment(
             auth: LiveAuthService(client: client),
             profiles: LiveProfileService(client: client),
@@ -50,10 +55,11 @@ final class AppEnvironment {
             scans: LiveScanService(client: client),
             groups: LiveGroupService(client: client),
             competitions: LiveCompetitionService(client: client),
-            events: LiveEventService(client: client),
+            events: events,
             health: LiveHealthCheckService(baseURL: Config.supabaseURL, apiKey: Config.supabaseAnonKey),
             location: LiveLocationService(),
-            store: LocalStore()
+            store: store,
+            reminders: EventReminders(events: events, service: LiveReminderService(), store: store)
         )
     }
 
@@ -65,9 +71,11 @@ final class AppEnvironment {
         scans: any ScanService = MockScanService(),
         groups: any GroupService = MockGroupService(),
         competitions: any CompetitionService = MockCompetitionService(),
+        events: any EventService = MockEventService(),
         health: any HealthCheckService = MockHealthCheckService(),
         location: any LocationService = MockLocationService(),
-        store: LocalStore = .ephemeral()
+        store: LocalStore = .ephemeral(),
+        reminders: any ReminderService = MockReminderService()
     ) -> AppEnvironment {
         AppEnvironment(
             auth: auth,
@@ -76,10 +84,11 @@ final class AppEnvironment {
             scans: scans,
             groups: groups,
             competitions: competitions,
-            events: MockEventService(),
+            events: events,
             health: health,
             location: location,
-            store: store
+            store: store,
+            reminders: EventReminders(events: events, service: reminders, store: store)
         )
     }
 

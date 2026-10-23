@@ -31,13 +31,16 @@ final class SessionModel {
     private let auth: any AuthService
     private let profiles: any ProfileService
     private let store: LocalStore
+    /// Cleared on sign out, so the next account on this phone doesn't get someone else's reminders.
+    private let reminders: EventReminders?
     private var session: AuthSession?
     private var profileTask: Task<Void, Never>?
 
-    init(auth: any AuthService, profiles: any ProfileService, store: LocalStore) {
+    init(auth: any AuthService, profiles: any ProfileService, store: LocalStore, reminders: EventReminders? = nil) {
         self.auth = auth
         self.profiles = profiles
         self.store = store
+        self.reminders = reminders
         self.pendingInviteCode = store.pendingInviteCode
     }
 
@@ -112,6 +115,7 @@ final class SessionModel {
             if wasSignedIn {
                 store.clearAccountData()
                 pendingInviteCode = nil
+                Task { [reminders] in await reminders?.clearAll() }
             }
             isInviteSheetPresented = false
             phase = .signedOut

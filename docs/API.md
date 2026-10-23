@@ -1,6 +1,6 @@
 # GSPOT backend API reference
 
-What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan) and phase 05 (`group_past_competitions`, Realtime use). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
+What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan), phase 05 (`group_past_competitions`, Realtime use) and phase 06 (events: start check, queries, Realtime use). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
 
 - Schema and policies: `supabase/migrations/`
 - Tests: `supabase/tests/` (run with `supabase test db`)
@@ -131,8 +131,10 @@ Internal to the import pipeline (OpenStreetMap places and their research verdict
 | delete | creator | — |
 
 - `bar_id` and `location_text` can't both be set. Both null is allowed.
+- **`starts_at` can't be in the past** (5 minutes of grace) on insert, or on an update that changes it: `P0001 starts_in_past` (trigger `events_check_starts_at`, phase 06). Updates that leave `starts_at` alone (cancel, a new note) work on old events too.
 - **Cancel:** `update events set cancelled_at = now()`.
-- **On insert, a trigger RSVPs the creator as `going`.** The app doesn't need to do this itself.
+- **On insert, a trigger RSVPs the creator as `going`.** The app doesn't need to do this itself. Because it's an after-insert trigger, an `insert ... returning` with an `event_rsvps` embed doesn't see it yet: the app inserts with its own `id` and then selects the row.
+- **Upcoming vs past** is the app's choice: an event stays under Upcoming until 3 hours after `starts_at` (`CrewEvent.upcomingGrace`).
 
 ### `event_rsvps`
 
@@ -151,6 +153,10 @@ Internal to the import pipeline (OpenStreetMap places and their research verdict
   - `scans?select=*,profiles(*),bars(name)&status=eq.scored&user_id=in.(<member ids>)&order=created_at.desc&limit=30`
   - A scan that counted in a competition: `status = scored`, `at_bar = true`, `created_at` in `[starts_at, ends_at)`, `user_id` = that member.
 - **Profile history:** `scans?user_id=eq.<me>&status=eq.scored&order=created_at.desc`.
+- **A crew's upcoming plans** (`LiveEventService.upcoming`):
+  `events?select=*,bars(*),event_rsvps(user_id,status,updated_at)&group_id=eq.<id>&starts_at=gt.<now − 3 h>&order=starts_at`. Past plans: `starts_at=lte.<now − 3 h>&order=starts_at.desc&limit=20`.
+- **The events I'm going to, for reminders** (`LiveEventService.myGoingEvents`):
+  `event_rsvps?select=events!inner(*,bars(*),groups(name,emoji))&user_id=eq.<me>&status=eq.going&events.starts_at=gt.<now>&events.cancelled_at=is.null`.
 
 ---
 
@@ -359,7 +365,15 @@ These tables are in the `supabase_realtime` publication: `scans`, `events`, `eve
 - `scans` inserts **and updates** for `user_id=in.(<members>)` (a retried `failed` scan is scored in place, which is an update), then refetches standings and recent splits, debounced by 400 ms;
 - `group_members` changes for `group_id=eq.<id>`, plus unfiltered deletes checked against `old_record.group_id`, then refetches the crew (a removed member sees "You're no longer in this crew").
 
-The channel is removed when the screen disappears. `competitions` isn't in the publication: the app refetches at `starts_at` and `ends_at` instead, which is also when the winner celebration appears.
+The channel is removed when the screen disappears.
+
+**Phase 06.** While a crew screen or a plan's detail screen is visible, `EventService.liveUpdates` opens a second channel with:
+- `events` changes for `group_id=eq.<id>`, plus unfiltered `events` deletes → refetch the plans (debounced by 400 ms);
+- unfiltered `event_rsvps` changes (RLS limits them to your crews) → refetch only when `event_id` is one of the plans on screen.
+
+After every refetch the app re-syncs the local reminders (`EventReminders.sync`), which is how a time edited by the creator moves the reminder on other phones. Without push notifications, a phone that doesn't open the app keeps the old reminder until it does.
+
+`competitions` isn't in the publication: the app refetches at `starts_at` and `ends_at` instead, which is also when the winner celebration appears.
 
 ---
 
@@ -396,6 +410,15 @@ The channel is removed when the screen disappears. `competitions` isn't in the p
 |---|---|
 | Extra RPC `group_past_competitions` | Past competitions with their winners in one call, instead of one `competition_standings` call per competition. |
 | Competitions can start later (optional start time in the create sheet) | Editing is only allowed before `starts_at`; with "start now" only, nobody could ever edit. |
+
+### Phase 06 deviations
+
+| Change | Why |
+|---|---|
+| Trigger `events_check_starts_at` (`starts_in_past`) | The spec only asks for the check in the create sheet; the server now enforces it too, like `create_competition`. |
+| Events stay "upcoming" until 3 hours after the start | Tonight's plan shouldn't drop into Past at 20:01. |
+| No reminder for a plan less than an hour away | It would fire immediately. |
+| A plan can be deleted only after it's cancelled (app rule; RLS allows the creator to delete any time) | Cancel is the normal way to call a plan off, and it keeps the history visible for the crew. |
 
 ## 8. Adding migrations later
 

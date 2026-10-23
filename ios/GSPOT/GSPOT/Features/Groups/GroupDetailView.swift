@@ -1,22 +1,36 @@
 import SwiftUI
 import UIKit
 
-/// One crew, top to bottom as in SPEC 4.4: header with invite, competition, recent splits, members, past competitions.
-/// Built as a `List` so the owner can swipe members away.
+/// One crew, top to bottom as in SPEC 4.4: header with invite, competition, upcoming plans, recent splits, members,
+/// past competitions. Built as a `List` so the owner can swipe members away.
 struct GroupDetailView: View {
     let scanZoom: Namespace.ID
+    /// Pushes onto the Groups tab's stack (event cards hold buttons, so they can't be one big link).
+    let push: (CrewRoute) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: GroupDetailModel
+    @State private var events: CrewEventsModel
     @State private var isCompetitionFormPresented = false
     @State private var isLeaveConfirmationPresented = false
     @State private var isNewCodeConfirmationPresented = false
     @State private var memberToRemove: CrewMember?
 
     /// Takes the environment directly: the model needs its services when it's created.
-    init(crewId: UUID, initialCrew: Crew?, me: Profile, scanZoom: Namespace.ID, environment: AppEnvironment) {
+    init(
+        crewId: UUID,
+        initialCrew: Crew?,
+        me: Profile,
+        scanZoom: Namespace.ID,
+        environment: AppEnvironment,
+        push: @escaping (CrewRoute) -> Void = { _ in }
+    ) {
         self.scanZoom = scanZoom
+        self.push = push
+        _events = State(initialValue: CrewEventsModel(
+            crewId: crewId, me: me.id, events: environment.events, reminders: environment.reminders
+        ))
         _model = State(initialValue: GroupDetailModel(
             crewId: crewId,
             initialCrew: initialCrew,
@@ -30,6 +44,7 @@ struct GroupDetailView: View {
 
     var body: some View {
         @Bindable var model = model
+        @Bindable var events = events
 
         content
             .screenBackground()
@@ -38,7 +53,13 @@ struct GroupDetailView: View {
             .toolbar { toolbar }
             .task { await model.load() }
             .task { await model.followLive() }
-            .refreshable { await model.refresh(showsErrors: true) }
+            // Also reruns when coming back from a plan's detail screen, which may have changed it.
+            .task { await events.load() }
+            .task { await events.followLive() }
+            .refreshable {
+                await model.refresh(showsErrors: true)
+                await events.refresh(showsErrors: true)
+            }
             .onChange(of: model.didLeave) { _, left in
                 if left { dismiss() }
             }
@@ -47,6 +68,19 @@ struct GroupDetailView: View {
                     isCompetitionFormPresented = false
                     model.competitionSaved(saved)
                 }
+            }
+            .sheet(item: $events.form) { request in
+                EventFormSheet(model: EventFormModel(mode: request.mode, service: events.events)) { saved in
+                    events.saved(saved)
+                }
+            }
+            .sheet(isPresented: $events.isPrimerPresented) {
+                ReminderPrimerView(onAllow: events.primerAllowed, onNotNow: events.primerDeclined)
+            }
+            .alert("Couldn't save your answer", isPresented: Binding(get: { events.actionError != nil }, set: { if !$0 { events.actionError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(events.actionError ?? "")
             }
             .fullScreenCover(item: $model.celebration) { past in
                 WinnerCelebrationView(past: past, me: model.me) { model.celebrationDismissed() }
@@ -128,6 +162,12 @@ struct GroupDetailView: View {
                 .detailRow()
 
             Section {
+                eventRows(crew)
+            } header: {
+                plansHeader
+            }
+
+            Section {
                 splitRows
             } header: {
                 sectionHeader("Recent splits")
@@ -173,6 +213,106 @@ struct GroupDetailView: View {
         .scrollContentBackground(.hidden)
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: crew.members)
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.splits)
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: events.upcoming)
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: events.showsPast)
+    }
+
+    // MARK: Plans
+
+    private var plansHeader: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Upcoming")
+                .textStyle(.title)
+                .foregroundStyle(.foam)
+            Spacer()
+            if !events.upcoming.isEmpty {
+                Button("Plan", systemImage: "plus", action: events.planNew)
+                    .textStyle(.headline)
+                    .foregroundStyle(.foam)
+                    .frame(minHeight: Spacing.minTouchTarget)
+                    .accessibilityLabel("Plan a night")
+            }
+        }
+        .padding(.top, Spacing.s)
+        .listRowInsets(EdgeInsets(top: 0, leading: Spacing.screen, bottom: 0, trailing: Spacing.screen))
+        .textCase(nil)
+    }
+
+    @ViewBuilder
+    private func eventRows(_ crew: Crew) -> some View {
+        switch events.state {
+        case .loading:
+            SkeletonBlock(height: 150, cornerRadius: Radius.card)
+                .detailRow()
+                .accessibilityLabel("Loading plans")
+        case .failed(let message):
+            ErrorBanner(message: message) { Task { await events.load() } }
+                .detailRow()
+        case .loaded:
+            if events.upcoming.isEmpty {
+                NoPlansCard(action: events.planNew)
+                    .detailRow()
+            }
+            ForEach(events.upcoming) { event in
+                EventCard(
+                    event: event,
+                    members: crew.sortedMembers,
+                    me: model.me,
+                    onOpen: { push(.event(eventId: event.id, crewId: crew.id)) },
+                    onRSVP: { events.rsvp($0, to: event.id) }
+                )
+                .detailRow()
+            }
+            pastEventsToggle
+                .detailRow(vertical: 0)
+            if events.showsPast {
+                pastEventRows
+            }
+        }
+    }
+
+    private var pastEventsToggle: some View {
+        Button {
+            events.showsPast.toggle()
+        } label: {
+            HStack {
+                Text("Past plans")
+                    .textStyle(.headline)
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .rotationEffect(.degrees(events.showsPast ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(.foamMuted)
+            .frame(minHeight: Spacing.minTouchTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(events.showsPast ? "Shown" : "Hidden")
+    }
+
+    @ViewBuilder
+    private var pastEventRows: some View {
+        switch events.past {
+        case nil:
+            SkeletonBlock(height: 56, cornerRadius: Radius.chip)
+                .detailRow()
+        case let past? where past.isEmpty:
+            Text(events.pastFailed ? "Couldn't load past plans." : "No past plans yet.")
+                .textStyle(.callout)
+                .foregroundStyle(.foamMuted)
+                .detailRow()
+        case let past?:
+            ForEach(past) { event in
+                Button {
+                    push(.event(eventId: event.id, crewId: event.groupId))
+                } label: {
+                    PastEventRow(event: event)
+                }
+                .buttonStyle(.plain)
+                .detailRow(vertical: Spacing.xxs)
+            }
+        }
     }
 
     private func header(_ crew: Crew) -> some View {

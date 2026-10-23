@@ -31,6 +31,7 @@ All docs. This phase is a pass over the whole app.
    - no main-thread image work
    - map annotation updates don't stutter
    - the realtime subscriptions are cleaned up
+   - **to do: pin clustering on the map.** Since the phase 03b import (~56 bars in Amsterdam), pins overlap around Dam and Rembrandtplein. Group nearby pins into a count bubble when zoomed out; tapping it zooms in. SPEC 4.2 says clustering isn't required for the MVP, so update that line when this is built.
 6. **App icon** placeholder per DESIGN.md, generated as an image asset (a simple vector-based design is fine). Launch screen with the background color.
 7. **Release-build hygiene:**
    - all DEBUG-only features are behind `#if DEBUG`

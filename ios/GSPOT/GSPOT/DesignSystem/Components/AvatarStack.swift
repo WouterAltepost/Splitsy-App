@@ -13,11 +13,15 @@ struct AvatarStack: View {
     var size: Avatar.Size = .s
     var maxVisible = 4
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(spacing: -size.rawValue * 0.3) {
             ForEach(visible) { person in
                 Avatar(name: person.name, color: person.color, size: size)
                     .overlay { Circle().stroke(.stout, lineWidth: 2) }
+                    // Slides in or out when the list changes inside an animation (RSVP); a plain fade otherwise.
+                    .transition(Motion.transition(reduceMotion, .scale(scale: 0.5).combined(with: .opacity)))
             }
             if overflow > 0 {
                 Circle()

@@ -37,6 +37,7 @@ final class LocalStore {
         static let pendingInviteCode = "gspot.pendingInviteCode"
         static let hasSeenCameraPrimer = "gspot.hasSeenCameraPrimer"
         static let seenCelebrations = "gspot.seenCelebrations"
+        static let hasSeenReminderPrimer = "gspot.hasSeenReminderPrimer"
     }
 
     /// The signed-in user's last known profile, so a returning user lands in the app without waiting.
@@ -67,6 +68,13 @@ final class LocalStore {
     var hasSeenCameraPrimer: Bool {
         get { defaults.bool(forKey: Key.hasSeenCameraPrimer) }
         set { defaults.set(newValue, forKey: Key.hasSeenCameraPrimer) }
+    }
+
+    /// Set once the reminder primer has been shown, so it appears before the first Going only.
+    /// Belongs to the device (notification permission is per app), so sign out keeps it.
+    var hasSeenReminderPrimer: Bool {
+        get { defaults.bool(forKey: Key.hasSeenReminderPrimer) }
+        set { defaults.set(newValue, forKey: Key.hasSeenReminderPrimer) }
     }
 
     /// Competitions whose winner celebration this device has shown, so it plays once per competition.

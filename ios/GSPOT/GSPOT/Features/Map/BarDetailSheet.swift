@@ -1,6 +1,14 @@
 import MapKit
 import SwiftUI
 
+/// What "Plan here" needs: your crews, the reminders, and who you are.
+@MainActor
+struct BarPlanner {
+    let groups: any GroupService
+    let reminders: EventReminders
+    let me: UUID
+}
+
 @Observable @MainActor
 final class BarDetailModel {
     enum HighlightsState: Equatable {
@@ -15,16 +23,29 @@ final class BarDetailModel {
     private(set) var myRating: Int?
     private(set) var isSavingRating = false
     private(set) var ratingError: String?
-    var isPlanPlaceholderPresented = false
     var isRatePickerPresented = false
 
+    // "Plan here"
+    private(set) var isLoadingCrews = false
+    private(set) var planCrews: [Crew] = []
+    private(set) var planningCrew: Crew?
+    private(set) var plannedMessage: String?
+    var isCrewChoicePresented = false
+    var isNoCrewAlertPresented = false
+    var planForm: EventFormRequest?
+    var isPrimerPresented = false
+    var planError: String?
+
     private let barService: any BarService
+    private let planner: BarPlanner?
     /// Called with the bar after a rating changed its aggregates, so the map can update the pin.
     private let onBarUpdated: (Bar) -> Void
+    private var messageTask: Task<Void, Never>?
 
-    init(bar: Bar, barService: any BarService, onBarUpdated: @escaping (Bar) -> Void = { _ in }) {
+    init(bar: Bar, barService: any BarService, planner: BarPlanner? = nil, onBarUpdated: @escaping (Bar) -> Void = { _ in }) {
         self.bar = bar
         self.barService = barService
+        self.planner = planner
         self.onBarUpdated = onBarUpdated
     }
 
@@ -87,9 +108,64 @@ final class BarDetailModel {
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault])
     }
 
-    /// Events arrive in phase 06; for now "Plan here" explains that.
-    func planHere() {
-        isPlanPlaceholderPresented = true
+    // MARK: Plan here
+
+    /// One crew: straight to the form. Several: pick one first. None: explain.
+    func planHere() async {
+        guard let planner else { return }
+        isLoadingCrews = true
+        defer { isLoadingCrews = false }
+        do {
+            planCrews = try await planner.groups.myCrews()
+        } catch {
+            planError = error.errorDescription
+            return
+        }
+        switch planCrews.count {
+        case 0: isNoCrewAlertPresented = true
+        case 1: startPlan(with: planCrews[0])
+        default: isCrewChoicePresented = true
+        }
+    }
+
+    func startPlan(with crew: Crew) {
+        planningCrew = crew
+        planForm = EventFormRequest(mode: .create(crewId: crew.id, bar: bar))
+    }
+
+    func planned(_ event: CrewEvent) {
+        planForm = nil
+        showPlannedMessage("Planned with \(planningCrew?.name ?? "your crew")")
+        guard let planner else { return }
+        Task {
+            await planner.reminders.refreshAuthorization()
+            if planner.reminders.shouldShowPrimer {
+                isPrimerPresented = true
+            } else {
+                await planner.reminders.sync(userId: planner.me)
+            }
+        }
+    }
+
+    func primerAllowed() {
+        isPrimerPresented = false
+        guard let planner else { return }
+        Task { await planner.reminders.requestPermission(userId: planner.me) }
+    }
+
+    func primerDeclined() {
+        isPrimerPresented = false
+        planner?.reminders.primerDeclined()
+    }
+
+    private func showPlannedMessage(_ message: String) {
+        plannedMessage = message
+        messageTask?.cancel()
+        messageTask = Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            guard !Task.isCancelled else { return }
+            plannedMessage = nil
+        }
     }
 }
 
@@ -97,6 +173,7 @@ final class BarDetailModel {
 struct BarDetailSheet: View {
     @State private var model: BarDetailModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
 
     init(model: BarDetailModel) {
         _model = State(initialValue: model)
@@ -115,7 +192,9 @@ struct BarDetailSheet: View {
 
                 HStack(spacing: Spacing.s) {
                     PrimaryButton("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill", action: model.openDirections)
-                    SecondaryButton("Plan here", systemImage: "calendar.badge.plus", action: model.planHere)
+                    SecondaryButton("Plan here", systemImage: "calendar.badge.plus", isLoading: model.isLoadingCrews) {
+                        Task { await model.planHere() }
+                    }
                         // The button's raised fill matches the sheet, so outline it.
                         .overlay {
                             RoundedRectangle(cornerRadius: Radius.button, style: .continuous)
@@ -147,10 +226,43 @@ struct BarDetailSheet: View {
             RatePourSheet(model: model)
         }
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.highlights)
-        .alert("Plan a night here", isPresented: $model.isPlanPlaceholderPresented) {
+        .overlay(alignment: .top) {
+            if let message = model.plannedMessage {
+                Label(message, systemImage: "checkmark.circle.fill")
+                    .textStyle(.headline)
+                    .foregroundStyle(.stout)
+                    .padding(.horizontal, Spacing.m)
+                    .frame(minHeight: Spacing.minTouchTarget)
+                    .background(Color.moss, in: Capsule())
+                    .padding(.top, Spacing.m)
+                    .transition(Motion.transition(reduceMotion, .move(edge: .top).combined(with: .opacity)))
+                    .accessibilityAddTraits(.isStaticText)
+            }
+        }
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.plannedMessage)
+        .sensoryFeedback(.success, trigger: model.plannedMessage) { _, message in message != nil }
+        .confirmationDialog("Plan with which crew?", isPresented: $model.isCrewChoicePresented, titleVisibility: .visible) {
+            ForEach(model.planCrews) { crew in
+                Button("\(crew.emoji) \(crew.name)") { model.startPlan(with: crew) }
+            }
+        }
+        .alert("Plan with a crew", isPresented: $model.isNoCrewAlertPresented) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Planning nights out with your crew is coming soon.")
+            Text("Plans are made inside a crew. Start one or join one in the Groups tab first.")
+        }
+        .alert("Couldn't load your crews", isPresented: Binding(get: { model.planError != nil }, set: { if !$0 { model.planError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.planError ?? "")
+        }
+        .sheet(item: $model.planForm) { request in
+            EventFormSheet(model: EventFormModel(mode: request.mode, service: environment.events)) { event in
+                model.planned(event)
+            }
+        }
+        .sheet(isPresented: $model.isPrimerPresented) {
+            ReminderPrimerView(onAllow: model.primerAllowed, onNotNow: model.primerDeclined)
         }
         .presentationDetents([.medium, .large])
         // At medium the map stays usable, so tapping another pin switches bars.
@@ -284,6 +396,7 @@ private struct HighlightSkeletonRow: View {
         .sheet(isPresented: .constant(true)) {
             BarDetailSheet(model: BarDetailModel(bar: Bar.samples[0], barService: MockBarService()))
         }
+        .previewEnvironment()
         .preferredColorScheme(.dark)
 }
 
@@ -292,6 +405,7 @@ private struct HighlightSkeletonRow: View {
         .sheet(isPresented: .constant(true)) {
             BarDetailSheet(model: BarDetailModel(bar: Bar.samples[2], barService: MockBarService()))
         }
+        .previewEnvironment()
         .preferredColorScheme(.dark)
 }
 
@@ -300,5 +414,6 @@ private struct HighlightSkeletonRow: View {
         .sheet(isPresented: .constant(true)) {
             BarDetailSheet(model: BarDetailModel(bar: Bar.samples[1], barService: MockBarService(failure: .network)))
         }
+        .previewEnvironment()
         .preferredColorScheme(.dark)
 }

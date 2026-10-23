@@ -34,6 +34,8 @@ final class MapModel {
     var sheet: Sheet?
 
     let barService: any BarService
+    /// For "Plan here" in the bar sheet; `nil` in previews.
+    let planner: BarPlanner?
     private let location: any LocationService
 
     /// What the last successful fetch covered. `nil` forces the next settle to fetch.
@@ -51,9 +53,10 @@ final class MapModel {
     /// The span the map uses when it centers on the user or a bar.
     private static let focusMeters: CLLocationDistance = 1800
 
-    init(barService: any BarService, location: any LocationService) {
+    init(barService: any BarService, location: any LocationService, planner: BarPlanner? = nil) {
         self.barService = barService
         self.location = location
+        self.planner = planner
     }
 
     var permission: LocationPermission { location.permission }
@@ -230,6 +233,8 @@ final class MapModel {
 
 /// Builds the map's model once from the app's services.
 struct MapTab: View {
+    let me: UUID
+
     @Environment(AppEnvironment.self) private var environment
     @State private var model: MapModel?
 
@@ -238,7 +243,13 @@ struct MapTab: View {
             MapScreen(model: model)
         } else {
             Color.stout.ignoresSafeArea()
-                .onAppear { model = MapModel(barService: environment.bars, location: environment.location) }
+                .onAppear {
+                    model = MapModel(
+                        barService: environment.bars,
+                        location: environment.location,
+                        planner: BarPlanner(groups: environment.groups, reminders: environment.reminders, me: me)
+                    )
+                }
         }
     }
 }
@@ -275,7 +286,9 @@ struct MapScreen: View {
             switch sheet {
             case .bar(let id):
                 if let bar = model.bar(id: id) {
-                    BarDetailSheet(model: BarDetailModel(bar: bar, barService: model.barService, onBarUpdated: model.updateBar))
+                    BarDetailSheet(model: BarDetailModel(
+                        bar: bar, barService: model.barService, planner: model.planner, onBarUpdated: model.updateBar
+                    ))
                 }
             case .bestPours:
                 BestPoursSheet(

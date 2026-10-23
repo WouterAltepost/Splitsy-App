@@ -6,6 +6,7 @@ enum CrewRoute: Hashable {
     case leaderboard(Competition)
     case memberScans(Competition, Standing)
     case scan(Scan)
+    case event(eventId: UUID, crewId: UUID)
 }
 
 @Observable @MainActor
@@ -169,7 +170,10 @@ struct GroupsListView: View {
     private func destination(_ route: CrewRoute) -> some View {
         switch route {
         case .crew(let id):
-            GroupDetailView(crewId: id, initialCrew: model?.crew(id), me: profile, scanZoom: scanZoom, environment: environment)
+            GroupDetailView(
+                crewId: id, initialCrew: model?.crew(id), me: profile, scanZoom: scanZoom, environment: environment,
+                push: { path.append($0) }
+            )
         case .leaderboard(let competition):
             LeaderboardView(competition: competition, me: profile.id, environment: environment)
         case .memberScans(let competition, let standing):
@@ -177,6 +181,8 @@ struct GroupsListView: View {
         case .scan(let scan):
             ScanDetailView(scan: scan, service: environment.scans)
                 .navigationTransition(.zoom(sourceID: scan.id, in: scanZoom))
+        case .event(let eventId, let crewId):
+            EventDetailView(eventId: eventId, crewId: crewId, me: profile.id, environment: environment)
         }
     }
 

@@ -11,10 +11,22 @@ final class DebugSettingsModel {
     }
 
     private(set) var pingState: PingState = .idle
+    /// `nil` until loaded.
+    private(set) var reminders: [Reminder]?
+    private(set) var reminderAuthorization: ReminderAuthorization?
     private let health: any HealthCheckService
+    private let eventReminders: EventReminders?
 
-    init(health: any HealthCheckService) {
+    init(health: any HealthCheckService, reminders: EventReminders? = nil) {
         self.health = health
+        self.eventReminders = reminders
+    }
+
+    func loadReminders() async {
+        guard let eventReminders else { return }
+        await eventReminders.refreshAuthorization()
+        reminderAuthorization = eventReminders.authorization
+        reminders = await eventReminders.pending()
     }
 
     func ping() async {
@@ -27,7 +39,7 @@ final class DebugSettingsModel {
     }
 }
 
-/// DEBUG-only tools: the Component Gallery and a backend connectivity check.
+/// DEBUG-only tools: the Component Gallery, a backend connectivity check and the scheduled event reminders.
 struct DebugSettingsView: View {
     @State private var model: DebugSettingsModel
 
@@ -67,6 +79,32 @@ struct DebugSettingsView: View {
             } footer: {
                 Text("Calls the auth health endpoint with the publishable key.")
             }
+
+            Section {
+                switch model.reminders {
+                case nil:
+                    ProgressView()
+                case let reminders? where reminders.isEmpty:
+                    Text("Nothing scheduled.")
+                        .foregroundStyle(.foamMuted)
+                case let reminders?:
+                    ForEach(reminders) { reminder in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(reminder.title)
+                                .foregroundStyle(.foam)
+                            Text("Fires \(reminder.fireDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute().second()))")
+                                .textStyle(.callout)
+                                .foregroundStyle(.foamMuted)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                Button("Reload") { Task { await model.loadReminders() } }
+            } header: {
+                Text("Pending reminders")
+            } footer: {
+                Text(reminderFooter)
+            }
         }
         .scrollContentBackground(.hidden)
         .background(Color.stout.ignoresSafeArea())
@@ -74,6 +112,7 @@ struct DebugSettingsView: View {
         .task {
             if model.pingState == .idle { await model.ping() }
         }
+        .task { await model.loadReminders() }
         .animation(Motion.standard, value: model.pingState)
         .sensoryFeedback(trigger: model.pingState) { _, state in
             switch state {
@@ -82,6 +121,16 @@ struct DebugSettingsView: View {
             default: nil
             }
         }
+    }
+
+    private var reminderFooter: String {
+        let permission = switch model.reminderAuthorization {
+        case .allowed: "Notifications allowed."
+        case .denied: "Notifications are off for GSPOT in Settings."
+        case .notDetermined: "Notifications not asked yet."
+        case nil: ""
+        }
+        return "Local reminders, 1 hour before plans you're going to. \(permission)"
     }
 
     @ViewBuilder

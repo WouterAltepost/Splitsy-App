@@ -120,6 +120,8 @@ protocol BarService: AnyObject {
     func myRating(barId: UUID) async throws(BarServiceError) -> Int?
     /// Rated bars near a point, best weighted rating first.
     func bestNearby(lat: Double, lng: Double, radiusM: Double) async throws(BarServiceError) -> [RatedBar]
+    /// Bars whose name contains `name` (case-insensitive), at most 20, for pickers when the bar isn't nearby.
+    func searchBars(name: String) async throws(BarServiceError) -> [Bar]
 }
 
 final class LiveBarService: BarService {
@@ -240,6 +242,23 @@ final class LiveBarService: BarService {
         do {
             return try await client
                 .rpc("best_bars_nearby", params: BestNearbyParams(lat: lat, lng: lng, radiusM: radiusM, maxResults: 20))
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func searchBars(name: String) async throws(BarServiceError) -> [Bar] {
+        // `%` and `_` are wildcards in ilike; a bar name rarely needs them, so drop them rather than escape.
+        let term = name.trimmingCharacters(in: .whitespacesAndNewlines).filter { $0 != "%" && $0 != "_" }
+        guard !term.isEmpty else { return [] }
+        do {
+            return try await client.from("bars")
+                .select()
+                .ilike("name", pattern: "%\(term)%")
+                .order("name")
+                .limit(20)
                 .execute()
                 .value
         } catch {
@@ -461,6 +480,13 @@ final class MockBarService: BarService {
                 return RatedBar(bar: bar, distanceM: distance, weightedRating: weighted)
             }
             .sorted { $0.weightedRating > $1.weightedRating }
+    }
+
+    func searchBars(name: String) async throws(BarServiceError) -> [Bar] {
+        try await simulate()
+        let term = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return [] }
+        return bars.filter { $0.name.localizedCaseInsensitiveContains(term) }.sorted { $0.name < $1.name }
     }
 
     private func simulate() async throws(BarServiceError) {

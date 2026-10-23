@@ -5,12 +5,13 @@ import SwiftUI
 
 /// Opens one screen directly at launch, so screens can be checked in the Simulator without Xcode previews.
 ///
-///     xcrun simctl launch booted com.altepost.GSPOT -GSPOTScreen gallery
+///     xcrun simctl launch booted com.altepost.GSPOT.dev -GSPOTScreen gallery
 ///
 /// Values: `gallery`, `debug`, `scan`, `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
-/// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `createCrew`, `joinCode`, `competitionForm`, `leaderboard`, `memberScans`, `winner`.
+/// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `createCrew`, `joinCode`, `competitionForm`, `leaderboard`, `memberScans`, `winner`,
+/// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`.
 /// `inviteSheet` is the join confirmation a `gspot://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
@@ -22,6 +23,7 @@ enum DebugLaunchScreen: String {
     case barSheetRated, ratePicker, bestPours
     case scanResult, scanPerfect, scanAnalysing, scanCooldown, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
     case groups, groupsEmpty, groupDetail, groupDetailQuiet, createCrew, joinCode, competitionForm, leaderboard, memberScans, winner
+    case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -106,7 +108,11 @@ private struct DebugLaunchScreenHost: View {
         case .barSheet, .barSheetEmpty:
             Color.stout.ignoresSafeArea()
                 .sheet(isPresented: .constant(true)) {
-                    BarDetailSheet(model: BarDetailModel(bar: Bar.samples[screen == .barSheet ? 0 : 2], barService: MockBarService()))
+                    BarDetailSheet(model: BarDetailModel(
+                        bar: Bar.samples[screen == .barSheet ? 0 : 2],
+                        barService: MockBarService(),
+                        planner: BarPlanner(groups: mock.groups, reminders: mock.reminders, me: Profile.sample.id)
+                    ))
                 }
         case .addBar:
             Color.stout.ignoresSafeArea()
@@ -220,6 +226,31 @@ private struct DebugLaunchScreenHost: View {
             }
         case .winner:
             WinnerCelebrationView(past: PastCompetition.samples[0], me: Profile.sample.id) {}
+        case .eventForm:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    EventFormSheet(model: EventFormModel(mode: .create(crewId: Crew.sample.id, bar: Bar.samples[0]), service: mock.events)) { _ in }
+                }
+        case .eventDetail, .eventCancelled:
+            NavigationStack {
+                EventDetailView(
+                    eventId: screen == .eventDetail ? CrewEvent.sample.id : CrewEvent.cancelledSample.id,
+                    crewId: Crew.sample.id, me: Profile.sample.id, environment: mock
+                )
+            }
+        case .eventBarPicker:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    EventBarPickerSheet(
+                        model: EventBarPickerModel(barService: mock.bars, location: MockLocationService(permission: .allowed)),
+                        selected: Bar.samples[0]
+                    ) { _ in }
+                }
+        case .reminderPrimer:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    ReminderPrimerView(onAllow: {}, onNotNow: {})
+                }
         }
     }
 }
