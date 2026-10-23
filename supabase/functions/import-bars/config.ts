@@ -12,7 +12,12 @@ export const AREAS: Record<string, { label: string; country: string; overpassAre
 /** The kinds of places imported as candidates. */
 export const OSM_AMENITIES = ["pub", "bar", "biergarten"];
 
-export const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
+/** Public Overpass servers, tried in order. The main one sometimes refuses cloud IPs or is overloaded. */
+export const OVERPASS_URLS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+];
 export const OVERPASS_USER_AGENT = "GSPOT bar import (contact via app store listing)";
 
 // --- Research ---

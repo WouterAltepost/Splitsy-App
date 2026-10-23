@@ -4,7 +4,7 @@
 // Not for clients: every request must carry the shared x-worker-secret (stored in Vault for pg_cron).
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { AREAS, MAX_RESEARCH_PER_DAY, OVERPASS_URL, OVERPASS_USER_AGENT, RESEARCH_BATCH_SIZE } from "./config.ts";
+import { AREAS, MAX_RESEARCH_PER_DAY, OVERPASS_URLS, OVERPASS_USER_AGENT, RESEARCH_BATCH_SIZE } from "./config.ts";
 import { type Candidate, estimatedCost, overpassQuery, parseOverpass } from "./import.ts";
 import { research } from "./research.ts";
 
@@ -22,18 +22,40 @@ function sameSecret(given: string, expected: string): boolean {
   return diff === 0;
 }
 
+/** Tries each Overpass server, twice, until one answers with JSON. */
+async function fetchOverpass(query: string): Promise<{ ok: true; json: unknown } | { ok: false; attempts: string[] }> {
+  const attempts: string[] = [];
+  for (let round = 0; round < 2; round++) {
+    for (const url of OVERPASS_URLS) {
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "User-Agent": OVERPASS_USER_AGENT,
+          },
+          body: new URLSearchParams({ data: query }),
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (response.ok) return { ok: true, json: await response.json() };
+        attempts.push(`${new URL(url).host}: ${response.status}`);
+      } catch (e) {
+        attempts.push(`${new URL(url).host}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+  }
+  return { ok: false, attempts };
+}
+
 async function importArea(admin: SupabaseClient, areaKey: string): Promise<Response> {
   const area = AREAS[areaKey];
   if (!area) return json({ error: "unknown_area", areas: Object.keys(AREAS) }, 400);
 
-  const response = await fetch(OVERPASS_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": OVERPASS_USER_AGENT },
-    body: new URLSearchParams({ data: overpassQuery(area.overpassArea) }),
-  });
-  if (!response.ok) return json({ error: "overpass_failed", status: response.status }, 502);
+  const overpass = await fetchOverpass(overpassQuery(area.overpassArea));
+  if (!overpass.ok) return json({ error: "overpass_failed", attempts: overpass.attempts }, 502);
 
-  const candidates = parseOverpass(await response.json(), areaKey);
+  const candidates = parseOverpass(overpass.json, areaKey);
   // Known candidates keep their research state; only new ones are added.
   for (let i = 0; i < candidates.length; i += 200) {
     const { error } = await admin.from("bar_candidates")
