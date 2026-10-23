@@ -42,13 +42,19 @@ struct PintLoader<Photo: View>: View {
             .accessibilityLabel("Analysing your pint")
     }
 
+    /// Fixed room between the glass and the brackets, on top of `PintLocator`'s proportional padding.
+    private let outset = CGSize(width: 22, height: 26)
+
+    /// The box in points, grown by `outset` and kept inside the photo.
     private func frame(in size: CGSize) -> CGRect {
-        CGRect(
+        let box = CGRect(
             x: pintBox.minX * size.width,
             y: pintBox.minY * size.height,
             width: pintBox.width * size.width,
             height: pintBox.height * size.height
         )
+        let inner = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 6)
+        return box.insetBy(dx: -outset.width, dy: -outset.height).intersection(inner)
     }
 }
 
