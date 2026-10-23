@@ -43,18 +43,23 @@ struct ScanPhotoOverlay: View {
     }
 
     private func debugMarks(for m: OverlayMeasurements) -> [DebugMark] {
-        // Target and line are usually close together, so their labels sit on opposite sides.
-        let marks: [(String, Double?, Color, HorizontalAlignment)] = [
-            ("rim", m.glassRimY, .foamMuted, .trailing),
-            ("G top", m.gTopY, .goldGlow, .trailing),
-            ("target", targetY, .gold, .leading),
-            ("line", m.boundaryY, .foam, .trailing),
-            ("G bottom", m.gBottomY, .goldGlow, .trailing),
-            ("base", m.glassBaseY, .foamMuted, .trailing),
+        let marks: [(String, Double?, Color)] = [
+            ("rim", m.glassRimY, .foamMuted),
+            ("G top", m.gTopY, .goldGlow),
+            ("target", targetY, .gold),
+            ("line", m.boundaryY, .foam),
+            ("G bottom", m.gBottomY, .goldGlow),
+            ("base", m.glassBaseY, .foamMuted),
         ]
-        return marks.compactMap { label, y, color, side in
-            y.map { DebugMark(label: label, y: $0, color: color, side: side) }
-        }
+        // Lines near each other (line, G top, target, G bottom) would stack their labels,
+        // so labels alternate sides from top to bottom.
+        return marks
+            .compactMap { label, y, color in y.map { (label, $0, color) } }
+            .sorted { $0.1 < $1.1 }
+            .enumerated()
+            .map { index, mark in
+                DebugMark(label: mark.0, y: mark.1, color: mark.2, side: index.isMultiple(of: 2) ? .trailing : .leading)
+            }
     }
 }
 
