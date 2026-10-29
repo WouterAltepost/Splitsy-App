@@ -7,6 +7,8 @@ struct PourRatingCard: View {
     let myRating: Int?
     let onRate: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Card {
             HStack(alignment: .center, spacing: Spacing.m) {
@@ -20,7 +22,7 @@ struct PourRatingCard: View {
                                 .textStyle(.display)
                                 .foregroundStyle(.foam)
                                 .monospacedDigit()
-                                .contentTransition(.numericText(value: average))
+                                .contentTransition(reduceMotion ? .opacity : .numericText(value: average))
                             Text("/10")
                                 .textStyle(.callout)
                                 .foregroundStyle(.foamMuted)
@@ -60,7 +62,8 @@ struct PourRatingCard: View {
                                 .foregroundStyle(.stout)
                         }
                     }
-                    .frame(width: 64, height: 56)
+                    .frame(minWidth: 64, minHeight: 56)
+                    .padding(.horizontal, Spacing.xxs)
                     .background(.foam, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -80,34 +83,44 @@ struct RatePourSheet: View {
     let model: BarDetailModel
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selection: Int?
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text("How's the pint here?")
-                    .textStyle(.title)
-                    .foregroundStyle(.foam)
-                Text("Rate the pour at \(model.bar.name): the head, the taste, the glass. 10 is as good as it gets.")
-                    .textStyle(.callout)
-                    .foregroundStyle(.foamMuted)
-            }
+    /// 1–5 over 6–10; two per row at accessibility sizes so the numbers keep their room.
+    private var columns: Int { dynamicTypeSize.isAccessibilitySize ? 2 : 5 }
 
-            Grid(horizontalSpacing: Spacing.xs, verticalSpacing: Spacing.xs) {
-                ForEach([1, 6], id: \.self) { start in
-                    GridRow {
-                        ForEach(start..<start + 5, id: \.self) { value in
-                            RatingButton(value: value, isSelected: selection == value) { selection = value }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.l) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    Text("How's the pint here?")
+                        .textStyle(.title)
+                        .foregroundStyle(.foam)
+                    Text("Rate the pour at \(model.bar.name): the head, the taste, the glass. 10 is as good as it gets.")
+                        .textStyle(.callout)
+                        .foregroundStyle(.foamMuted)
+                }
+
+                Grid(horizontalSpacing: Spacing.xs, verticalSpacing: Spacing.xs) {
+                    ForEach(Array(stride(from: 1, through: 10, by: columns)), id: \.self) { start in
+                        GridRow {
+                            ForEach(start..<min(start + columns, 11), id: \.self) { value in
+                                RatingButton(value: value, isSelected: selection == value) { selection = value }
+                            }
                         }
                     }
                 }
-            }
-            .sensoryFeedback(Haptics.rsvp, trigger: selection)
+                .sensoryFeedback(Haptics.selection, trigger: selection)
 
-            if let error = model.ratingError {
-                ErrorBanner(message: error)
+                if let error = model.ratingError {
+                    ErrorBanner(message: error)
+                }
             }
-
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.l)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) {
             VStack(spacing: Spacing.xs) {
                 PrimaryButton(model.myRating == nil ? "Save rating" : "Update rating", isLoading: model.isSavingRating) {
                     guard let selection else { return }
@@ -122,12 +135,13 @@ struct RatePourSheet: View {
                     .frame(maxWidth: .infinity)
                 }
             }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.bottom, Spacing.m)
+            .background(Color.stout)
         }
-        .padding(.horizontal, Spacing.screen)
-        .padding(.top, Spacing.l)
-        .padding(.bottom, Spacing.m)
         .onAppear { selection = model.myRating }
-        .presentationDetents([.height(model.myRating == nil ? 380 : 430)])
+        // Opens at its compact height; can be pulled up, and opens full height at accessibility sizes.
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(model.myRating == nil ? 380 : 430), .large])
         // Stout rather than the raised sheet fill, so the disabled Save button keeps its shape.
         .presentationBackground(Color.stout)
         .presentationDragIndicator(.visible)

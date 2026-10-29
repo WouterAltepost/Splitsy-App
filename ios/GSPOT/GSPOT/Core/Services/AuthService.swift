@@ -16,10 +16,13 @@ nonisolated enum AuthServiceError: LocalizedError, Equatable {
     /// Supabase's built-in mailer only delivers to the project's team members until custom SMTP is set up.
     case emailNotAllowed
     case network
+    /// `delete-account` failed; nothing was signed out. Safe to try again.
+    case deleteFailed
     case unknown(String)
 
     var errorDescription: String? {
         switch self {
+        case .deleteFailed: "Couldn't delete your account. Try again in a moment."
         case .invalidEmail: "That email address doesn't look right."
         case .wrongOrExpiredCode: "That code is wrong or has expired."
         case .rateLimited: "Too many tries. Wait a minute, then try again."
@@ -31,7 +34,7 @@ nonisolated enum AuthServiceError: LocalizedError, Equatable {
     }
 }
 
-/// Email OTP sign-in, the current session and session changes.
+/// Email OTP sign-in, the current session, session changes and account deletion.
 protocol AuthService: AnyObject {
     /// Emails a 6-digit code. Creates the account if the email is new.
     func sendCode(to email: String) async throws(AuthServiceError)
@@ -42,6 +45,8 @@ protocol AuthService: AnyObject {
     /// Emits the stored session (or `nil`) first, then every change: sign in, sign out, refresh.
     func sessionChanges() -> AsyncStream<AuthSession?>
     func signOut() async
+    /// Deletes the account and everything in it (`delete-account`), then signs this device out.
+    func deleteAccount() async throws(AuthServiceError)
 
     #if DEBUG
     /// DEBUG builds only: for test accounts created in the Supabase dashboard.
@@ -97,6 +102,18 @@ final class LiveAuthService: AuthService {
     func signOut() async {
         // Local scope: signs this device out even when offline. Other devices stay signed in.
         try? await client.auth.signOut(scope: .local)
+    }
+
+    func deleteAccount() async throws(AuthServiceError) {
+        do {
+            try await client.functions.invoke("delete-account", options: FunctionInvokeOptions(method: .post))
+        } catch is URLError {
+            throw .network
+        } catch {
+            throw .deleteFailed
+        }
+        // The auth user is gone, so only the local session is left to clear.
+        await signOut()
     }
 
     #if DEBUG
@@ -167,6 +184,11 @@ final class MockAuthService: AuthService {
     }
 
     func signOut() async {
+        setSession(nil)
+    }
+
+    func deleteAccount() async throws(AuthServiceError) {
+        try? await Task.sleep(for: latency)
         setSession(nil)
     }
 

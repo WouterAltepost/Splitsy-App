@@ -116,6 +116,8 @@ final class SessionModel {
                 store.clearAccountData()
                 pendingInviteCode = nil
                 Task { [reminders] in await reminders?.clearAll() }
+                // Crew photos belong to this account's crews; the next account on this phone starts empty.
+                ScanPhotoCache.shared.removeAll()
             }
             isInviteSheetPresented = false
             phase = .signedOut

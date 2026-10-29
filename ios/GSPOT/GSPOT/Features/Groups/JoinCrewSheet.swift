@@ -140,24 +140,29 @@ struct JoinCrewSheet: View {
     let onJoined: (Crew) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var isCodeFocused: Bool
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: Spacing.l) {
-                switch model.phase {
-                case .entering, .checking:
-                    codeEntry
-                case .confirm(let preview), .joining(let preview):
-                    confirmation(preview)
-                case .joined:
-                    EmptyView()
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.l) {
+                    switch model.phase {
+                    case .entering, .checking:
+                        codeEntry
+                    case .confirm(let preview), .joining(let preview):
+                        confirmation(preview)
+                    case .joined:
+                        EmptyView()
+                    }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Spacing.screen)
+                .padding(.top, Spacing.m)
+                .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.phase)
             }
-            .padding(.horizontal, Spacing.screen)
-            .padding(.top, Spacing.m)
-            .animation(Motion.standard, value: model.phase)
+            .scrollBounceBehavior(.basedOnSize)
             .screenBackground()
             .navigationTitle("Join a crew")
             .navigationBarTitleDisplayMode(.inline)
@@ -170,7 +175,7 @@ struct JoinCrewSheet: View {
         .presentationDetents([.large])
         .presentationBackground(Color.stout)
         .task { await model.start() }
-        .sensoryFeedback(.success, trigger: model.phase) { _, phase in
+        .sensoryFeedback(Haptics.success, trigger: model.phase) { _, phase in
             if case .joined = phase { true } else { false }
         }
         .onChange(of: model.phase) { _, phase in
@@ -192,8 +197,9 @@ struct JoinCrewSheet: View {
                 isFocused: $isCodeFocused
             )
             .disabled(model.phase == .checking)
+            .sensoryFeedback(Haptics.error, trigger: model.shakeTrigger)
 
-            HStack {
+            statusLayout {
                 if let message = model.errorMessage {
                     Label(message, systemImage: "exclamationmark.circle.fill")
                         .textStyle(.callout)
@@ -206,7 +212,7 @@ struct JoinCrewSheet: View {
                             .foregroundStyle(.foamMuted)
                     }
                 }
-                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 PasteButton(payloadType: String.self) { strings in
                     if let first = strings.first { model.updateCode(first) }
                 }
@@ -217,6 +223,13 @@ struct JoinCrewSheet: View {
             .frame(minHeight: Spacing.minTouchTarget)
         }
         .onAppear { isCodeFocused = model.phase == .entering }
+    }
+
+    /// The status line sits beside the Paste button, or above it at accessibility sizes.
+    private var statusLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+            : AnyLayout(HStackLayout())
     }
 
     private func confirmation(_ preview: CrewPreview) -> some View {
@@ -238,7 +251,7 @@ struct JoinCrewSheet: View {
             .foregroundStyle(.foamMuted)
             .frame(maxWidth: .infinity, minHeight: Spacing.minTouchTarget)
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.97)))
+        .transition(Motion.transition(reduceMotion, .opacity.combined(with: .scale(scale: 0.97))))
     }
 }
 

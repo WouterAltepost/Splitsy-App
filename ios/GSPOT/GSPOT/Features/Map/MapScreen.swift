@@ -30,6 +30,12 @@ final class MapModel {
     private(set) var userLocation: CLLocation?
     private(set) var visibleRegion: MKCoordinateRegion?
     private(set) var toast: Toast?
+    /// What the map draws: bars and cluster bubbles, regrouped when the camera settles or bars change.
+    private(set) var items: [MapItem] = []
+    /// The map's width in points, for clustering.
+    var mapWidth: CGFloat = 0 {
+        didSet { if mapWidth != oldValue { recluster() } }
+    }
     var cameraPosition: MapCameraPosition = .region(MapModel.region(around: Bar.defaultCenter))
     var sheet: Sheet?
 
@@ -61,12 +67,16 @@ final class MapModel {
 
     var permission: LocationPermission { location.permission }
 
-    var bars: [Bar] {
-        barsById.values.sorted { $0.id.uuidString < $1.id.uuidString }
-    }
+    var bars: [Bar] { Array(barsById.values) }
 
     var selectedBarId: UUID? {
         if case .bar(let id) = sheet { id } else { nil }
+    }
+
+    /// Recomputed only when the zoom, the bars or the selection change; never while the map is moving.
+    private func recluster() {
+        let next = BarClusterer.items(for: bars, region: visibleRegion, mapWidth: mapWidth, excluding: selectedBarId)
+        if next != items { items = next }
     }
 
     func bar(id: UUID) -> Bar? { barsById[id] }
@@ -104,6 +114,7 @@ final class MapModel {
 
     func cameraSettled(_ region: MKCoordinateRegion) {
         visibleRegion = region
+        recluster()
         scheduleLoad(for: region, debounce: true)
     }
 
@@ -133,6 +144,7 @@ final class MapModel {
             let fetched = try await barService.barsInBounds(bounds)
             guard !Task.isCancelled else { return }
             for bar in fetched { barsById[bar.id] = bar }
+            recluster()
             loadedBounds = fetched.count < Self.pageLimit ? bounds : nil
             loadState = .loaded
         } catch {
@@ -168,12 +180,24 @@ final class MapModel {
     func select(_ id: UUID?) {
         guard let id else {
             if selectedBarId != nil { sheet = nil }
+            recluster()
             return
         }
         sheet = .bar(id)
+        recluster()
         if let bar = barsById[id], let visibleRegion, bar.lat < visibleRegion.center.latitude {
             focus(on: bar)
         }
+    }
+
+    /// A cluster bubble was tapped: zoom in until its bars spread out.
+    func zoom(into cluster: BarCluster) {
+        cameraPosition = .region(cluster.region)
+    }
+
+    /// The bar sheet closed by a swipe: put its bar back into clusters.
+    func sheetDismissed() {
+        recluster()
     }
 
     func showAddBar() {
@@ -192,6 +216,7 @@ final class MapModel {
     /// A rating changed a bar's aggregates: refresh its pin.
     func updateBar(_ bar: Bar) {
         barsById[bar.id] = bar
+        recluster()
     }
 
     /// From "Best pours nearby": show that bar on the map with its sheet.
@@ -199,6 +224,7 @@ final class MapModel {
         barsById[bar.id] = bar
         focus(on: bar)
         sheet = .bar(bar.id)
+        recluster()
     }
 
     func finishAdding(_ result: AddBarResult) {
@@ -210,6 +236,7 @@ final class MapModel {
         }
         focus(on: bar)
         sheet = .bar(bar.id)
+        recluster()
     }
 
     // MARK: Toast
@@ -282,7 +309,7 @@ struct MapScreen: View {
             }
         }
         .task(id: model.permission) { await model.run() }
-        .sheet(item: $model.sheet) { sheet in
+        .sheet(item: $model.sheet, onDismiss: model.sheetDismissed) { sheet in
             switch sheet {
             case .bar(let id):
                 if let bar = model.bar(id: id) {
@@ -314,13 +341,27 @@ struct MapScreen: View {
     private var map: some View {
         Map(position: $model.cameraPosition, selection: Binding(get: { model.selectedBarId }, set: { model.select($0) })) {
             UserAnnotation()
-            ForEach(model.bars) { bar in
-                Annotation(bar.name, coordinate: bar.coordinate, anchor: .bottom) {
-                    BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id, rating: bar.badgeRating)
+            ForEach(model.items) { item in
+                switch item {
+                case .bar(let bar):
+                    Annotation(bar.name, coordinate: bar.coordinate, anchor: .bottom) {
+                        BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id, rating: bar.badgeRating)
+                    }
+                    .tag(bar.id)
+                case .cluster(let cluster):
+                    Annotation("\(cluster.bars.count) bars", coordinate: cluster.coordinate, anchor: .center) {
+                        Button {
+                            withAnimation(Motion.respecting(reduceMotion, Motion.standard)) { model.zoom(into: cluster) }
+                        } label: {
+                            ClusterPin(count: cluster.bars.count)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .annotationTitles(.hidden)
                 }
-                .tag(bar.id)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.mapWidth = $0 }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass() }
         .onMapCameraChange(frequency: .onEnd) { context in
@@ -401,6 +442,7 @@ private struct StatusPill: View {
                 Image(systemName: systemImage)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.foam)
+                    .accessibilityHidden(true)
             }
             Text(text)
                 .textStyle(.callout)

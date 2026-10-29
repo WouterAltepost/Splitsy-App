@@ -18,7 +18,7 @@ nonisolated enum ProfileServiceError: LocalizedError, Equatable {
     }
 }
 
-/// Own profile and username availability. Profile stats arrive in phase 06.
+/// Own profile, username availability and profile stats.
 protocol ProfileService: AnyObject {
     /// True when nobody has this (normalized) username yet.
     func isUsernameAvailable(_ username: String) async throws(ProfileServiceError) -> Bool
@@ -27,6 +27,8 @@ protocol ProfileService: AnyObject {
     /// `nil` when the user hasn't set up a profile yet.
     func fetchProfile(id: UUID) async throws(ProfileServiceError) -> Profile?
     func updateProfile(id: UUID, _ update: ProfileUpdate) async throws(ProfileServiceError) -> Profile
+    /// `profile_stats`: for yourself, or someone you share a crew with.
+    func stats(userId: UUID) async throws(ProfileServiceError) -> ProfileStats
 }
 
 final class LiveProfileService: ProfileService {
@@ -92,6 +94,19 @@ final class LiveProfileService: ProfileService {
         }
     }
 
+    func stats(userId: UUID) async throws(ProfileServiceError) -> ProfileStats {
+        do {
+            // `returns table` decodes as an array, even though it always has one row.
+            let rows: [ProfileStats] = try await client
+                .rpc("profile_stats", params: ["user_id": userId])
+                .execute()
+                .value
+            return rows.first ?? .empty
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
     private nonisolated struct IDRow: Decodable {
         let id: UUID
         enum CodingKeys: String, CodingKey { case id }
@@ -114,17 +129,20 @@ final class LiveProfileService: ProfileService {
 final class MockProfileService: ProfileService {
     var profiles: [UUID: Profile]
     var takenUsernames: Set<String>
+    var statsValue: ProfileStats
     var latency: Duration
     var failure: ProfileServiceError?
 
     init(
         profiles: [Profile] = [],
         takenUsernames: Set<String> = ["wouter", "sam", "guest"],
+        stats: ProfileStats = .sample,
         latency: Duration = .milliseconds(400),
         failure: ProfileServiceError? = nil
     ) {
         self.profiles = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
         self.takenUsernames = takenUsernames
+        self.statsValue = stats
         self.latency = latency
         self.failure = failure
     }
@@ -165,6 +183,11 @@ final class MockProfileService: ProfileService {
         if let avatarColor = update.avatarColor { profile.avatarColor = avatarColor }
         profiles[id] = profile
         return profile
+    }
+
+    func stats(userId: UUID) async throws(ProfileServiceError) -> ProfileStats {
+        try await simulate()
+        return statsValue
     }
 
     private func simulate() async throws(ProfileServiceError) {

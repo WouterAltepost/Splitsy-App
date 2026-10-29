@@ -57,6 +57,11 @@ nonisolated enum Tier: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// What VoiceOver reads for a score: "Score 87, So close".
+    func spokenScore(_ score: Int) -> String {
+        "Score \(score), \(label)"
+    }
+
     var color: Color {
         switch self {
         case .perfect: .gold

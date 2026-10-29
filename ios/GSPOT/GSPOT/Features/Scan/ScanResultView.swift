@@ -39,9 +39,16 @@ struct ScanResultView: View {
                 }
             }
             .padding(.top, Spacing.xxl)
+            .frame(minHeight: 160)
 
-            summary
-                .padding(.horizontal, Spacing.screen)
+            // Laid out first, so at large text sizes it scrolls instead of squeezing the photo to nothing.
+            ViewThatFits(in: .vertical) {
+                summary
+                ScrollView { summary }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            .padding(.horizontal, Spacing.screen)
+            .layoutPriority(1)
         }
         .padding(.bottom, Spacing.s)
         .overlay {
@@ -60,11 +67,14 @@ struct ScanResultView: View {
                 .textStyle(.scoreHuge)
                 .foregroundStyle(tier.color)
                 .contentTransition(.numericText(value: Double(shownScore)))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .opacity(stage >= .counting ? 1 : 0)
-                .accessibilityLabel("Score \(finalScore)")
+                .accessibilityLabel(tier.spokenScore(finalScore))
 
             HStack(spacing: Spacing.xs) {
+                // Already part of the score's spoken label.
                 TierLabel(tier: tier)
+                    .accessibilityHidden(true)
                 if scan.isUnbranded { NoGBadge() }
             }
             .scaleEffect(stage >= .badge || reduceMotion ? 1 : 0.6)

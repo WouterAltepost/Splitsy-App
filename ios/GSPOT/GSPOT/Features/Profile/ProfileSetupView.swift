@@ -10,6 +10,14 @@ final class ProfileSetupModel {
         case available
         case taken
         case checkFailed(String)
+
+        /// Shown as a red field error. "Too short" is only a hint while typing.
+        var isError: Bool {
+            switch self {
+            case .invalid, .taken, .checkFailed: true
+            case .empty, .tooShort, .checking, .available: false
+            }
+        }
     }
 
     static let debounce: Duration = .milliseconds(400)
@@ -23,20 +31,53 @@ final class ProfileSetupModel {
     private(set) var isSaving = false
     private(set) var saveError: String?
 
-    private let userId: UUID
-    private let ageConfirmedAt: Date
+    /// Creating a new profile, or editing an existing one (Settings > Edit profile).
+    enum Mode {
+        case create(userId: UUID, ageConfirmedAt: Date)
+        case edit(Profile)
+    }
+
+    let mode: Mode
     private let profiles: any ProfileService
     private var checkTask: Task<Void, Never>?
 
     init(userId: UUID, ageConfirmedAt: Date, profiles: any ProfileService, avatarColor: AvatarColor = AvatarColor.allCases.randomElement()!) {
-        self.userId = userId
-        self.ageConfirmedAt = ageConfirmedAt
+        self.mode = .create(userId: userId, ageConfirmedAt: ageConfirmedAt)
         self.profiles = profiles
         self.avatarColor = avatarColor
     }
 
+    /// Starts from the current profile; the user's own username counts as available.
+    init(editing profile: Profile, profiles: any ProfileService) {
+        self.mode = .edit(profile)
+        self.profiles = profiles
+        self.avatarColor = profile.avatarColor
+        self.username = profile.username
+        self.displayName = profile.displayName
+        self.usernameState = .available
+    }
+
+    var isEditing: Bool {
+        if case .edit = mode { true } else { false }
+    }
+
     var canSave: Bool {
-        usernameState == .available && Validation.isValidDisplayName(displayName) && !isSaving
+        usernameState == .available && Validation.isValidDisplayName(displayName) && !isSaving && hasChanges
+    }
+
+    /// Only the fields that differ from the current profile; always everything when creating.
+    private var update: ProfileUpdate {
+        guard case .edit(let profile) = mode else { return ProfileUpdate() }
+        let name = Validation.normalizedDisplayName(displayName)
+        return ProfileUpdate(
+            username: username == profile.username ? nil : username,
+            displayName: name == profile.displayName ? nil : name,
+            avatarColor: avatarColor == profile.avatarColor ? nil : avatarColor
+        )
+    }
+
+    private var hasChanges: Bool {
+        !isEditing || !update.isEmpty
     }
 
     /// What the avatar preview shows while the user is typing.
@@ -55,6 +96,10 @@ final class ProfileSetupModel {
 
         if normalized.isEmpty {
             usernameState = .empty
+            return
+        }
+        if case .edit(let profile) = mode, normalized == profile.username {
+            usernameState = .available
             return
         }
         switch Validation.usernameProblem(normalized) {
@@ -96,20 +141,25 @@ final class ProfileSetupModel {
         }
     }
 
-    /// Creates the profile. Returns it on success.
+    /// Creates or updates the profile. Returns it on success.
     func save() async -> Profile? {
         guard canSave else { return nil }
         isSaving = true
         saveError = nil
         defer { isSaving = false }
         do {
-            return try await profiles.createProfile(NewProfile(
-                id: userId,
-                username: username,
-                displayName: Validation.normalizedDisplayName(displayName),
-                avatarColor: avatarColor,
-                ageConfirmedAt: ageConfirmedAt
-            ))
+            switch mode {
+            case .create(let userId, let ageConfirmedAt):
+                return try await profiles.createProfile(NewProfile(
+                    id: userId,
+                    username: username,
+                    displayName: Validation.normalizedDisplayName(displayName),
+                    avatarColor: avatarColor,
+                    ageConfirmedAt: ageConfirmedAt
+                ))
+            case .edit(let profile):
+                return try await profiles.updateProfile(id: profile.id, update)
+            }
         } catch .usernameTaken {
             // Someone took it between the check and the insert.
             usernameState = .taken
@@ -121,8 +171,9 @@ final class ProfileSetupModel {
     }
 }
 
-/// Username (checked live), display name and avatar color.
+/// Username (checked live), display name and avatar color. Also the Edit profile screen (`ProfileSetupModel(editing:)`).
 struct ProfileSetupView: View {
+    /// Called with the created or updated profile.
     let onCreated: (Profile) -> Void
 
     @State private var model: ProfileSetupModel
@@ -139,10 +190,10 @@ struct ProfileSetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.l) {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text("Set up your profile")
+                    Text(model.isEditing ? "Edit profile" : "Set up your profile")
                         .textStyle(.display)
                         .foregroundStyle(.foam)
-                    Text("This is how your crew will see you.")
+                    Text(model.isEditing ? "Changes show up for your crew right away." : "This is how your crew will see you.")
                         .textStyle(.body)
                         .foregroundStyle(.foamMuted)
                 }
@@ -193,7 +244,7 @@ struct ProfileSetupView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
-            PrimaryButton("Continue", isLoading: model.isSaving, action: save)
+            PrimaryButton(model.isEditing ? "Save" : "Continue", isLoading: model.isSaving, action: save)
                 .disabled(!model.canSave && !model.isSaving)
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.m)
@@ -201,11 +252,12 @@ struct ProfileSetupView: View {
         }
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden()
-        .onAppear { focusedField = .username }
+        .navigationBarBackButtonHidden(!model.isEditing)
+        .onAppear { if !model.isEditing { focusedField = .username } }
         .animation(Motion.quick, value: model.usernameState)
-        .sensoryFeedback(trigger: model.usernameState) { _, state in
-            state == .taken ? Haptics.error : nil
+        // Once per error, not again while typing through invalid characters.
+        .sensoryFeedback(trigger: model.usernameState) { old, new in
+            new.isError && !old.isError ? Haptics.error : nil
         }
     }
 
@@ -215,10 +267,15 @@ struct ProfileSetupView: View {
         case .tooShort: .help("At least 3 characters.")
         case .invalid(let message): .error(message)
         case .checking: .checking("Checking…")
+        case .available where model.isEditing && model.username == originalUsername: .help("3–20 characters: a–z, 0–9 and _.")
         case .available: .success("@\(model.username) is available")
         case .taken: .error("That username is taken.")
         case .checkFailed(let message): .error(message)
         }
+    }
+
+    private var originalUsername: String? {
+        if case .edit(let profile) = model.mode { profile.username } else { nil }
     }
 
     private var displayNameStatus: FieldStatus {
@@ -265,7 +322,7 @@ private struct ColorPickerRow: View {
             }
         }
         .animation(Motion.quick, value: selection)
-        .sensoryFeedback(.selection, trigger: selection)
+        .sensoryFeedback(Haptics.selection, trigger: selection)
     }
 }
 
@@ -318,6 +375,13 @@ struct ProfileSetupFlowView: View {
             didLoad = true
         }
     }
+}
+
+#Preview("Edit") {
+    NavigationStack {
+        ProfileSetupView(model: ProfileSetupModel(editing: .sample, profiles: MockProfileService()), onCreated: { _ in })
+    }
+    .preferredColorScheme(.dark)
 }
 
 #Preview {

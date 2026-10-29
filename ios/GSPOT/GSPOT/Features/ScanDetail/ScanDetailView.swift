@@ -1,39 +1,33 @@
 import SwiftUI
 
-/// A scan photo loaded through a signed URL. Shows a skeleton while loading and a quiet placeholder on failure.
-/// `overlay` is laid exactly over the fitted image, so normalized lines land in the right place.
+/// A scan photo from `ScanPhotoCache`, decoded off the main thread at the size it's shown.
+/// Shows a skeleton while loading and a quiet placeholder on failure.
 struct RemoteScanPhoto<Overlay: View>: View {
     let scan: Scan
     let service: any ScanService
     var contentMode: ContentMode = .fit
     @ViewBuilder var overlay: Overlay
 
-    @State private var url: URL?
+    @State private var image: UIImage?
     @State private var failed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
-            if let url, url.scheme == "about" {
-                // Mock services: draw the sample pint instead of a real photo.
-                fitted(Image(uiImage: SamplePintImage.uiImage).resizable())
-            } else if let url {
-                AsyncImage(url: url, transaction: Transaction(animation: Motion.standard)) { phase in
-                    switch phase {
-                    case .success(let image): fitted(image.resizable())
-                    case .failure: placeholder(systemImage: "photo")
-                    case .empty: loading
-                    @unknown default: placeholder(systemImage: "photo")
-                    }
-                }
+            if let image {
+                fitted(Image(uiImage: image).resizable())
+                    .transition(.opacity)
             } else if failed {
                 placeholder(systemImage: "photo")
             } else {
                 loading
             }
         }
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: image)
         .task(id: scan.id) {
+            let size = contentMode == .fill ? ScanPhotoCache.thumbnailPixels : ScanPhotoCache.fullPixels
             do {
-                url = try await service.signedURL(for: scan)
+                image = try await service.photo(for: scan, maxPixelSize: size)
             } catch {
                 failed = true
             }
@@ -79,6 +73,7 @@ struct ScanDetailView: View {
     let scan: Scan
     let service: any ScanService
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #if DEBUG
     @State private var showsMeasurements = false
     #endif
@@ -120,16 +115,19 @@ struct ScanDetailView: View {
     }
 
     private var summary: some View {
-        HStack(alignment: .center, spacing: Spacing.m) {
+        summaryLayout {
             if let score = scan.score, let tier = scan.tier {
                 Text(score, format: .number)
                     .textStyle(.scoreHuge)
                     .foregroundStyle(tier.color)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
+                    .accessibilityLabel(tier.spokenScore(score))
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     HStack(spacing: Spacing.xs) {
+                        // Already part of the score's spoken label.
                         TierLabel(tier: tier)
+                            .accessibilityHidden(true)
                         if scan.isUnbranded { NoGBadge() }
                     }
                     if let message = ScanCopy.message(for: scan) {
@@ -145,6 +143,13 @@ struct ScanDetailView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Score beside the tier and message, stacked at accessibility text sizes.
+    private var summaryLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.m))
     }
 
     private var details: some View {

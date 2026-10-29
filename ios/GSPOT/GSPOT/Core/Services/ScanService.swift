@@ -31,10 +31,10 @@ nonisolated enum ScoreOutcome: Equatable, Sendable {
     case limited(until: Date, isNightlyLimit: Bool)
 }
 
-/// Photo upload, `score-scan`, scan history and signed photo URLs.
+/// Photo upload, `score-scan`, scan history and scan photos.
 protocol ScanService: AnyObject {
-    /// Upright, long edge at most 1568 px, JPEG quality 0.8.
-    func prepareJPEG(_ image: UIImage) throws(ScanServiceError) -> Data
+    /// Upright, long edge at most 1568 px, JPEG quality 0.8. Runs off the main thread.
+    func prepareJPEG(_ image: UIImage) async throws(ScanServiceError) -> Data
     /// Uploads to `scans/<user>/<client_scan_id>.jpg`. An upload that already exists counts as done.
     func upload(_ jpeg: Data, clientScanId: UUID, userId: UUID) async throws(ScanServiceError) -> String
     func score(_ request: ScoreRequest) async throws(ScanServiceError) -> ScoreOutcome
@@ -43,19 +43,22 @@ protocol ScanService: AnyObject {
     /// The user's scored scans, newest first, with bar names.
     func myScans(userId: UUID) async throws(ScanServiceError) -> [Scan]
     func scan(id: UUID) async throws(ScanServiceError) -> Scan?
-    /// A signed URL for a scan photo, cached until shortly before it expires.
-    func signedURL(for scan: Scan) async throws(ScanServiceError) -> URL
+    /// A scan photo decoded to at most `maxPixelSize` on the long edge (`ScanPhotoCache`), cached by storage key.
+    func photo(for scan: Scan, maxPixelSize: CGFloat) async throws(ScanServiceError) -> UIImage
 }
 
-extension ScanService {
-    static var maxLongEdge: CGFloat { 1568 }
-    static var jpegQuality: CGFloat { 0.8 }
+/// Shared by the live and mock services. Resizing and encoding a 12 MP photo takes long enough to stutter
+/// the analysing animation, so it never runs on the main actor.
+nonisolated enum ScanJPEG {
+    static let maxLongEdge: CGFloat = 1568
+    static let quality: CGFloat = 0.8
 
-    /// Shared by the live and mock services: drawing through a renderer bakes in the orientation.
-    func renderJPEG(_ image: UIImage) throws(ScanServiceError) -> Data {
+    /// Drawing through a renderer bakes in the orientation.
+    @concurrent
+    static func render(_ image: UIImage) async throws(ScanServiceError) -> Data {
         let longEdge = max(image.size.width, image.size.height)
         guard longEdge > 0 else { throw .badImage }
-        let scale = min(1, Self.maxLongEdge / longEdge)
+        let scale = min(1, maxLongEdge / longEdge)
         let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -63,7 +66,7 @@ extension ScanService {
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: size))
         }
-        guard let data = resized.jpegData(compressionQuality: Self.jpegQuality) else { throw .badImage }
+        guard let data = resized.jpegData(compressionQuality: quality) else { throw .badImage }
         return data
     }
 }
@@ -82,8 +85,8 @@ final class LiveScanService: ScanService {
         self.client = client
     }
 
-    func prepareJPEG(_ image: UIImage) throws(ScanServiceError) -> Data {
-        try renderJPEG(image)
+    func prepareJPEG(_ image: UIImage) async throws(ScanServiceError) -> Data {
+        try await ScanJPEG.render(image)
     }
 
     func upload(_ jpeg: Data, clientScanId: UUID, userId: UUID) async throws(ScanServiceError) -> String {
@@ -179,7 +182,18 @@ final class LiveScanService: ScanService {
         }
     }
 
-    func signedURL(for scan: Scan) async throws(ScanServiceError) -> URL {
+    func photo(for scan: Scan, maxPixelSize: CGFloat) async throws(ScanServiceError) -> UIImage {
+        do {
+            return try await ScanPhotoCache.shared.image(forKey: scan.storageKey, maxPixelSize: maxPixelSize) {
+                try await self.signedURL(for: scan)
+            }
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Only for fetching a photo that isn't cached yet. Signed URLs are cached until shortly before they expire.
+    private func signedURL(for scan: Scan) async throws(ScanServiceError) -> URL {
         let key = scan.storageKey
         if let cached = signedURLs[key], cached.expires > .now { return cached.url }
         do {
@@ -255,8 +269,8 @@ final class MockScanService: ScanService {
         self.failure = failure
     }
 
-    func prepareJPEG(_ image: UIImage) throws(ScanServiceError) -> Data {
-        try renderJPEG(image)
+    func prepareJPEG(_ image: UIImage) async throws(ScanServiceError) -> Data {
+        try await ScanJPEG.render(image)
     }
 
     func upload(_ jpeg: Data, clientScanId: UUID, userId: UUID) async throws(ScanServiceError) -> String {
@@ -287,9 +301,9 @@ final class MockScanService: ScanService {
         return history.first { $0.id == id }
     }
 
-    func signedURL(for scan: Scan) async throws(ScanServiceError) -> URL {
-        // Previews draw `SamplePintImage` when there's no real photo; this URL never loads.
-        URL(string: "about:blank")!
+    func photo(for scan: Scan, maxPixelSize: CGFloat) async throws(ScanServiceError) -> UIImage {
+        try await simulate()
+        return SamplePintImage.uiImage
     }
 
     private func simulate() async throws(ScanServiceError) {

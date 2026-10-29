@@ -5,20 +5,24 @@ struct CompetitionCard: View {
     let competition: Competition
     let podium: [Standing]
 
+    @ScaledMetric(relativeTo: .body) private var rankWidth: CGFloat = 20
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let status = competition.status(at: context.date)
             Card {
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    HStack(spacing: Spacing.xs) {
-                        statusChip(status)
-                        Spacer(minLength: 0)
-                        CountdownText(
-                            target: status == .upcoming ? competition.startsAt : competition.endsAt,
-                            prefix: status == .upcoming ? "Starts in" : "Ends in"
-                        )
-                        .textStyle(.scoreSmall)
-                        .foregroundStyle(.foam)
+                    // Chip and countdown share a line while they fit; the countdown drops under the chip otherwise.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Spacing.xs) {
+                            statusChip(status)
+                            Spacer(minLength: 0)
+                            countdown(status)
+                        }
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
+                            statusChip(status)
+                            countdown(status)
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -54,6 +58,15 @@ struct CompetitionCard: View {
         .accessibilityHint("Opens the leaderboard")
     }
 
+    private func countdown(_ status: Competition.Status) -> some View {
+        CountdownText(
+            target: status == .upcoming ? competition.startsAt : competition.endsAt,
+            prefix: status == .upcoming ? "Starts in" : "Ends in"
+        )
+        .textStyle(.scoreSmall)
+        .foregroundStyle(.foam)
+    }
+
     private func statusChip(_ status: Competition.Status) -> some View {
         let (text, color): (String, Color) = switch status {
         case .upcoming: ("Upcoming", .foamMuted)
@@ -86,16 +99,17 @@ struct CompetitionCard: View {
                         Text("\(standing.rank)")
                             .textStyle(.scoreSmall)
                             .foregroundStyle(standing.rank == 1 ? .gold : .foamMuted)
-                            .frame(width: 20, alignment: .leading)
+                            .frame(minWidth: rankWidth, alignment: .leading)
                         Avatar(name: standing.displayName, color: standing.avatarColor, size: .xs)
                         Text(standing.displayName)
                             .textStyle(.body)
                             .foregroundStyle(.foam)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         Spacer(minLength: 0)
                         Text(CompetitionCopy.average(standing.average))
                             .textStyle(.scoreSmall)
                             .foregroundStyle(.foam)
+                            .accessibilityLabel(standing.average == nil ? "no average yet" : "average \(CompetitionCopy.average(standing.average))")
                     }
                     .opacity(standing.qualified ? 1 : 0.6)
                 }

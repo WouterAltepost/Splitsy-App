@@ -11,6 +11,19 @@ struct EmptyState: View {
     @ScaledMetric(relativeTo: .largeTitle) private var symbolSize: CGFloat = 44
 
     var body: some View {
+        // Centred in the space it's given; scrolls instead of overflowing at large text sizes.
+        ViewThatFits(in: .vertical) {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var content: some View {
         VStack(spacing: Spacing.m) {
             Image(systemName: systemImage)
                 .font(.system(size: symbolSize))
@@ -34,7 +47,6 @@ struct EmptyState: View {
             }
         }
         .padding(Spacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

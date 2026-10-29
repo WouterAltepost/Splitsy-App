@@ -14,4 +14,8 @@ enum Haptics {
     /// A bar was added to the map (or found already there).
     static let barAdded = SensoryFeedback.success
     static let error = SensoryFeedback.error
+    /// Something was created or joined: a crew, a competition, a plan, a saved profile.
+    static let success = SensoryFeedback.success
+    /// Picking one option from a set: a colour, an emoji, a rating.
+    static let selection = SensoryFeedback.selection
 }

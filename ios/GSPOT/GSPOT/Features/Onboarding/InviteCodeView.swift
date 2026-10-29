@@ -9,6 +9,7 @@ struct InviteCodeView: View {
 
     @State private var model: JoinCrewModel
     @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 56
 
     init(model: JoinCrewModel, onJoined: @escaping (Crew) -> Void, onSkip: @escaping () -> Void, onDone: @escaping () -> Void) {
@@ -19,6 +20,27 @@ struct InviteCodeView: View {
     }
 
     var body: some View {
+        ScrollView {
+            content
+                .padding(.horizontal, Spacing.screen)
+                .padding(.top, Spacing.xl)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) { buttons }
+        .screenBackground()
+        .navigationBarTitleDisplayMode(.inline)
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.phase)
+        .task { await model.start() }
+        .sensoryFeedback(Haptics.success, trigger: model.phase) { _, phase in
+            if case .joined = phase { true } else { false }
+        }
+        .sensoryFeedback(Haptics.error, trigger: model.shakeTrigger)
+        .onChange(of: model.phase) { _, phase in
+            if case .joined(let crew) = phase { onJoined(crew) }
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
             Image(systemName: "person.3")
                 .font(.system(size: iconSize))
@@ -45,7 +67,7 @@ struct InviteCodeView: View {
                         ErrorBanner(message: message)
                     }
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                .transition(Motion.transition(reduceMotion, .opacity.combined(with: .scale(scale: 0.97))))
             case .joined(let crew):
                 Card {
                     VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -58,24 +80,10 @@ struct InviteCodeView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                .transition(Motion.transition(reduceMotion, .opacity.combined(with: .scale(scale: 0.97))))
             }
-
-            Spacer()
         }
-        .padding(.horizontal, Spacing.screen)
-        .padding(.top, Spacing.xl)
-        .safeAreaInset(edge: .bottom) { buttons }
-        .screenBackground()
-        .navigationBarTitleDisplayMode(.inline)
-        .animation(Motion.standard, value: model.phase)
-        .task { await model.start() }
-        .sensoryFeedback(.success, trigger: model.phase) { _, phase in
-            if case .joined = phase { true } else { false }
-        }
-        .onChange(of: model.phase) { _, phase in
-            if case .joined(let crew) = phase { onJoined(crew) }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var codeField: some View {
@@ -138,10 +146,13 @@ struct InviteCodeView: View {
         }
         .padding(.horizontal, Spacing.screen)
         .padding(.bottom, Spacing.m)
+        .padding(.top, Spacing.s)
+        // Opaque, so text scrolled under the button doesn't show through.
+        .background(Color.stout)
     }
 }
 
-/// After the profile is created: location primer, then the invite step, then the app.
+/// After the profile is created: location primer, the invite step, the house rules, then the app.
 struct SetupStepsFlowView: View {
     let profile: Profile
 
@@ -149,26 +160,31 @@ struct SetupStepsFlowView: View {
     @Environment(SessionModel.self) private var session
     @State private var path: [Step] = []
 
-    private enum Step: Hashable { case invite }
+    private enum Step: Hashable { case invite, houseRules }
 
     var body: some View {
         NavigationStack(path: $path) {
             LocationPrimerView(model: LocationPrimerModel(location: environment.location)) {
                 path.append(.invite)
             }
-            .navigationDestination(for: Step.self) { _ in
-                InviteCodeView(
-                    model: JoinCrewModel(groups: environment.groups, prefilledCode: session.pendingInviteCode),
-                    onJoined: { _ in session.savePendingInvite(nil) },
-                    onSkip: {
-                        session.savePendingInvite(nil)
-                        session.finishSetup()
-                    },
-                    onDone: {
-                        session.savePendingInvite(nil)
-                        session.finishSetup()
-                    }
-                )
+            .navigationDestination(for: Step.self) { step in
+                switch step {
+                case .invite:
+                    InviteCodeView(
+                        model: JoinCrewModel(groups: environment.groups, prefilledCode: session.pendingInviteCode),
+                        onJoined: { _ in session.savePendingInvite(nil) },
+                        onSkip: {
+                            session.savePendingInvite(nil)
+                            path.append(.houseRules)
+                        },
+                        onDone: {
+                            session.savePendingInvite(nil)
+                            path.append(.houseRules)
+                        }
+                    )
+                case .houseRules:
+                    HouseRulesView(onDone: session.finishSetup)
+                }
             }
         }
         .tint(.foam)

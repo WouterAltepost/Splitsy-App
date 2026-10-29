@@ -241,7 +241,7 @@ final class ScanModel {
         phase = .uploading
         do throws(ScanServiceError) {
             if current.jpeg == nil {
-                current.jpeg = try scans.prepareJPEG(current.image)
+                current.jpeg = try await scans.prepareJPEG(current.image)
             }
             if current.photoPath == nil, let jpeg = current.jpeg {
                 current.photoPath = try await scans.upload(jpeg, clientScanId: current.clientScanId, userId: userId)

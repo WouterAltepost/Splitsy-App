@@ -34,7 +34,12 @@ struct ScanHistoryGrid: View {
     let model: ScanHistoryModel
     let namespace: Namespace.ID
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: Spacing.xxs), count: 3)
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Two columns at accessibility text sizes, so the score badge still fits on the thumbnail.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: Spacing.xxs), count: dynamicTypeSize.isAccessibilitySize ? 2 : 3)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
@@ -57,6 +62,7 @@ struct ScanHistoryGrid: View {
                         .clipShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
                 }
             }
+            .accessibilityElement()
             .accessibilityLabel("Loading your splits")
         case .failed(let message):
             ErrorBanner(message: message) { Task { await model.load() } }
@@ -103,6 +109,7 @@ private struct ScanThumbnail: View {
             .overlay(alignment: .bottomLeading) {
                 if let score = scan.score, let tier = scan.tier {
                     ScoreBadge(score: score, tier: tier)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                         .scaleEffect(0.8, anchor: .bottomLeading)
                         .padding(Spacing.xxs)
                 }
@@ -115,7 +122,12 @@ private struct ScanThumbnail: View {
     }
 
     private var accessibilityText: String {
-        let score = scan.score.map { "Score \($0)" } ?? "Not scored"
+        let score: String
+        if let value = scan.score, let tier = scan.tier {
+            score = tier.spokenScore(value)
+        } else {
+            score = scan.score.map { "Score \($0)" } ?? "Not scored"
+        }
         let place = scan.bar?.name ?? "not at a bar"
         return "\(score), \(place), \(scan.createdAt.formatted(date: .abbreviated, time: .shortened))"
     }

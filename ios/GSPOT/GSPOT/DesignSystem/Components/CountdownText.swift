@@ -1,18 +1,20 @@
 import SwiftUI
 
-/// A live countdown to `target` that ticks every second with the numeric text transition.
+/// A live countdown to `target` that ticks every second with the numeric text transition (a plain fade under Reduce Motion).
 /// Shows `endedText` once the target has passed. Style it with `.textStyle(...)` from outside.
 struct CountdownText: View {
     let target: Date
     var prefix: String?
     var endedText = "Ended"
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = Int(target.timeIntervalSince(context.date).rounded(.up))
             Text(text(for: remaining))
                 .monospacedDigit()
-                .contentTransition(.numericText(countsDown: true))
+                .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
                 .animation(Motion.quick, value: remaining)
         }
     }

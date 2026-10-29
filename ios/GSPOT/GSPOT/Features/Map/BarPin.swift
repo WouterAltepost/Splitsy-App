@@ -12,6 +12,8 @@ struct BarPin: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
+    /// Grows with Dynamic Type, but capped so the pin stays pin-sized on the map.
+    @ScaledMetric(relativeTo: .caption2) private var ratingFontSize: CGFloat = 10
 
     private var isConfirmed: Bool { status == .confirmed }
 
@@ -32,7 +34,7 @@ struct BarPin: View {
             .overlay(alignment: .topTrailing) {
                 if let rating {
                     Text(rating, format: .number.precision(.fractionLength(1)))
-                        .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: min(ratingFontSize, 14), weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.stout)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
@@ -73,6 +75,38 @@ struct BarPin: View {
     }
 }
 
+/// Several bars close together when zoomed out: a round badge with the count. Tapping zooms in to them.
+struct ClusterPin: View {
+    let count: Int
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 38
+    @State private var hasAppeared = false
+
+    var body: some View {
+        Text(count, format: .number)
+            .font(.system(.subheadline, design: .rounded, weight: .bold).monospacedDigit())
+            .foregroundStyle(.stout)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(width: size, height: size)
+            .background(.foam, in: Circle())
+            .overlay { Circle().strokeBorder(Color.stout, lineWidth: 2) }
+            .background { Circle().fill(Color.foam.opacity(0.25)).padding(-5) }
+            .scaleEffect(reduceMotion || hasAppeared ? 1 : 0.4)
+            .opacity(hasAppeared ? 1 : 0)
+            .frame(minWidth: Spacing.minTouchTarget, minHeight: Spacing.minTouchTarget)
+            .contentShape(Circle())
+            .onAppear {
+                withAnimation(Motion.respecting(reduceMotion, Motion.quick)) { hasAppeared = true }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("\(count) bars")
+            .accessibilityHint("Double-tap to zoom in")
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
 /// A tiny tulip pint: cream head on top, dark stout below, outlined. No letters or logo.
 private struct PintGlyph: View {
     let tint: Color
@@ -110,6 +144,7 @@ nonisolated private struct PinTail: Shape {
         BarPin(name: "The Tara", status: .confirmed, isSelected: true)
         BarPin(name: "The Tara", status: .unconfirmed, isSelected: false)
         BarPin(name: "The Tara", status: .unconfirmed, isSelected: true)
+        ClusterPin(count: 7)
     }
     .padding(Spacing.xl)
     .screenBackground()

@@ -151,6 +151,7 @@ final class LeaderboardModel {
 struct LeaderboardView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var model: LeaderboardModel
     @State private var isEditPresented = false
     @State private var isDeleteConfirmationPresented = false
@@ -204,6 +205,7 @@ struct LeaderboardView: View {
         } message: {
             Text(model.actionError ?? "")
         }
+        .sensoryFeedback(Haptics.error, trigger: model.actionError) { _, new in new != nil }
     }
 
     @ViewBuilder
@@ -214,10 +216,13 @@ struct LeaderboardView: View {
                 SkeletonBlock(height: 200, cornerRadius: Radius.card)
                 ForEach(0..<3, id: \.self) { _ in SkeletonBlock(height: 60, cornerRadius: Radius.chip) }
             }
+            .accessibilityElement()
             .accessibilityLabel("Loading the leaderboard")
         case .failed(let message):
             ErrorBanner(message: message) { Task { await model.load() } }
         case .loaded:
+            // At accessibility sizes the podium columns get too narrow, so the top 3 join the list instead.
+            let listed = dynamicTypeSize.isAccessibilitySize ? model.podium + model.rest : model.rest
             if model.podium.isEmpty {
                 Card {
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -229,12 +234,12 @@ struct LeaderboardView: View {
                             .foregroundStyle(.foamMuted)
                     }
                 }
-            } else {
+            } else if !dynamicTypeSize.isAccessibilitySize {
                 Podium(competition: model.competition, standings: model.podium, me: model.me)
             }
-            if !model.rest.isEmpty {
+            if !listed.isEmpty {
                 VStack(spacing: Spacing.xs) {
-                    ForEach(model.rest) { standing in
+                    ForEach(listed) { standing in
                         NavigationLink(value: CrewRoute.memberScans(model.competition, standing)) {
                             StandingRow(
                                 standing: standing,
@@ -342,6 +347,9 @@ struct Podium: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
+    @ScaledMetric(relativeTo: .title) private var firstHeight: CGFloat = 112
+    @ScaledMetric(relativeTo: .title) private var secondHeight: CGFloat = 84
+    @ScaledMetric(relativeTo: .title) private var thirdHeight: CGFloat = 64
 
     var body: some View {
         HStack(alignment: .bottom, spacing: Spacing.xs) {
@@ -368,7 +376,7 @@ struct Podium: View {
 
     private func column(_ standing: Standing, place: Int) -> some View {
         let isFirst = standing.rank == 1
-        let height: CGFloat = isFirst ? 112 : (standing.rank == 2 ? 84 : 64)
+        let height = isFirst ? firstHeight : (standing.rank == 2 ? secondHeight : thirdHeight)
         let delay = Double(place) * 0.08
 
         return VStack(spacing: Spacing.xs) {
@@ -387,10 +395,11 @@ struct Podium: View {
                 .textStyle(.headline)
                 .foregroundStyle(.foam)
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
             Text(CompetitionCopy.average(standing.average))
                 .textStyle(.scoreSmall)
                 .foregroundStyle(isFirst ? .gold : .foam)
-                .contentTransition(.numericText(value: standing.average ?? 0))
+                .contentTransition(reduceMotion ? .opacity : .numericText(value: standing.average ?? 0))
             RoundedRectangle(cornerRadius: Radius.chip, style: .continuous)
                 .fill(isFirst ? Color.gold.opacity(0.22) : Color.surfaceRaised)
                 .overlay(alignment: .top) {
@@ -422,6 +431,7 @@ struct StandingRow: View {
     var isRising = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: Spacing.s) {
@@ -429,22 +439,21 @@ struct StandingRow: View {
                 .textStyle(.scoreSmall)
                 .foregroundStyle(.foamMuted)
                 .frame(minWidth: 24, alignment: .leading)
-                .contentTransition(.numericText(value: Double(standing.rank)))
+                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(standing.rank)))
             Avatar(name: standing.displayName, color: standing.avatarColor, size: .s)
             VStack(alignment: .leading, spacing: 2) {
                 Text(isMe ? "\(standing.displayName) (you)" : standing.displayName)
                     .textStyle(.headline)
                     .foregroundStyle(.foam)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(CompetitionCopy.nights(standing, minNights: minNights))
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
+                // At accessibility sizes the average goes under the name, leaving the name the full width.
+                if dynamicTypeSize.isAccessibilitySize { average }
             }
             Spacer(minLength: 0)
-            Text(CompetitionCopy.average(standing.average))
-                .textStyle(.scoreSmall)
-                .foregroundStyle(.foam)
-                .contentTransition(.numericText(value: standing.average ?? 0))
+            if !dynamicTypeSize.isAccessibilitySize { average }
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.foamFaint)
@@ -463,6 +472,14 @@ struct StandingRow: View {
         .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var average: some View {
+        Text(CompetitionCopy.average(standing.average))
+            .textStyle(.scoreSmall)
+            .foregroundStyle(.foam)
+            .contentTransition(reduceMotion ? .opacity : .numericText(value: standing.average ?? 0))
+            .accessibilityLabel(standing.average == nil ? "no average yet" : "average \(CompetitionCopy.average(standing.average))")
     }
 }
 

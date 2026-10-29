@@ -75,6 +75,8 @@ struct BestPoursSheet: View {
             }
             .padding(.horizontal, Spacing.screen)
             .padding(.top, Spacing.s)
+            .accessibilityElement()
+            .accessibilityLabel("Loading rated bars")
         case .failed(let message):
             VStack {
                 ErrorBanner(message: message) { Task { await model.load() } }
@@ -106,21 +108,23 @@ private struct BestPourRow: View {
     let rank: Int
     let rated: RatedBar
 
+    @ScaledMetric(relativeTo: .body) private var rankWidth: CGFloat = 28
+
     var body: some View {
         HStack(spacing: Spacing.s) {
             Text("\(rank)")
                 .textStyle(.scoreSmall)
                 .foregroundStyle(rank == 1 ? Color.gold : Color.foamMuted)
-                .frame(width: 28)
+                .frame(minWidth: rankWidth)
             VStack(alignment: .leading, spacing: 2) {
                 Text(rated.bar.name)
                     .textStyle(.headline)
                     .foregroundStyle(.foam)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(subtitle)
                     .textStyle(.caption)
                     .foregroundStyle(.foamMuted)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             Spacer(minLength: Spacing.xs)
             if let average = rated.bar.ratingAvg {
@@ -130,6 +134,7 @@ private struct BestPourRow: View {
                     .padding(.horizontal, Spacing.xs)
                     .padding(.vertical, Spacing.xxs)
                     .background(.foam, in: Capsule())
+                    .accessibilityLabel("pour rating \(average.formatted(.number.precision(.fractionLength(1)))) out of 10")
             }
         }
         .frame(minHeight: Spacing.minTouchTarget)

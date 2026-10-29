@@ -1,32 +1,13 @@
 import SwiftUI
 
-@Observable @MainActor
-final class ProfileModel {
-    private(set) var isSigningOut = false
-    var isSignOutConfirmationPresented = false
-
-    private let session: SessionModel
-
-    init(session: SessionModel) {
-        self.session = session
-    }
-
-    func signOut() async {
-        isSigningOut = true
-        defer { isSigningOut = false }
-        await session.signOut()
-    }
-}
-
-/// The Profile tab: header, scan history and Sign out. Stats arrive in phase 06.
+/// The Profile tab: header, stats and scan history. Settings (edit, about, sign out, delete) behind the gear.
 struct ProfileView: View {
     let profile: Profile
     /// Changes when the history may be stale (the scanner just closed).
     var refreshToken = 0
 
     @Environment(AppEnvironment.self) private var environment
-    @Environment(SessionModel.self) private var session
-    @State private var model: ProfileModel?
+    @State private var stats: ProfileStatsModel?
     @State private var history: ScanHistoryModel?
     @Namespace private var scanTransition
 
@@ -35,11 +16,12 @@ struct ProfileView: View {
             ScrollView {
                 VStack(spacing: Spacing.l) {
                     header
-                    statsPlaceholder
+                    if let stats {
+                        ProfileStatsCard(model: stats)
+                    }
                     if let history {
                         ScanHistoryGrid(model: history, namespace: scanTransition)
                     }
-                    signOutButton
                 }
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.l)
@@ -51,25 +33,23 @@ struct ProfileView: View {
                 ScanDetailView(scan: scan, service: environment.scans)
                     .navigationTransition(.zoom(sourceID: scan.id, in: scanTransition))
             }
-            .refreshable { await history?.load() }
-            #if DEBUG
+            .refreshable { await reload() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
-                        DebugSettingsView(model: DebugSettingsModel(health: environment.health, reminders: environment.reminders))
+                        SettingsView(profile: profile)
                     } label: {
-                        Image(systemName: "ladybug")
+                        Image(systemName: "gearshape")
                     }
-                    .accessibilityLabel("Debug settings")
+                    .accessibilityLabel("Settings")
                 }
             }
-            #endif
         }
         .onAppear {
-            if model == nil { model = ProfileModel(session: session) }
+            if stats == nil { stats = ProfileStatsModel(profiles: environment.profiles, userId: profile.id) }
             if history == nil { history = ScanHistoryModel(service: environment.scans, userId: profile.id) }
         }
-        .task(id: "\(history == nil)-\(refreshToken)") { await history?.load() }
+        .task(id: "\(history == nil)-\(refreshToken)") { await reload() }
     }
 
     private var header: some View {
@@ -90,41 +70,10 @@ struct ProfileView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var statsPlaceholder: some View {
-        Card {
-            HStack(alignment: .top, spacing: Spacing.s) {
-                Image(systemName: "chart.bar")
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.foamMuted)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    Text("Your stats will show here")
-                        .textStyle(.headline)
-                        .foregroundStyle(.foam)
-                    Text("Personal best, perfect splits and your recent average, once you start scanning.")
-                        .textStyle(.callout)
-                        .foregroundStyle(.foamMuted)
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var signOutButton: some View {
-        if let model {
-            @Bindable var model = model
-            SecondaryButton("Sign out", systemImage: "rectangle.portrait.and.arrow.right", isLoading: model.isSigningOut) {
-                model.isSignOutConfirmationPresented = true
-            }
-            .confirmationDialog("Sign out of GSPOT?", isPresented: $model.isSignOutConfirmationPresented, titleVisibility: .visible) {
-                Button("Sign out", role: .destructive) {
-                    Task { await model.signOut() }
-                }
-            } message: {
-                Text("Your scans and crews stay safe. Sign back in with your email any time.")
-            }
-        }
+    private func reload() async {
+        async let stats: Void? = stats?.load()
+        async let history: Void? = history?.load()
+        _ = await (stats, history)
     }
 }
 

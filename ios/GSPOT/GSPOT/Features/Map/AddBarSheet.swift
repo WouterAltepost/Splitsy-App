@@ -202,12 +202,12 @@ private struct PlaceRow: View {
                 Text(place.name)
                     .textStyle(.headline)
                     .foregroundStyle(.foam)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 if let address = place.address {
                     Text(address)
                         .textStyle(.callout)
                         .foregroundStyle(.foamMuted)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
                 if isOnMap {
                     Label("On the map", systemImage: "checkmark.circle.fill")

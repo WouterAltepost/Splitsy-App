@@ -62,6 +62,7 @@ struct GroupsListView: View {
     var refreshToken = 0
 
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: GroupsListModel?
     @Namespace private var scanZoom
 
@@ -126,6 +127,7 @@ struct GroupsListView: View {
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.m)
             }
+            .accessibilityElement()
             .accessibilityLabel("Loading your crews")
         case .failed(let message):
             VStack {
@@ -134,20 +136,24 @@ struct GroupsListView: View {
             }
             .padding(Spacing.screen)
         case .loaded(let crews) where crews.isEmpty:
-            VStack(spacing: Spacing.l) {
-                Spacer()
-                EmptyState(
-                    systemImage: "person.3",
-                    title: "Start a crew or join one",
-                    message: "Crews compete on who splits the G best. Invite friends with a code."
-                )
-                VStack(spacing: Spacing.xs) {
-                    PrimaryButton("Start a crew", systemImage: "plus") { model.isCreatePresented = true }
-                    SecondaryButton("Join with code", systemImage: "number") { model.isJoinPresented = true }
+            // Scrolls so the two buttons stay reachable at large text sizes; centred when it fits.
+            ScrollView {
+                VStack(spacing: Spacing.l) {
+                    EmptyState(
+                        systemImage: "person.3",
+                        title: "Start a crew or join one",
+                        message: "Crews compete on who splits the G best. Invite friends with a code."
+                    )
+                    VStack(spacing: Spacing.xs) {
+                        PrimaryButton("Start a crew", systemImage: "plus") { model.isCreatePresented = true }
+                        SecondaryButton("Join with code", systemImage: "number") { model.isJoinPresented = true }
+                    }
+                    .padding(.horizontal, Spacing.screen)
                 }
-                .padding(.horizontal, Spacing.screen)
-                Spacer()
+                .padding(.vertical, Spacing.l)
             }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
         case .loaded(let crews):
             ScrollView {
                 LazyVStack(spacing: Spacing.s) {
@@ -160,7 +166,7 @@ struct GroupsListView: View {
                 }
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.m)
-                .animation(Motion.standard, value: crews)
+                .animation(Motion.respecting(reduceMotion, Motion.standard), value: crews)
             }
             .refreshable { await model.load() }
         }
@@ -196,23 +202,35 @@ struct GroupsListView: View {
 struct CrewRow: View {
     let crew: Crew
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .title) private var emojiSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .title) private var emojiCircle: CGFloat = 52
+
     var body: some View {
         Card {
             HStack(spacing: Spacing.s) {
-                Text(crew.emoji)
-                    .font(.system(size: 30))
-                    .frame(width: 52, height: 52)
-                    .background(Color.surfaceRaised, in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    Text(crew.name)
-                        .textStyle(.headline)
-                        .foregroundStyle(.foam)
-                        .lineLimit(1)
-                    CompetitionStatusLine(competition: crew.currentCompetition())
+                // At accessibility sizes the emoji sits above the text, so the name gets the full width.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+                    : AnyLayout(HStackLayout(spacing: Spacing.s))
+                layout {
+                    Text(crew.emoji)
+                        .font(.system(size: emojiSize))
+                        .frame(width: emojiCircle, height: emojiCircle)
+                        .background(Color.surfaceRaised, in: Circle())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        Text(crew.name)
+                            .textStyle(.headline)
+                            .foregroundStyle(.foam)
+                            .lineLimit(3)
+                        CompetitionStatusLine(competition: crew.currentCompetition())
+                    }
                 }
                 Spacer(minLength: Spacing.xs)
-                AvatarStack(people: crew.sortedMembers.map(\.avatarItem), size: .xs, maxVisible: 3)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    AvatarStack(people: crew.sortedMembers.map(\.avatarItem), size: .xs, maxVisible: 3)
+                }
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.foamFaint)
@@ -233,7 +251,7 @@ struct CompetitionStatusLine: View {
         if let competition {
             VStack(alignment: .leading, spacing: 2) {
                 Label {
-                    Text(competition.title).lineLimit(1)
+                    Text(competition.title).lineLimit(2)
                 } icon: {
                     Image(systemName: "trophy.fill").foregroundStyle(.gold)
                 }
@@ -241,7 +259,7 @@ struct CompetitionStatusLine: View {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     let upcoming = competition.status(at: context.date) == .upcoming
                     CountdownText(target: upcoming ? competition.startsAt : competition.endsAt, prefix: upcoming ? "Starts in" : "Ends in")
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
             }
             .textStyle(.callout)

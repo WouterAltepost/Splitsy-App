@@ -1,6 +1,6 @@
 # GSPOT backend API reference
 
-What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan), phase 05 (`group_past_competitions`, Realtime use) and phase 06 (events: start check, queries, Realtime use). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
+What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan), phase 05 (`group_past_competitions`, Realtime use), phase 06 (events: start check, queries, Realtime use) and phase 07 (`delete-account`, account-deletion trigger). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
 
 - Schema and policies: `supabase/migrations/`
 - Tests: `supabase/tests/` (run with `supabase test db`)
@@ -339,6 +339,24 @@ Request:
 
 **Model call:** structured outputs (`output_config.format` with the SPEC 5.2 schema), not forced tool use, because the default model `claude-sonnet-5-5` rejects forced `tool_choice`. Secrets: `ANTHROPIC_API_KEY` (required), `SCORING_MODEL` (default `claude-sonnet-5-5`), `SCORING_EFFORT` (default `medium`), and for testing only `RATE_LIMIT_EXEMPT_USER_IDS` (comma-separated user ids that skip the cooldown and nightly limit; remove before launch). 30 s timeout, one retry, and Anthropic's server-side refusal fallback (`fallbacks: "default"`).
 
+## 5a. Edge function `delete-account`
+
+`POST /functions/v1/delete-account`, with the user's JWT as `Authorization: Bearer …`, no body. Like score-scan, the function checks the JWT itself (`verify_jwt = false`). Code: `supabase/functions/delete-account/`.
+
+1. Removes every object under `scans/<user_id>/` in Storage (the auth user can't be deleted while it owns objects).
+2. Deletes the auth user (`auth.admin.deleteUser`). Everything else follows by cascade:
+   - `profiles` → `scans`, `group_members` (owner transfer and empty-crew deletion by `group_members_after_delete`), `event_rsvps`, `bar_ratings` (bar aggregates updated by trigger);
+   - trigger `profiles_before_delete` (phase 07) first deletes the user's competitions with `ends_at > now()` and events with `starts_at > now()`; older ones keep `created_by = null`;
+   - `bars.created_by` becomes null.
+
+| Status | Body | Meaning |
+|---|---|---|
+| 200 | `{ deleted: true }` | Done. Also returned when the auth user was already gone. |
+| 401 | `{ error: "unauthorized", message }` | No or invalid JWT. |
+| 500 | `{ error: "storage_failed" \| "delete_failed" \| "internal_error", message }` | Nothing was signed out; safe to call again. |
+
+The app calls it from Settings > Delete account (typed `DELETE` confirmation), then clears the local session, the cached profile, reminders and cached photos, and shows onboarding.
+
 ## 5b. Edge function `import-bars` (not for clients)
 
 Puts the bars that pour the stout on the map (SPEC 4.2). Every request needs the `x-worker-secret` header, which equals the `IMPORT_WORKER_SECRET` function secret; Vault holds the same value (`import_worker_secret`) plus the function URL (`import_bars_url`) for `pg_cron`.
@@ -410,6 +428,12 @@ After every refetch the app re-syncs the local reminders (`EventReminders.sync`)
 |---|---|
 | Extra RPC `group_past_competitions` | Past competitions with their winners in one call, instead of one `competition_standings` call per competition. |
 | Competitions can start later (optional start time in the create sheet) | Editing is only allowed before `starts_at`; with "start now" only, nobody could ever edit. |
+
+### Phase 07 deviations
+
+| Change | Why |
+|---|---|
+| Trigger `profiles_before_delete`: an account's unfinished competitions and not-yet-started plans are deleted with it | With `created_by = null` nobody could edit, cancel or delete them (Wouter's call, phase 07). |
 
 ### Phase 06 deviations
 

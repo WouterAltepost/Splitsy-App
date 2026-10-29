@@ -8,7 +8,9 @@ struct WinnerCelebrationView: View {
     let onDismiss: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var phase = 0
+    @ScaledMetric(relativeTo: .largeTitle) private var crownSize: CGFloat = 44
 
     var body: some View {
         ZStack {
@@ -22,75 +24,89 @@ struct WinnerCelebrationView: View {
                     .ignoresSafeArea()
             }
 
-            VStack(spacing: Spacing.l) {
-                Spacer()
-                ZStack(alignment: .top) {
-                    avatars
-                        .padding(.top, 34)
-                    Image(systemName: "crown.fill")
-                        .font(.system(size: 44))
-                        .foregroundStyle(LinearGradient(colors: [.goldGlow, .gold], startPoint: .top, endPoint: .bottom))
-                        .offset(y: phase >= 1 || reduceMotion ? 0 : -260)
-                        .opacity(phase >= 1 ? 1 : 0)
-                        .accessibilityHidden(true)
-                }
-
-                VStack(spacing: Spacing.xs) {
-                    Text(CompetitionCopy.winnerHeadline(past.winners, me: me))
-                        .textStyle(.display)
-                        .foregroundStyle(.foam)
-                        .multilineTextAlignment(.center)
-                    Text(past.competition.title)
-                        .textStyle(.title)
-                        .foregroundStyle(.foamMuted)
-                        .multilineTextAlignment(.center)
-                    if let average = past.winners.first?.average {
-                        Text("\(CompetitionCopy.average(average)) average")
-                            .textStyle(.scoreSmall)
-                            .foregroundStyle(.gold)
-                    }
-                }
-                .opacity(phase >= 2 ? 1 : 0)
-                .offset(y: phase >= 2 || reduceMotion ? 0 : 16)
-
-                Card {
-                    HStack(alignment: .top, spacing: Spacing.s) {
-                        Image(systemName: "gift.fill")
-                            .font(.title3)
-                            .foregroundStyle(.gold)
+            // Scrolls at large text sizes; centred when it fits. Taps still reach the dismiss gesture below.
+            ScrollView {
+                VStack(spacing: Spacing.l) {
+                    ZStack(alignment: .top) {
+                        avatars
+                            .padding(.top, crownSize - 10)
+                        Image(systemName: "crown.fill")
+                            .font(.system(size: crownSize))
+                            .foregroundStyle(LinearGradient(colors: [.goldGlow, .gold], startPoint: .top, endPoint: .bottom))
+                            .offset(y: phase >= 1 || reduceMotion ? 0 : -260)
+                            .opacity(phase >= 1 ? 1 : 0)
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Prize")
-                                .textStyle(.caption)
-                                .foregroundStyle(.foamMuted)
-                                .textCase(.uppercase)
-                            Text(past.competition.prizeText)
-                                .textStyle(.headline)
-                                .foregroundStyle(.foam)
+                    }
+
+                    VStack(spacing: Spacing.xs) {
+                        Text(CompetitionCopy.winnerHeadline(past.winners, me: me))
+                            .textStyle(.display)
+                            .foregroundStyle(.foam)
+                            .multilineTextAlignment(.center)
+                        Text(past.competition.title)
+                            .textStyle(.title)
+                            .foregroundStyle(.foamMuted)
+                            .multilineTextAlignment(.center)
+                        if let average = past.winners.first?.average {
+                            Text("\(CompetitionCopy.average(average)) average")
+                                .textStyle(.scoreSmall)
+                                .foregroundStyle(.gold)
                         }
                     }
-                }
-                .padding(.horizontal, Spacing.xl)
-                .opacity(phase >= 3 ? 1 : 0)
-                .offset(y: phase >= 3 || reduceMotion ? 0 : 16)
+                    .opacity(phase >= 2 ? 1 : 0)
+                    .offset(y: phase >= 2 || reduceMotion ? 0 : 16)
 
-                Spacer()
-                Text("Tap to continue")
-                    .textStyle(.caption)
-                    .foregroundStyle(.foamMuted)
+                    Card {
+                        HStack(alignment: .top, spacing: Spacing.s) {
+                            Image(systemName: "gift.fill")
+                                .font(.title3)
+                                .foregroundStyle(.gold)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Prize")
+                                    .textStyle(.caption)
+                                    .foregroundStyle(.foamMuted)
+                                    .textCase(.uppercase)
+                                Text(past.competition.prizeText)
+                                    .textStyle(.headline)
+                                    .foregroundStyle(.foam)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Spacing.xl)
                     .opacity(phase >= 3 ? 1 : 0)
-                    .padding(.bottom, Spacing.l)
+                    .offset(y: phase >= 3 || reduceMotion ? 0 : 16)
+
+                    // At accessibility sizes the content scrolls, so the hint scrolls with it instead of covering the prize.
+                    if dynamicTypeSize.isAccessibilitySize { tapHint }
+                }
+                .padding(.horizontal, Spacing.screen)
+                .padding(.vertical, Spacing.l)
             }
-            .padding(.horizontal, Spacing.screen)
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollClipDisabled()
+            .safeAreaInset(edge: .bottom) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    tapHint.padding(.bottom, Spacing.l)
+                }
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onDismiss)
-        .sensoryFeedback(.success, trigger: phase) { _, phase in phase == 1 }
+        .sensoryFeedback(Haptics.success, trigger: phase) { _, phase in phase == 1 }
         .sensoryFeedback(Haptics.perfect, trigger: phase) { _, phase in phase == 2 }
         .task { await play() }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Double-tap to continue")
+    }
+
+    private var tapHint: some View {
+        Text("Tap to continue")
+            .textStyle(.caption)
+            .foregroundStyle(.foamMuted)
+            .opacity(phase >= 3 ? 1 : 0)
     }
 
     private var avatars: some View {

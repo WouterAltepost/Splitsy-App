@@ -44,7 +44,7 @@ struct EventCard: View {
                         .textStyle(.caption)
                         .foregroundStyle(.foamMuted)
                         .monospacedDigit()
-                        .contentTransition(.numericText())
+                        .contentTransition(reduceMotion ? .opacity : .numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -69,9 +69,9 @@ struct EventSummaryText: View {
                 .textStyle(.headline)
                 .foregroundStyle(.foam)
                 .strikethrough(event.isCancelled, color: .foamMuted)
-                .lineLimit(1)
+                .lineLimit(2)
             Label {
-                Text(event.place ?? "Place to be decided").lineLimit(1)
+                Text(event.place ?? "Place to be decided").lineLimit(2)
             } icon: {
                 Image(systemName: event.bar == nil ? "mappin" : "mappin.circle.fill")
             }
@@ -82,7 +82,7 @@ struct EventSummaryText: View {
                 Text(timeLine(at: context.date))
                     .textStyle(.callout)
                     .foregroundStyle(event.isHappening(at: context.date) && !event.isCancelled ? Color.moss : Color.foamMuted)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
         }
     }
@@ -142,9 +142,17 @@ struct RSVPControl: View {
 
     @Namespace private var highlight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Side by side; stacked at accessibility sizes, where the two labels no longer fit half a card each.
+    private var layout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Spacing.xxs))
+            : AnyLayout(HStackLayout(spacing: Spacing.xxs))
+    }
 
     var body: some View {
-        HStack(spacing: Spacing.xxs) {
+        layout {
             option(.going, title: "Going", systemImage: "checkmark")
             option(.declined, title: "Can't", systemImage: "xmark")
         }
@@ -161,7 +169,7 @@ struct RSVPControl: View {
         } label: {
             Label(title, systemImage: isSelected ? "\(systemImage).circle.fill" : systemImage)
                 .textStyle(.headline)
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 .foregroundStyle(isSelected ? (value == .going ? Color.stout : Color.foam) : Color.foamMuted)
                 .frame(maxWidth: .infinity, minHeight: Spacing.minTouchTarget)
                 .background {

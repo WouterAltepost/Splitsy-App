@@ -19,7 +19,7 @@ struct ScoreBadge: View {
                     .shimmer(tint: .goldGlow, intensity: 0.9, isActive: tier == .perfect)
             }
             .accessibilityElement()
-            .accessibilityLabel("Score \(score), \(tier.label)")
+            .accessibilityLabel(tier.spokenScore(score))
     }
 }
 

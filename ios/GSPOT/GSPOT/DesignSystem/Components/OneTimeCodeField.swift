@@ -60,9 +60,11 @@ struct OneTimeCodeField: View {
         return Text(digit)
             .font(.system(.title, design: .rounded, weight: .semibold).monospacedDigit())
             .foregroundStyle(.foam)
-            .contentTransition(.numericText())
+            .contentTransition(reduceMotion ? .opacity : .numericText())
+            // Six boxes share one row, so the digits stop growing at accessibility2; the box grows with them.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .frame(maxWidth: 52)
-            .frame(height: 60)
+            .frame(minHeight: 60)
             .frame(maxWidth: .infinity)
             .background(Color.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
             .overlay {

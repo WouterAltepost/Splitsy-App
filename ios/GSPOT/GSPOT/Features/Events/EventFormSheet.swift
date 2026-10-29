@@ -173,6 +173,7 @@ struct EventFormSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         @Bindable var model = model
@@ -232,8 +233,7 @@ struct EventFormSheet: View {
             }
         }
         .presentationBackground(Color.stout)
-        .sensoryFeedback(.success, trigger: model.saved) { _, saved in saved != nil }
-        .sensoryFeedback(Haptics.error, trigger: model.errorMessage) { _, message in message != nil }
+        .sensoryFeedback(Haptics.success, trigger: model.saved) { _, saved in saved != nil }
         .onChange(of: model.saved) { _, saved in
             if let saved { onSaved(saved) }
         }
@@ -243,12 +243,19 @@ struct EventFormSheet: View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: Spacing.xs) {
             sectionLabel("Where")
-            Picker("Where", selection: $model.placeKind) {
+            let picker = Picker("Where", selection: $model.placeKind) {
                 ForEach(EventFormModel.PlaceKind.allCases) { kind in
                     Text(kind.label).tag(kind)
                 }
             }
-            .pickerStyle(.segmented)
+            // Segments truncate at accessibility sizes; a menu keeps the whole label.
+            if dynamicTypeSize.isAccessibilitySize {
+                picker
+                    .pickerStyle(.menu)
+                    .tint(.foam)
+            } else {
+                picker.pickerStyle(.segmented)
+            }
 
             switch model.placeKind {
             case .knownBar:
@@ -315,6 +322,8 @@ struct EventFormSheet: View {
                     }
                 }
                 .textStyle(.callout)
+                // Save errors play their haptic from the ErrorBanner; the inline date problem has no banner.
+                .sensoryFeedback(Haptics.error, trigger: model.dateProblem(at: context.date)) { _, problem in problem != nil }
             }
         }
     }

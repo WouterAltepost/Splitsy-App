@@ -362,6 +362,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GSPOT/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = GSPOT;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "GSPOT uses the camera to photograph your pint so it can score your split.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "GSPOT uses your location to show stout bars near you and to check you're at the bar when you split the G. It's only used while you use the app, never in the background.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -402,6 +403,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GSPOT/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = GSPOT;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "GSPOT uses the camera to photograph your pint so it can score your split.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "GSPOT uses your location to show stout bars near you and to check you're at the bar when you split the G. It's only used while you use the app, never in the background.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

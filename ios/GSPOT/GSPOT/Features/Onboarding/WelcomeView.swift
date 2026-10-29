@@ -4,6 +4,7 @@ import SwiftUI
 struct WelcomeView: View {
     let onStart: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = 0
     private let pageCount = 2
 
@@ -19,7 +20,7 @@ struct WelcomeView: View {
                 PageDots(count: pageCount, current: page)
                 PrimaryButton(page == pageCount - 1 ? "Get started" : "Next") {
                     if page < pageCount - 1 {
-                        withAnimation(Motion.standard) { page += 1 }
+                        withAnimation(Motion.respecting(reduceMotion, Motion.standard)) { page += 1 }
                     } else {
                         onStart()
                     }
@@ -75,6 +76,7 @@ private struct WelcomeCrewPage: View {
     let isActive: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var rankWidth: CGFloat = 20
     @State private var visibleRows = 0
 
     private let rows: [(name: String, color: AvatarColor, score: Int, tier: Tier)] = [
@@ -96,12 +98,12 @@ private struct WelcomeCrewPage: View {
                             Text("\(index + 1)")
                                 .textStyle(.scoreSmall)
                                 .foregroundStyle(index == 0 ? .gold : .foamMuted)
-                                .frame(width: 20)
+                                .frame(minWidth: rankWidth)
                             Avatar(name: row.name, color: row.color, size: .s, showsWinnerRing: index == 0)
                             Text(row.name)
                                 .textStyle(.headline)
                                 .foregroundStyle(.foam)
-                                .lineLimit(1)
+                                .lineLimit(2)
                             Spacer(minLength: Spacing.xs)
                             ScoreBadge(score: row.score, tier: row.tier)
                         }
@@ -136,8 +138,16 @@ private struct WelcomePage<Hero: View>: View {
     @ViewBuilder let hero: Hero
 
     var body: some View {
+        // Scrolls once large text no longer fits; centred while it does.
+        ScrollView {
+            content
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.center, for: .alignment)
+    }
+
+    private var content: some View {
         VStack(spacing: Spacing.xl) {
-            Spacer(minLength: Spacing.l)
             hero
             VStack(spacing: Spacing.s) {
                 Text(title)
@@ -150,15 +160,18 @@ private struct WelcomePage<Hero: View>: View {
             .multilineTextAlignment(.center)
             .opacity(showsText ? 1 : 0)
             .accessibilityElement(children: .combine)
-            Spacer(minLength: Spacing.l)
         }
         .padding(.horizontal, Spacing.l)
+        .padding(.vertical, Spacing.l)
+        .frame(maxWidth: .infinity)
     }
 }
 
 private struct PageDots: View {
     let count: Int
     let current: Int
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: Spacing.xs) {
@@ -168,7 +181,7 @@ private struct PageDots: View {
                     .frame(width: index == current ? 20 : 8, height: 8)
             }
         }
-        .animation(Motion.quick, value: current)
+        .animation(Motion.respecting(reduceMotion, Motion.quick), value: current)
         .accessibilityElement()
         .accessibilityLabel("Page \(current + 1) of \(count)")
     }

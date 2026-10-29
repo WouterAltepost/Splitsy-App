@@ -22,35 +22,36 @@ struct AgeGateView: View {
     @State private var model = AgeGateModel()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text("Are you 18 or older?")
-                    .textStyle(.display)
-                    .foregroundStyle(.foam)
-                Text("GSPOT is for adults. Pick your date of birth. We only keep that you're 18+, never the date itself.")
-                    .textStyle(.body)
-                    .foregroundStyle(.foamMuted)
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.l) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text("Are you 18 or older?")
+                        .textStyle(.display)
+                        .foregroundStyle(.foam)
+                    Text("GSPOT is for adults. Pick your date of birth. We only keep that you're 18+, never the date itself.")
+                        .textStyle(.body)
+                        .foregroundStyle(.foamMuted)
+                }
 
-            DatePicker(
-                "Date of birth",
-                selection: $model.birthDate,
-                in: ...Date.now,
-                displayedComponents: .date
-            )
-            .datePickerStyle(.wheel)
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                    .strokeBorder(.hairline, lineWidth: 1)
+                DatePicker(
+                    "Date of birth",
+                    selection: $model.birthDate,
+                    in: ...Date.now,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                        .strokeBorder(.hairline, lineWidth: 1)
+                }
             }
-
-            Spacer()
+            .padding(.horizontal, Spacing.screen)
+            .padding(.top, Spacing.m)
         }
-        .padding(.horizontal, Spacing.screen)
-        .padding(.top, Spacing.m)
+        .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
             PrimaryButton("Continue") {
                 model.isAdult() ? onAdult() : onUnderage()
@@ -58,6 +59,9 @@ struct AgeGateView: View {
             .disabled(!model.hasPicked)
             .padding(.horizontal, Spacing.screen)
             .padding(.bottom, Spacing.m)
+            .padding(.top, Spacing.s)
+            // Opaque, so text scrolled under the button doesn't show through.
+            .background(Color.stout)
         }
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)

@@ -86,6 +86,7 @@ struct EventBarPickerSheet: View {
     let onChoose: (Bar) -> Void
 
     @State private var model: EventBarPickerModel
+    @ScaledMetric(relativeTo: .headline) private var iconWidth: CGFloat = 28
 
     init(model: EventBarPickerModel, selected: Bar?, onChoose: @escaping (Bar) -> Void) {
         _model = State(initialValue: model)
@@ -117,11 +118,11 @@ struct EventBarPickerSheet: View {
         switch model.state {
         case .loading:
             Section {
-                HStack(spacing: Spacing.s) {
-                    ProgressView().tint(.foam)
-                    Text("Finding bars…").textStyle(.callout).foregroundStyle(.foamMuted)
-                }
-                .frame(minHeight: Spacing.minTouchTarget)
+                // VoiceOver hears "Finding bars" once; the blocks themselves are hidden.
+                skeletonRow
+                    .accessibilityElement()
+                    .accessibilityLabel("Finding bars")
+                ForEach(1..<3, id: \.self) { _ in skeletonRow }
             }
             .listRowBackground(Color.surface)
         case .failed(let message):
@@ -177,9 +178,10 @@ struct EventBarPickerSheet: View {
                 Image(systemName: "mappin.circle")
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.foamMuted)
-                    .frame(width: 28)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(bar.name).textStyle(.headline).foregroundStyle(.foam).lineLimit(1)
+                    Text(bar.name).textStyle(.headline).foregroundStyle(.foam).lineLimit(2)
                     if !subtitle.isEmpty {
                         Text(subtitle).textStyle(.caption).foregroundStyle(.foamMuted).lineLimit(2)
                     }
@@ -194,6 +196,19 @@ struct EventBarPickerSheet: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected?.id == bar.id ? .isSelected : [])
+    }
+
+    /// A loading placeholder in the shape of `row(_:subtitle:)`.
+    private var skeletonRow: some View {
+        HStack(spacing: Spacing.s) {
+            SkeletonBlock(width: 22, height: 22, cornerRadius: 11)
+                .frame(width: iconWidth)
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                SkeletonBlock(width: 160)
+                SkeletonBlock(width: 220, height: 12)
+            }
+        }
+        .frame(minHeight: Spacing.minTouchTarget)
     }
 
     private func subtitle(_ bar: Bar, distance: Double) -> String {

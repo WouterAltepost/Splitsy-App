@@ -10,6 +10,9 @@ struct GroupDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var emojiSize: CGFloat = 52
+    @ScaledMetric(relativeTo: .largeTitle) private var emojiCircle: CGFloat = 96
     @State private var model: GroupDetailModel
     @State private var events: CrewEventsModel
     @State private var isCompetitionFormPresented = false
@@ -82,6 +85,7 @@ struct GroupDetailView: View {
             } message: {
                 Text(events.actionError ?? "")
             }
+            .sensoryFeedback(Haptics.error, trigger: events.actionError) { _, new in new != nil }
             .fullScreenCover(item: $model.celebration) { past in
                 WinnerCelebrationView(past: past, me: model.me) { model.celebrationDismissed() }
             }
@@ -90,6 +94,7 @@ struct GroupDetailView: View {
             } message: {
                 Text(model.actionError ?? "")
             }
+            .sensoryFeedback(Haptics.error, trigger: model.actionError) { _, new in new != nil }
             .confirmationDialog("Leave \(model.crew?.name ?? "this crew")?", isPresented: $isLeaveConfirmationPresented, titleVisibility: .visible) {
                 Button("Leave crew", role: .destructive) { Task { await model.leave() } }
             } message: {
@@ -128,6 +133,7 @@ struct GroupDetailView: View {
                 }
                 .padding(Spacing.screen)
             }
+            .accessibilityElement()
             .accessibilityLabel("Loading crew")
         case .failed(let message):
             VStack {
@@ -193,9 +199,7 @@ struct GroupDetailView: View {
             if !model.past.isEmpty || model.pastFailed {
                 Section {
                     if model.pastFailed {
-                        Text("Couldn't load past competitions.")
-                            .textStyle(.callout)
-                            .foregroundStyle(.foamMuted)
+                        ErrorBanner(message: "Couldn't load past competitions.") { Task { await model.refresh() } }
                             .detailRow()
                     }
                     ForEach(model.past) { past in
@@ -244,6 +248,7 @@ struct GroupDetailView: View {
         case .loading:
             SkeletonBlock(height: 150, cornerRadius: Radius.card)
                 .detailRow()
+                .accessibilityElement()
                 .accessibilityLabel("Loading plans")
         case .failed(let message):
             ErrorBanner(message: message) { Task { await events.load() } }
@@ -279,8 +284,9 @@ struct GroupDetailView: View {
                 Text("Past plans")
                     .textStyle(.headline)
                 Spacer()
-                Image(systemName: "chevron.down")
-                    .rotationEffect(.degrees(events.showsPast ? 180 : 0))
+                // Under Reduce Motion the chevron swaps instead of turning.
+                Image(systemName: reduceMotion && events.showsPast ? "chevron.up" : "chevron.down")
+                    .rotationEffect(.degrees(events.showsPast && !reduceMotion ? 180 : 0))
                     .accessibilityHidden(true)
             }
             .foregroundStyle(.foamMuted)
@@ -298,10 +304,15 @@ struct GroupDetailView: View {
             SkeletonBlock(height: 56, cornerRadius: Radius.chip)
                 .detailRow()
         case let past? where past.isEmpty:
-            Text(events.pastFailed ? "Couldn't load past plans." : "No past plans yet.")
-                .textStyle(.callout)
-                .foregroundStyle(.foamMuted)
-                .detailRow()
+            if events.pastFailed {
+                ErrorBanner(message: "Couldn't load past plans.") { Task { await events.loadPast() } }
+                    .detailRow()
+            } else {
+                Text("No past plans yet.")
+                    .textStyle(.callout)
+                    .foregroundStyle(.foamMuted)
+                    .detailRow()
+            }
         case let past?:
             ForEach(past) { event in
                 Button {
@@ -318,8 +329,8 @@ struct GroupDetailView: View {
     private func header(_ crew: Crew) -> some View {
         VStack(spacing: Spacing.m) {
             Text(crew.emoji)
-                .font(.system(size: 52))
-                .frame(width: 96, height: 96)
+                .font(.system(size: emojiSize))
+                .frame(width: emojiCircle, height: emojiCircle)
                 .background(Color.surfaceRaised, in: Circle())
                 .accessibilityHidden(true)
             VStack(spacing: Spacing.xs) {
@@ -329,7 +340,7 @@ struct GroupDetailView: View {
                     .multilineTextAlignment(.center)
                 AvatarStack(people: crew.sortedMembers.map(\.avatarItem), size: .s, maxVisible: 6)
             }
-            HStack(spacing: Spacing.xs) {
+            inviteLayout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Invite code")
                         .textStyle(.caption)
@@ -339,10 +350,10 @@ struct GroupDetailView: View {
                         .font(.system(.title3, design: .monospaced, weight: .semibold))
                         .tracking(3)
                         .foregroundStyle(.foam)
-                        .contentTransition(.numericText())
+                        .contentTransition(reduceMotion ? .opacity : .numericText())
                 }
                 .padding(.horizontal, Spacing.m)
-                .frame(minHeight: 52)
+                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, minHeight: 52, alignment: .leading)
                 .background(Color.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.button, style: .continuous))
                 .contextMenu {
                     Button("Copy code", systemImage: "doc.on.doc") { UIPasteboard.general.string = crew.inviteCode }
@@ -358,6 +369,13 @@ struct GroupDetailView: View {
         .frame(maxWidth: .infinity)
         .padding(.top, Spacing.s)
         .padding(.bottom, Spacing.xs)
+    }
+
+    /// The invite code box sits beside the Invite button, or above it at accessibility sizes.
+    private var inviteLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(spacing: Spacing.xs))
     }
 
     @ViewBuilder
@@ -496,6 +514,9 @@ struct RouteLink<Content: View>: View {
                 .opacity(0)
             content
         }
+        // One VoiceOver element: the visible row's label with the hidden link's action, so the empty link
+        // never shows up as an unlabeled stop of its own.
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -505,6 +526,8 @@ struct SplitRow: View {
     let member: CrewMember?
     let service: any ScanService
     let scanZoom: Namespace.ID
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: Spacing.s) {
@@ -523,10 +546,16 @@ struct SplitRow: View {
                         .foregroundStyle(.foam)
                         .lineLimit(1)
                 }
-                HStack(spacing: Spacing.xxs) {
+                // Bar · time on one line; at accessibility sizes the time drops under the bar.
+                let placeLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: Spacing.xxs))
+                placeLayout {
                     Text(scan.bar?.name ?? "Not at a bar")
-                        .lineLimit(1)
-                    Text("·")
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Text("·")
+                    }
                     Text(scan.createdAt, format: .relative(presentation: .named))
                         .lineLimit(1)
                 }
@@ -559,20 +588,21 @@ struct PastCompetitionRow: View {
                     .foregroundStyle(.foamMuted)
                     .frame(width: 44, height: 44)
                     .background(Color.surfaceRaised, in: Circle())
+                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(past.competition.title)
                     .textStyle(.headline)
                     .foregroundStyle(.foam)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(winnerLine)
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text("\(past.competition.prizeText) · \(past.competition.endsAt.formatted(.dateTime.day().month(.abbreviated)))")
                     .textStyle(.caption)
                     .foregroundStyle(.foamMuted)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")

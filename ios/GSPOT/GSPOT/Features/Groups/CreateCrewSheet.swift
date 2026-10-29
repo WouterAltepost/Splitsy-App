@@ -43,9 +43,14 @@ struct CreateCrewSheet: View {
     let onCreated: (Crew) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var isNameFocused: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var emojiSize: CGFloat = 64
+    @ScaledMetric(relativeTo: .largeTitle) private var emojiCircle: CGFloat = 112
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: Spacing.xs), count: 6)
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: Spacing.xs), count: dynamicTypeSize.isAccessibilitySize ? 4 : 6)
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -54,8 +59,8 @@ struct CreateCrewSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.l) {
                     Text(model.emoji)
-                        .font(.system(size: 64))
-                        .frame(width: 112, height: 112)
+                        .font(.system(size: emojiSize))
+                        .frame(width: emojiCircle, height: emojiCircle)
                         .background(Color.surfaceRaised, in: Circle())
                         .frame(maxWidth: .infinity)
                         .contentTransition(.interpolate)
@@ -108,7 +113,7 @@ struct CreateCrewSheet: View {
         }
         .presentationBackground(Color.stout)
         .onAppear { isNameFocused = true }
-        .sensoryFeedback(.success, trigger: model.created) { _, created in created != nil }
+        .sensoryFeedback(Haptics.success, trigger: model.created) { _, created in created != nil }
         .onChange(of: model.created) { _, crew in
             if let crew { onCreated(crew) }
         }
@@ -131,7 +136,7 @@ struct CreateCrewSheet: View {
         .buttonStyle(.plain)
         .accessibilityLabel(choice)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .sensoryFeedback(.selection, trigger: isSelected) { _, selected in selected }
+        .sensoryFeedback(Haptics.selection, trigger: isSelected) { _, selected in selected }
     }
 }
 

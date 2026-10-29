@@ -77,6 +77,8 @@ struct CodeEntryView: View {
 
     @State private var model: CodeEntryModel
     @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(model: CodeEntryModel, onChangeEmail: @escaping () -> Void) {
         _model = State(initialValue: model)
@@ -84,37 +86,38 @@ struct CodeEntryView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text("Check your email")
-                    .textStyle(.display)
-                    .foregroundStyle(.foam)
-                Text("Enter the 6-digit code we sent to **\(model.email)**.")
-                    .textStyle(.body)
-                    .foregroundStyle(.foamMuted)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.l) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text("Check your email")
+                        .textStyle(.display)
+                        .foregroundStyle(.foam)
+                    Text("Enter the 6-digit code we sent to **\(model.email)**.")
+                        .textStyle(.body)
+                        .foregroundStyle(.foamMuted)
+                }
+
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    OneTimeCodeField(
+                        code: Binding(get: { model.code }, set: { model.updateCode($0) }),
+                        length: CodeEntryModel.codeLength,
+                        isError: model.errorMessage != nil,
+                        shakeTrigger: model.failureCount,
+                        isFocused: $isFocused
+                    )
+                    .disabled(model.isVerifying)
+                    .opacity(model.isVerifying ? 0.6 : 1)
+
+                    status
+                        .frame(minHeight: 22, alignment: .leading)
+                }
+
+                resendRow
             }
-
-            VStack(alignment: .leading, spacing: Spacing.s) {
-                OneTimeCodeField(
-                    code: Binding(get: { model.code }, set: { model.updateCode($0) }),
-                    length: CodeEntryModel.codeLength,
-                    isError: model.errorMessage != nil,
-                    shakeTrigger: model.failureCount,
-                    isFocused: $isFocused
-                )
-                .disabled(model.isVerifying)
-                .opacity(model.isVerifying ? 0.6 : 1)
-
-                status
-                    .frame(minHeight: 22, alignment: .leading)
-            }
-
-            resendRow
-
-            Spacer()
+            .padding(.horizontal, Spacing.screen)
+            .padding(.top, Spacing.m)
         }
-        .padding(.horizontal, Spacing.screen)
-        .padding(.top, Spacing.m)
+        .scrollBounceBehavior(.basedOnSize)
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -125,7 +128,8 @@ struct CodeEntryView: View {
         .onAppear { isFocused = true }
         .animation(Motion.quick, value: model.errorMessage)
         .animation(Motion.quick, value: model.isVerifying)
-        .sensoryFeedback(Haptics.error, trigger: model.failureCount)
+        // Wrong code and failed resend alike: every new error message gets one error haptic.
+        .sensoryFeedback(Haptics.error, trigger: model.errorMessage) { _, new in new != nil }
     }
 
     @ViewBuilder
@@ -149,13 +153,13 @@ struct CodeEntryView: View {
     private var resendRow: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = Int(model.resendAvailableAt.timeIntervalSince(context.date).rounded(.up))
-            HStack(spacing: Spacing.xs) {
+            resendLayout {
                 Text("No code?")
                     .foregroundStyle(.foamMuted)
                 if remaining > 0 {
                     Text("Resend in \(CountdownText.format(seconds: remaining))")
                         .monospacedDigit()
-                        .contentTransition(.numericText(countsDown: true))
+                        .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
                         .foregroundStyle(.foamMuted)
                         .animation(Motion.quick, value: remaining)
                 } else if model.isResending {
@@ -171,6 +175,13 @@ struct CodeEntryView: View {
             .textStyle(.callout)
             .frame(minHeight: Spacing.minTouchTarget)
         }
+    }
+
+    /// Side by side, stacked at accessibility text sizes.
+    private var resendLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
+            : AnyLayout(HStackLayout(spacing: Spacing.xs))
     }
 }
 

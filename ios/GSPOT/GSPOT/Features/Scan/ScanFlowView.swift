@@ -1,4 +1,6 @@
+#if DEBUG
 import PhotosUI
+#endif
 import SwiftUI
 
 /// The full-screen scanner. One view per `ScanModel.Phase`; the camera or the photo sits behind all of them.
@@ -92,7 +94,7 @@ struct ScanFlowView: View {
                     ScanPhotoStage(image: photo, dimmed: false) { PintLoader(pintBox: model.pintBox) { Color.clear } }
                         .padding(.top, Spacing.xxl)
                     PintLoaderCaption()
-                        .frame(height: 120, alignment: .top)
+                        .frame(minHeight: 120, alignment: .top)
                         .padding(.top, Spacing.s)
                 }
                 .padding(.bottom, Spacing.s)
@@ -266,12 +268,14 @@ private struct ShutterButton: View {
                             .textStyle(.headline)
                             .foregroundStyle(.foam)
                             .padding(.horizontal, Spacing.m)
-                            .frame(height: 52)
+                            .padding(.vertical, Spacing.xs)
+                            .frame(minHeight: 52)
                             .glassEffect(.regular, in: Capsule())
                         Text("Cooldown after each scored split")
                             .textStyle(.caption)
                             .foregroundStyle(.foamMuted)
-                            .fixedSize()
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .combine)
                 } else {
@@ -302,7 +306,8 @@ private struct ShutterButton: View {
             .textStyle(.headline)
             .foregroundStyle(.foamMuted)
             .padding(.horizontal, Spacing.m)
-            .frame(height: 52)
+            .padding(.vertical, Spacing.xs)
+            .frame(minHeight: 52)
             .glassEffect(.regular, in: Capsule())
     }
 }
@@ -335,6 +340,8 @@ private struct PintGuide: Shape {
 private struct PreviewControls: View {
     let model: ScanModel
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         VStack(spacing: Spacing.s) {
             Spacer()
@@ -346,7 +353,7 @@ private struct PreviewControls: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
             }
-            HStack(spacing: Spacing.s) {
+            buttonLayout {
                 SecondaryButton("Retake", systemImage: "arrow.counterclockwise") {
                     Task { await model.retake() }
                 }
@@ -357,6 +364,13 @@ private struct PreviewControls: View {
         }
         .padding(.horizontal, Spacing.screen)
         .padding(.bottom, Spacing.m)
+    }
+
+    /// Side by side, stacked at accessibility text sizes.
+    private var buttonLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Spacing.s))
+            : AnyLayout(HStackLayout(spacing: Spacing.s))
     }
 }
 
@@ -371,8 +385,7 @@ private struct RejectedView: View {
 
     var body: some View {
         let copy = ScanCopy.rejection(for: scan)
-        VStack(spacing: Spacing.s) {
-            Spacer()
+        ScrollView {
             Card {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     Label(copy.title, systemImage: "exclamationmark.circle")
@@ -383,14 +396,23 @@ private struct RejectedView: View {
                         .foregroundStyle(.foamMuted)
                 }
             }
-            PrimaryButton("Retake", systemImage: "camera", action: onRetake)
-            Button("Close", action: onClose)
-                .textStyle(.headline)
-                .foregroundStyle(.foamMuted)
-                .frame(maxWidth: .infinity, minHeight: Spacing.minTouchTarget)
+            .padding(.horizontal, Spacing.screen)
+            .padding(.top, Spacing.xxl)
         }
-        .padding(.horizontal, Spacing.screen)
-        .padding(.bottom, Spacing.s)
+        // Sits at the bottom above the buttons while it fits, scrolls at large text sizes.
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.bottom, for: .alignment)
+        .safeAreaInset(edge: .bottom, spacing: Spacing.s) {
+            VStack(spacing: Spacing.s) {
+                PrimaryButton("Retake", systemImage: "camera", action: onRetake)
+                Button("Close", action: onClose)
+                    .textStyle(.headline)
+                    .foregroundStyle(.foamMuted)
+                    .frame(maxWidth: .infinity, minHeight: Spacing.minTouchTarget)
+            }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.bottom, Spacing.s)
+        }
         .sensoryFeedback(Haptics.rejection, trigger: hasAppeared) { _, appeared in appeared }
         .onAppear { hasAppeared = true }
     }

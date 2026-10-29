@@ -197,6 +197,7 @@ struct EventDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(eventId: UUID, crewId: UUID, me: UUID, environment: AppEnvironment) {
         _model = State(initialValue: EventDetailModel(
@@ -232,6 +233,7 @@ struct EventDetailView: View {
             } message: {
                 Text(model.actionError ?? "")
             }
+            .sensoryFeedback(Haptics.error, trigger: model.actionError) { _, new in new != nil }
             .confirmationDialog("Cancel this plan?", isPresented: $model.isCancelConfirmationPresented, titleVisibility: .visible) {
                 Button("Cancel plan", role: .destructive) { Task { await model.cancel() } }
                 Button("Keep it", role: .cancel) {}
@@ -257,6 +259,7 @@ struct EventDetailView: View {
                 Spacer()
             }
             .padding(Spacing.screen)
+            .accessibilityElement()
             .accessibilityLabel("Loading plan")
         case .failed(let message):
             VStack {
@@ -362,15 +365,21 @@ struct EventDetailView: View {
         }
     }
 
+    /// Text and button on one line; the button goes under the text at accessibility sizes.
     private var remindersOffLine: some View {
-        HStack(spacing: Spacing.xs) {
-            Image(systemName: "bell.slash")
-                .foregroundStyle(.foamMuted)
-                .accessibilityHidden(true)
-            Text("Reminders are off on this phone.")
-                .textStyle(.callout)
-                .foregroundStyle(.foamMuted)
-            Spacer(minLength: 0)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
+            : AnyLayout(HStackLayout(spacing: Spacing.xs))
+        return layout {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                Image(systemName: "bell.slash")
+                    .foregroundStyle(.foamMuted)
+                    .accessibilityHidden(true)
+                Text("Reminders are off on this phone.")
+                    .textStyle(.callout)
+                    .foregroundStyle(.foamMuted)
+            }
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
             Button(model.reminders.authorization == .denied ? "Settings" : "Turn on") {
                 if model.reminders.authorization == .denied {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
@@ -392,7 +401,7 @@ struct EventDetailView: View {
                 Text("\(members.count)")
                     .textStyle(.scoreSmall)
                     .foregroundStyle(.foamMuted)
-                    .contentTransition(.numericText(value: Double(members.count)))
+                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(members.count)))
             }
             if members.isEmpty {
                 Text(empty).textStyle(.callout).foregroundStyle(.foamMuted)

@@ -6,28 +6,32 @@ struct ReminderPrimerView: View {
     let onNotNow: () -> Void
 
     @ScaledMetric(relativeTo: .largeTitle) private var symbolSize: CGFloat = 44
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(spacing: Spacing.l) {
-            Image(systemName: "bell.badge")
-                .font(.system(size: symbolSize))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.foam)
-                .accessibilityHidden(true)
-                .padding(.top, Spacing.l)
-
-            VStack(spacing: Spacing.xs) {
-                Text("Get a reminder an hour before")
-                    .textStyle(.title)
+        ScrollView {
+            VStack(spacing: Spacing.l) {
+                Image(systemName: "bell.badge")
+                    .font(.system(size: symbolSize))
+                    .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.foam)
-                Text("Only for plans you said Going to. If you change your mind or the plan is cancelled, the reminder goes too.")
-                    .textStyle(.body)
-                    .foregroundStyle(.foamMuted)
+                    .accessibilityHidden(true)
+                    .padding(.top, Spacing.l)
+
+                VStack(spacing: Spacing.xs) {
+                    Text("Get a reminder an hour before")
+                        .textStyle(.title)
+                        .foregroundStyle(.foam)
+                    Text("Only for plans you said Going to. If you change your mind or the plan is cancelled, the reminder goes too.")
+                        .textStyle(.body)
+                        .foregroundStyle(.foamMuted)
+                }
+                .multilineTextAlignment(.center)
             }
-            .multilineTextAlignment(.center)
-
-            Spacer(minLength: 0)
-
+            .padding(.horizontal, Spacing.screen)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) {
             VStack(spacing: Spacing.xs) {
                 PrimaryButton("Turn on reminders", systemImage: "bell", action: onAllow)
                 Button("Not now", action: onNotNow)
@@ -35,10 +39,13 @@ struct ReminderPrimerView: View {
                     .foregroundStyle(.foamMuted)
                     .frame(maxWidth: .infinity, minHeight: Spacing.minTouchTarget)
             }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.bottom, Spacing.m)
+            .padding(.top, Spacing.s)
+            .background(Color.surfaceRaised)
         }
-        .padding(.horizontal, Spacing.screen)
-        .padding(.bottom, Spacing.m)
-        .presentationDetents([.medium])
+        // At accessibility sizes it opens full height so the text and buttons fit.
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationBackground(Color.surfaceRaised)
         .interactiveDismissDisabled()
     }

@@ -51,9 +51,9 @@ struct LocationPrimerView: View {
                 }
 
                 VStack(alignment: .leading, spacing: Spacing.m) {
-                    Reason(systemImage: "map", title: "Bars around you", message: "See where your crew splits the G nearby.")
-                    Reason(systemImage: "mappin.and.ellipse", title: "Checking you're at the bar", message: "Scans at a bar count for your crew's competition.")
-                    Reason(systemImage: "lock", title: "Only while you use the app", message: "Never in the background, never shared on a map.")
+                    PrimerReason(systemImage: "map", title: "Bars around you", message: "See where your crew splits the G nearby.")
+                    PrimerReason(systemImage: "mappin.and.ellipse", title: "Checking you're at the bar", message: "Scans at a bar count for your crew's competition.")
+                    PrimerReason(systemImage: "lock", title: "Only while you use the app", message: "Never in the background, never shared on a map.")
                 }
             }
             .padding(.horizontal, Spacing.screen)
@@ -78,6 +78,9 @@ struct LocationPrimerView: View {
             }
             .padding(.horizontal, Spacing.screen)
             .padding(.bottom, Spacing.m)
+            .padding(.top, Spacing.s)
+            // Opaque, so text scrolled under the button doesn't show through.
+            .background(Color.stout)
         }
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
@@ -85,17 +88,20 @@ struct LocationPrimerView: View {
     }
 }
 
-private struct Reason: View {
+/// An icon, a title and one line of explanation. Used by the onboarding primers.
+struct PrimerReason: View {
     let systemImage: String
     let title: String
     let message: String
+
+    @ScaledMetric(relativeTo: .headline) private var iconWidth: CGFloat = 28
 
     var body: some View {
         HStack(alignment: .top, spacing: Spacing.s) {
             Image(systemName: systemImage)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.foamMuted)
-                .frame(width: 28)
+                .frame(width: iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(title).textStyle(.headline).foregroundStyle(.foam)

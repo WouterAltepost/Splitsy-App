@@ -421,6 +421,13 @@ verify_jwt = false
 import_map = "./functions/score-scan/deno.json"
 entrypoint = "./functions/score-scan/index.ts"
 
+[functions.delete-account]
+enabled = true
+# The function checks the caller's JWT itself (auth.getUser), like score-scan.
+verify_jwt = false
+import_map = "./functions/delete-account/deno.json"
+entrypoint = "./functions/delete-account/index.ts"
+
 [functions.import-bars]
 enabled = true
 # Not for clients: the function checks the x-worker-secret header itself.

@@ -73,7 +73,7 @@ The app is **dark mode only** for the MVP.
 - Pin styles:
   - **Confirmed**: someone has scored a scan there.
   - **Unconfirmed**: added but not yet verified.
-- Clustering is not required for the MVP. Bar counts will be small.
+- **Clustering** (phase 07): pins that would overlap on screen merge into a count bubble when zoomed out; tapping it zooms in to its bars. At street level every bar has its own pin, and the selected bar never joins a cluster.
 
 **Bar detail sheet** (detents medium and large):
 - Name, address and status badge
@@ -423,7 +423,7 @@ Add this query as `supabase/sql/calibrate_unbranded.sql`.
 Other measures:
 - Live camera only in release builds.
 - All counted scan photos are visible to the user's groups.
-- Group rule, stated in onboarding: **"One scan per pint."**
+- Group rule, stated in onboarding (the last step, "House rules") and in About: **"One scan per pint."**
 
 ---
 
@@ -615,6 +615,9 @@ Enable RLS on every table.
 ### `delete-account` (POST, authenticated)
 
 Deletes the user's storage folder, then the auth user. Rows are removed by cascade.
+- Crews: the user leaves every crew; ownership passes to the longest-standing member, and a crew left empty is deleted.
+- Competitions the user created that haven't ended, and plans they created that haven't started, are deleted with the account (decided in phase 07, so nothing is left that nobody can edit or cancel). Past ones stay as crew history without a creator.
+- Bars the user added stay, with `created_by = null`.
 
 ## 9. Notifications
 

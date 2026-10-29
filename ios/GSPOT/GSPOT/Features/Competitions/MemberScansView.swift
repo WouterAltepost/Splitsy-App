@@ -41,6 +41,7 @@ final class MemberScansModel {
 struct MemberScansView: View {
     let scanZoom: Namespace.ID
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var model: MemberScansModel
 
     init(competition: Competition, standing: Standing, scanZoom: Namespace.ID, environment: AppEnvironment) {
@@ -68,8 +69,12 @@ struct MemberScansView: View {
 
     private var summary: some View {
         let standing = model.standing
+        // At accessibility sizes the avatar sits above the text and the stats stack, so nothing gets squeezed.
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.s)) : AnyLayout(HStackLayout(spacing: Spacing.m))
+        let statsLayout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs)) : AnyLayout(HStackLayout(spacing: Spacing.m))
         return Card {
-            HStack(spacing: Spacing.m) {
+            layout {
                 Avatar(name: standing.displayName, color: standing.avatarColor, size: .l, showsWinnerRing: standing.rank == 1 && standing.hasScored)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(standing.displayName)
@@ -78,9 +83,10 @@ struct MemberScansView: View {
                     Text("Place \(standing.rank) · \(CompetitionCopy.nights(standing, minNights: model.competition.minNights))")
                         .textStyle(.callout)
                         .foregroundStyle(.foamMuted)
-                    HStack(spacing: Spacing.m) {
+                    statsLayout {
                         stat("Average", CompetitionCopy.average(standing.average))
-                        stat("Best", standing.bestScore.map(String.init) ?? "–")
+                        stat("Best", standing.bestScore.map(String.init) ?? "–",
+                             spoken: standing.bestScore.map { "Best score \($0)" } ?? "Best score, none yet")
                         stat("Perfect", "\(standing.perfectCount)")
                     }
                     .padding(.top, Spacing.xxs)
@@ -89,7 +95,8 @@ struct MemberScansView: View {
         }
     }
 
-    private func stat(_ label: String, _ value: String) -> some View {
+    /// `spoken` replaces the combined "value, label" VoiceOver reading where a bare number would be unclear.
+    private func stat(_ label: String, _ value: String, spoken: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(value)
                 .textStyle(.scoreSmall)
@@ -99,6 +106,7 @@ struct MemberScansView: View {
                 .foregroundStyle(.foamMuted)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(spoken.map { Text($0) } ?? Text("\(value), \(label)"))
     }
 
     @ViewBuilder
@@ -143,7 +151,7 @@ struct MemberScansView: View {
                 Text(scan.bar?.name ?? "A bar")
                     .textStyle(.headline)
                     .foregroundStyle(.foam)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(scan.createdAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)

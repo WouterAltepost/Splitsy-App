@@ -173,6 +173,8 @@ struct CompetitionFormSheet: View {
     let onSaved: (Competition) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         @Bindable var model = model
@@ -200,9 +202,9 @@ struct CompetitionFormSheet: View {
                 }
                 .padding(.horizontal, Spacing.screen)
                 .padding(.vertical, Spacing.m)
-                .animation(Motion.standard, value: model.showsAdvanced)
-                .animation(Motion.quick, value: model.endPreset)
-                .animation(Motion.quick, value: model.startsLater)
+                .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.showsAdvanced)
+                .animation(Motion.respecting(reduceMotion, Motion.quick), value: model.endPreset)
+                .animation(Motion.respecting(reduceMotion, Motion.quick), value: model.startsLater)
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
@@ -224,8 +226,9 @@ struct CompetitionFormSheet: View {
             }
         }
         .presentationBackground(Color.stout)
-        .sensoryFeedback(.success, trigger: model.saved) { _, saved in saved != nil }
-        .sensoryFeedback(Haptics.error, trigger: model.errorMessage) { _, message in message != nil }
+        .sensoryFeedback(Haptics.success, trigger: model.saved) { _, saved in saved != nil }
+        // Save errors play their haptic from the ErrorBanner; the inline date problem has no banner.
+        .sensoryFeedback(Haptics.error, trigger: model.dateProblem) { _, problem in problem != nil }
         .onChange(of: model.saved) { _, saved in
             if let saved { onSaved(saved) }
         }
@@ -238,12 +241,9 @@ struct CompetitionFormSheet: View {
                 .textStyle(.caption)
                 .foregroundStyle(.foamMuted)
                 .textCase(.uppercase)
-            HStack(spacing: Spacing.xs) {
-                ForEach(CompetitionFormModel.EndPreset.allCases) { preset in
-                    Chip(preset.label, isSelected: model.endPreset == preset) {
-                        model.endPreset = preset
-                    }
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Spacing.xs) { presetChips }
+                VStack(alignment: .leading, spacing: Spacing.xs) { presetChips }
             }
             if model.endPreset == .custom {
                 DatePicker("End", selection: $model.customEnd, in: model.start..., displayedComponents: [.date, .hourAndMinute])
@@ -259,7 +259,15 @@ struct CompetitionFormSheet: View {
                 }
             }
             .textStyle(.callout)
-            .contentTransition(.numericText())
+            .contentTransition(reduceMotion ? .opacity : .numericText())
+        }
+    }
+
+    private var presetChips: some View {
+        ForEach(CompetitionFormModel.EndPreset.allCases) { preset in
+            Chip(preset.label, isSelected: model.endPreset == preset) {
+                model.endPreset = preset
+            }
         }
     }
 
@@ -273,14 +281,17 @@ struct CompetitionFormSheet: View {
                     Text("Advanced")
                         .textStyle(.headline)
                     Spacer()
-                    Image(systemName: "chevron.down")
-                        .rotationEffect(.degrees(model.showsAdvanced ? 180 : 0))
+                    // Under Reduce Motion the chevron swaps instead of turning.
+                    Image(systemName: reduceMotion && model.showsAdvanced ? "chevron.up" : "chevron.down")
+                        .rotationEffect(.degrees(model.showsAdvanced && !reduceMotion ? 180 : 0))
+                        .accessibilityHidden(true)
                 }
                 .foregroundStyle(.foam)
                 .frame(minHeight: Spacing.minTouchTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(model.showsAdvanced ? "Shown" : "Hidden")
 
             if model.showsAdvanced {
                 Card {
@@ -316,21 +327,25 @@ struct CompetitionFormSheet: View {
                         }
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(Motion.transition(reduceMotion, .opacity.combined(with: .move(edge: .top))))
             }
         }
     }
 
+    /// Title and value side by side; at accessibility sizes the value goes under the title to leave room for the Stepper.
     private func ruleLabel(_ title: String, value: Int) -> some View {
-        HStack {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout())
+        return layout {
             Text(title)
                 .textStyle(.headline)
                 .foregroundStyle(.foam)
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             Text("\(value)")
                 .textStyle(.scoreSmall)
                 .foregroundStyle(.foam)
-                .contentTransition(.numericText(value: Double(value)))
+                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(value)))
         }
     }
 

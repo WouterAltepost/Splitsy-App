@@ -173,6 +173,7 @@ final class BarDetailModel {
 struct BarDetailSheet: View {
     @State private var model: BarDetailModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(AppEnvironment.self) private var environment
 
     init(model: BarDetailModel) {
@@ -190,7 +191,11 @@ struct BarDetailSheet: View {
                     myRating: model.myRating
                 ) { model.isRatePickerPresented = true }
 
-                HStack(spacing: Spacing.s) {
+                // Side by side; stacked at accessibility sizes so neither label truncates.
+                let actionsLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: Spacing.s))
+                    : AnyLayout(HStackLayout(spacing: Spacing.s))
+                actionsLayout {
                     PrimaryButton("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill", action: model.openDirections)
                     SecondaryButton("Plan here", systemImage: "calendar.badge.plus", isLoading: model.isLoadingCrews) {
                         Task { await model.planHere() }
@@ -240,7 +245,7 @@ struct BarDetailSheet: View {
             }
         }
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.plannedMessage)
-        .sensoryFeedback(.success, trigger: model.plannedMessage) { _, message in message != nil }
+        .sensoryFeedback(Haptics.success, trigger: model.plannedMessage) { _, message in message != nil }
         .confirmationDialog("Plan with which crew?", isPresented: $model.isCrewChoicePresented, titleVisibility: .visible) {
             ForEach(model.planCrews) { crew in
                 Button("\(crew.emoji) \(crew.name)") { model.startPlan(with: crew) }
@@ -256,6 +261,7 @@ struct BarDetailSheet: View {
         } message: {
             Text(model.planError ?? "")
         }
+        .sensoryFeedback(Haptics.error, trigger: model.planError) { _, new in new != nil }
         .sheet(item: $model.planForm) { request in
             EventFormSheet(model: EventFormModel(mode: request.mode, service: environment.events)) { event in
                 model.planned(event)
@@ -294,6 +300,8 @@ struct BarDetailSheet: View {
                 ForEach(0..<3, id: \.self) { _ in HighlightSkeletonRow() }
             }
             .transition(.opacity)
+            .accessibilityElement()
+            .accessibilityLabel("Loading your crew's scores")
         case .failed(let message):
             ErrorBanner(message: message) {
                 Task { await model.loadHighlights() }
@@ -334,6 +342,7 @@ struct BarStatusBadge: View {
         HStack(spacing: Spacing.xxs) {
             Image(systemName: status == .confirmed ? "checkmark.seal.fill" : "questionmark.circle")
                 .symbolRenderingMode(.hierarchical)
+                .accessibilityHidden(true)
             Text(status == .confirmed ? "Confirmed" : "Not confirmed yet")
         }
         .textStyle(.caption)
@@ -359,7 +368,7 @@ private struct HighlightRow: View {
                     Text(highlight.displayName)
                         .textStyle(.headline)
                         .foregroundStyle(.foam)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     HStack(spacing: Spacing.xs) {
                         Text(highlight.createdAt, format: .dateTime.day().month(.abbreviated).year())
                             .textStyle(.caption)

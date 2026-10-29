@@ -51,47 +51,52 @@ struct EmailView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text("What's your email?")
-                    .textStyle(.display)
-                    .foregroundStyle(.foam)
-                Text("We'll send you a 6-digit code to sign in. No password needed.")
-                    .textStyle(.body)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.l) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text("What's your email?")
+                        .textStyle(.display)
+                        .foregroundStyle(.foam)
+                    Text("We'll send you a 6-digit code to sign in. No password needed.")
+                        .textStyle(.body)
+                        .foregroundStyle(.foamMuted)
+                }
+
+                FormField("Email", status: model.errorMessage.map(FieldStatus.error) ?? .none) {
+                    TextField("you@example.com", text: $model.email)
+                        .keyboardType(.emailAddress)
+                        .textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.send)
+                        .focused($isFocused)
+                        .onSubmit(submit)
+                }
+
+                #if DEBUG
+                Button("Sign in with password (DEBUG)") { isPasswordSheetPresented = true }
+                    .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
+                    .frame(minHeight: Spacing.minTouchTarget)
+                #endif
             }
-
-            FormField("Email", status: model.errorMessage.map(FieldStatus.error) ?? .none) {
-                TextField("you@example.com", text: $model.email)
-                    .keyboardType(.emailAddress)
-                    .textContentType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.send)
-                    .focused($isFocused)
-                    .onSubmit(submit)
-            }
-
-            #if DEBUG
-            Button("Sign in with password (DEBUG)") { isPasswordSheetPresented = true }
-                .textStyle(.callout)
-                .foregroundStyle(.foamMuted)
-                .frame(minHeight: Spacing.minTouchTarget)
-            #endif
-
-            Spacer()
+            .padding(.horizontal, Spacing.screen)
+            .padding(.top, Spacing.m)
         }
-        .padding(.horizontal, Spacing.screen)
-        .padding(.top, Spacing.m)
+        .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
             PrimaryButton("Send code", isLoading: model.isSending, action: submit)
                 .disabled(!model.canSubmit && !model.isSending)
                 .padding(.horizontal, Spacing.screen)
                 .padding(.bottom, Spacing.m)
+                .padding(.top, Spacing.s)
+                // Opaque, so text scrolled under the button doesn't show through.
+                .background(Color.stout)
         }
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { isFocused = true }
+        .sensoryFeedback(Haptics.error, trigger: model.errorMessage) { _, new in new != nil }
         #if DEBUG
         .sheet(isPresented: $isPasswordSheetPresented) {
             DebugPasswordSignInView(email: model.email)

@@ -79,6 +79,26 @@ nonisolated struct ProfileUpdate: Encodable, Sendable {
     var isEmpty: Bool { username == nil && displayName == nil && avatarColor == nil }
 }
 
+/// One row of `profile_stats`: every scored scan, at a bar or not. Never counts pints beyond "splits scored".
+nonisolated struct ProfileStats: Decodable, Equatable, Sendable {
+    /// `nil` without scans.
+    let bestScore: Int?
+    let perfectCount: Int
+    /// The average of the last 10 scored scans. `nil` without scans.
+    let recentAverage: Double?
+    let scoredCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case bestScore = "best_score"
+        case perfectCount = "perfect_count"
+        case recentAverage = "recent_average"
+        case scoredCount = "scored_count"
+    }
+
+    static let empty = ProfileStats(bestScore: nil, perfectCount: 0, recentAverage: nil, scoredCount: 0)
+    static let sample = ProfileStats(bestScore: 100, perfectCount: 2, recentAverage: 78.4, scoredCount: 23)
+}
+
 extension Profile {
     static let sample = Profile(
         id: UUID(uuidString: "6F1C2B0E-8C4F-4F4B-9E59-2D3A1B7C9E01")!,

@@ -11,7 +11,8 @@ import SwiftUI
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
 /// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `createCrew`, `joinCode`, `competitionForm`, `leaderboard`, `memberScans`, `winner`,
-/// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`.
+/// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`,
+/// `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster).
 /// `inviteSheet` is the join confirmation a `gspot://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
@@ -24,6 +25,7 @@ enum DebugLaunchScreen: String {
     case scanResult, scanPerfect, scanAnalysing, scanCooldown, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
     case groups, groupsEmpty, groupDetail, groupDetailQuiet, createCrew, joinCode, competitionForm, leaderboard, memberScans, winner
     case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
+    case settings, editProfile, about, deleteAccount, houseRules, mapClustered
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -96,6 +98,16 @@ private struct DebugLaunchScreenHost: View {
         case .profile:
             MainTabView(profile: .sample, initialTab: .profile)
                 .task { await session?.run() }
+        case .settings:
+            NavigationStack { SettingsView(profile: .sample) }
+        case .editProfile:
+            NavigationStack { ProfileSetupView(model: ProfileSetupModel(editing: .sample, profiles: mock.profiles)) { _ in } }
+        case .about:
+            NavigationStack { AboutView() }
+        case .deleteAccount:
+            NavigationStack { DeleteAccountView(model: DeleteAccountModel(auth: mock.auth)) }
+        case .houseRules:
+            NavigationStack { HouseRulesView {} }
         case .inviteSheet:
             Color.stout.ignoresSafeArea()
                 .sheet(isPresented: .constant(true)) {
@@ -103,6 +115,14 @@ private struct DebugLaunchScreenHost: View {
                 }
         case .map:
             MapScreen(model: MapModel(barService: MockBarService(), location: MockLocationService(permission: .allowed)))
+        case .mapClustered:
+            MapScreen(model: {
+                let model = MapModel(barService: MockBarService(), location: MockLocationService(permission: .allowed, location: nil))
+                model.cameraPosition = .region(MKCoordinateRegion(
+                    center: Bar.defaultCenter, span: MKCoordinateSpan(latitudeDelta: 0.12, longitudeDelta: 0.12)
+                ))
+                return model
+            }())
         case .mapDenied:
             MapScreen(model: MapModel(barService: MockBarService(), location: MockLocationService(permission: .denied)))
         case .barSheet, .barSheetEmpty:

@@ -114,11 +114,13 @@ struct BarPickerSheet: View {
         switch model.state {
         case .loading:
             Section {
-                HStack(spacing: Spacing.s) {
-                    ProgressView().tint(.foam)
-                    Text("Looking for bars nearby…").textStyle(.callout).foregroundStyle(.foamMuted)
+                ForEach(Array(PickerRowSkeleton.titleWidths.enumerated()), id: \.offset) { index, width in
+                    PickerRowSkeleton(titleWidth: width)
+                        // One VoiceOver stop for the whole placeholder list.
+                        .accessibilityElement()
+                        .accessibilityLabel("Looking for bars nearby")
+                        .accessibilityHidden(index > 0)
                 }
-                .frame(minHeight: Spacing.minTouchTarget)
             }
             .listRowBackground(Color.surface)
         case .failed(let message):
@@ -192,14 +194,17 @@ private struct PickerRow: View {
     let isSelected: Bool
     var isLoading = false
 
+    @ScaledMetric(relativeTo: .headline) private var iconWidth: CGFloat = 28
+
     var body: some View {
         HStack(spacing: Spacing.s) {
             Image(systemName: systemImage)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.foamMuted)
-                .frame(width: 28)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).textStyle(.headline).foregroundStyle(.foam).lineLimit(1)
+                Text(title).textStyle(.headline).foregroundStyle(.foam).lineLimit(2)
                 if !subtitle.isEmpty {
                     Text(subtitle).textStyle(.caption).foregroundStyle(.foamMuted).lineLimit(2)
                 }
@@ -215,6 +220,29 @@ private struct PickerRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A `PickerRow`-shaped placeholder while the nearby bars load.
+private struct PickerRowSkeleton: View {
+    /// Three rows of slightly different lengths.
+    static let titleWidths: [CGFloat] = [160, 120, 140]
+
+    let titleWidth: CGFloat
+
+    @ScaledMetric(relativeTo: .headline) private var iconWidth: CGFloat = 28
+
+    var body: some View {
+        HStack(spacing: Spacing.s) {
+            SkeletonBlock(width: 22, height: 22, cornerRadius: 11)
+                .frame(width: iconWidth)
+            VStack(alignment: .leading, spacing: 6) {
+                SkeletonBlock(width: titleWidth, height: 14)
+                SkeletonBlock(width: titleWidth * 0.6, height: 10)
+            }
+            Spacer(minLength: Spacing.xs)
+        }
+        .frame(minHeight: Spacing.minTouchTarget)
     }
 }
 
