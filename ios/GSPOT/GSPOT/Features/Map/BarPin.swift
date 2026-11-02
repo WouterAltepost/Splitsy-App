@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A bar on the map: a little tulip pint (cream head on dark stout) in a round badge.
-/// Confirmed bars get a solid foam ring; unconfirmed ones a quieter dashed one.
+/// Bars confirmed to serve stout get a solid foam ring; unconfirmed ones a quieter dashed one.
 /// Pops in when it first appears and grows a little when selected.
 struct BarPin: View {
     let name: String
@@ -63,7 +63,7 @@ struct BarPin: View {
     }
 
     private var accessibilityText: String {
-        var text = "\(name), \(isConfirmed ? "confirmed" : "not confirmed yet")"
+        var text = "\(name), \(isConfirmed ? "serves stout" : "not confirmed yet")"
         if let rating { text += ", pour rating \(rating.formatted(.number.precision(.fractionLength(1))))" }
         return text
     }

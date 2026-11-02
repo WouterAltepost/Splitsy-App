@@ -71,7 +71,7 @@ The app is **dark mode only** for the MVP.
 - SwiftUI `Map` centered on the user, with a recenter button.
 - Bars come from the database for the visible region (RPC `bars_in_bounds`), refreshed when the camera settles. Debounce this.
 - Pin styles:
-  - **Confirmed**: someone has scored a scan there.
+  - **Confirmed** ("Serves stout"): someone has scored a scan there, or the bar was checked by hand.
   - **Unconfirmed**: added but not yet verified.
 - **Clustering** (phase 07): pins that would overlap on screen merge into a count bubble when zoomed out; tapping it zooms in to its bars. At street level every bar has its own pin, and the selected bar never joins a cluster.
 
@@ -86,7 +86,7 @@ The app is **dark mode only** for the MVP.
 - The user picks a result and RPC `add_bar` inserts it as unconfirmed.
 - Dedupe: the server rejects a new bar within 30 m of an existing bar with the same case-insensitive name, and returns the existing bar instead.
 
-**Confirmation:** a bar becomes confirmed automatically on its first scored scan with `at_bar = true`.
+**Confirmation:** a bar becomes confirmed automatically on its first scored scan with `at_bar = true`. On 2 Nov 2026 Wouter checked every bar then on the map by hand, and all of them were confirmed (migration `20261102120000_confirm_all_bars.sql`). Bars added or imported after that start unconfirmed as usual.
 
 **Where bars come from (phase 03b):** users aren't expected to fill the map by hand.
 - The `import-bars` edge function imports every pub, bar and beer garden of an area from OpenStreetMap (Overpass API) as a *candidate*.

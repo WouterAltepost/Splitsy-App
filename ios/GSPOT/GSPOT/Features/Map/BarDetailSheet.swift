@@ -334,7 +334,7 @@ struct BarDetailSheet: View {
     }
 }
 
-/// "Confirmed" once someone scored a split here; otherwise a quieter "Not confirmed yet".
+/// "Serves stout" once that's confirmed (checked by hand, or a scored split here); otherwise a quieter "Not confirmed yet".
 struct BarStatusBadge: View {
     let status: BarStatus
 
@@ -343,7 +343,7 @@ struct BarStatusBadge: View {
             Image(systemName: status == .confirmed ? "checkmark.seal.fill" : "questionmark.circle")
                 .symbolRenderingMode(.hierarchical)
                 .accessibilityHidden(true)
-            Text(status == .confirmed ? "Confirmed" : "Not confirmed yet")
+            Text(status == .confirmed ? "Serves stout" : "Not confirmed yet")
         }
         .textStyle(.caption)
         .foregroundStyle(status == .confirmed ? Color.moss : Color.foamMuted)
@@ -353,7 +353,7 @@ struct BarStatusBadge: View {
             Capsule().strokeBorder(status == .confirmed ? Color.moss.opacity(0.5) : Color.foamMuted.opacity(0.5), lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityHint(status == .confirmed ? "" : "A bar is confirmed after its first scored split.")
+        .accessibilityHint(status == .confirmed ? "" : "Confirmed once someone scores a split here.")
     }
 }
 
