@@ -80,7 +80,7 @@ The app is **dark mode only** for the MVP.
 
 **Bar detail sheet** (detents medium and large):
 - Name, address and status badge
-- **Photo** (feedback round 1): Apple's street-level Look Around view of the bar's front (swipe to look around, tap for full screen), plus "Photos and details in Apple Maps", which opens Apple Maps' place card (venue photos, hours) inside the app. Both are free MapKit features with no API key; the bar is matched to the Apple Maps place with the same name closest to the pin, within 120 m. Without imagery or a match, the card hides.
+- **Photos** (feedback rounds 1 and 2): a swipeable gallery. First Apple's street-level Look Around view of the bar's front (tap for full screen), then up to 6 **Google Places photos**, which usually show the inside too. Each Google photo is fetched only when its page comes into view and carries the credit Google requires ("Google Maps · author"). The `bar-photos` function keeps the API key server-side and caps paid calls per month (section 8), so it stays inside Google's free allowance; past a cap, or without a key, the gallery shows the street view alone. Below it, "Photos and details in Apple Maps" opens Apple Maps' place card inside the app (the bar is matched to the Apple place with the same name closest to the pin, within 120 m). Google's terms allow storing only the place ID (`bars.google_place_id`), so photos are never stored. "At least one photo inside and one outside" is likely for most bars but can't be guaranteed: Google doesn't label photos as inside or outside.
 - **Terrace and football** (feedback round 1): "Has a terrace?" and "Shows football?" with Yes / No / Not sure. Anyone can answer or correct (RPC `set_bar_feature`); last answer wins. Terraces are seeded from OpenStreetMap's `outdoor_seating` tag; OSM has no football data, so that one comes from users.
 - "Your crew's best here": the top 3 scans at this bar by people who share a group with you (RPC `bar_crew_highlights`), each with avatar, score and date
 - **Plan here**: creates an event with the bar prefilled (pick a group if the user has several)
@@ -159,7 +159,7 @@ The app is **dark mode only** for the MVP.
 ### 4.4 Groups
 
 **Basics:**
-- Create a group: name (max 30 characters) and an emoji.
+- Create a group: name (max 30 characters) and an emoji. The owner can add a **crew photo** later (feedback round 2; photo library, any build).
 - The creator becomes the owner.
 - The invite code is 6 characters, uppercase, from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Confusing characters are excluded.
 - Join by code: RPC `join_group_by_code`.
@@ -174,13 +174,13 @@ The app is **dark mode only** for the MVP.
 - The owner can remove members and regenerate the invite code.
 - If the owner leaves, ownership passes to the longest-standing member. If nobody is left, the group is deleted.
 
-**Group detail screen**, top to bottom:
-1. Header: emoji, name, member avatars, invite button
-2. The running round's card (round number, countdown, prize, top 3)
-3. Upcoming events
+**Group detail screen** (simplified in feedback round 2), top to bottom:
+1. The crew photo across the top, fading into the page, with the crew name and member avatars on it. Without a photo, the emoji on a soft glow; the owner sees "Add a crew photo".
+2. If a crew mate challenged you to a duel: one small banner that opens the info sheet.
+3. **Leaderboard** of the running round: rank, avatar, name and "N splits" (counted splits in the round; shown, never ranked on) on the left, points (the round score, section 5.5) on the right. The header shows the time left and the prize, and opens the full leaderboard with podium and rules.
 4. Recent splits: the last 30 scored scans by members, each with photo thumbnail, avatar, score, bar and relative time. Tapping one opens the scan detail with overlay.
-5. Members list
-6. Past rounds with their winners
+
+In the top bar: a calendar button opens the crew's **plans** (upcoming, past, "Plan a night"), and an **i** button opens the **crew info** sheet: invite code (copy, share link, new code), prize and rounds (owner edits), crew photo (owner), duels, members (owner can remove), past rounds with their winners, and Leave crew.
 
 **Groups tab:** a list of your groups with their running round and its countdown. Plus buttons for "Create group" and "Join with code".
 
@@ -244,15 +244,20 @@ Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody 
 
 ### 4.7 Profile
 
-**Header:** avatar, display name and @username.
+**Header:** avatar, display name and @username. Tap the avatar to add, change or remove a **profile photo** (feedback round 2; photo library, cropped square). Avatars show the photo everywhere, with initials as the fallback.
 
-**Stats:**
+**Stats** (feedback round 2):
+- skill level (section 4.10; still from the last 10 splits)
+- average over **all** scored splits
 - personal best
 - number of perfect splits
-- average of the last 10 scored scans
-- number of splits scored
+- number of bars split at
 
-Do not show or celebrate pint counts beyond "splits scored".
+**Charts** (Swift Charts): your splits over time (each split a dot in its tier colour, a rolling average of the last five, your average as a dashed line; 30 days or all), and "How your splits land" (share per tier).
+
+**Your bars:** every bar where you split a G at the bar, on a small map and as a list with your best score there, the number of splits and whether you hold the crown.
+
+Do not show or celebrate pint counts beyond "splits scored"; nothing ranks or rewards the number of splits.
 
 **History:** a grid of your scans with score badges. Tapping one opens the scan detail.
 
@@ -639,9 +644,15 @@ Enable RLS on every table.
 - An Anthropic error or timeout inserts a scan with status `failed` and returns `502`. A failed scan counts toward neither the cooldown nor the competition.
 - A rejected scan returns `200` with `status = rejected` and `reject_reason`, so the UI can handle it as a normal outcome.
 
+### `bar-photos` (POST, authenticated; feedback round 2)
+
+- `{ "bar_id": uuid }` returns up to 6 Google Places photos `{ name, width, height, author, author_uri }`. The first time, it finds the bar's place ID with an IDs-only Text Search near the bar (within 150 m) and stores it on `bars.google_place_id` (`''`: no match). Then one Place Details call for the photo names.
+- `{ "photo_name": "places/…/photos/…" }` returns `{ uri }`, a short-lived image URL without the key.
+- Every Google call is counted per month in `google_places_usage` (`claim_google_call`), with hard caps in `bar-photos/config.ts` (900 photos, 900 details, 500 searches). Past a cap, or without the `GOOGLE_PLACES_API_KEY` secret, it returns no photos.
+
 ### `delete-account` (POST, authenticated)
 
-Deletes the user's storage folder, then the auth user. Rows are removed by cascade.
+Deletes the user's storage folders (scans and profile photo), then the auth user. Rows are removed by cascade.
 - Crews: the user leaves every crew; ownership passes to the longest-standing member, and a crew left empty is deleted.
 - Plans the user created that haven't started are deleted with the account (decided in phase 07, so nothing is left that nobody can edit or cancel). Past ones stay as crew history without a creator. Crew rounds belong to the crew and always stay (feedback round 1).
 - Bars the user added stay, with `created_by = null`.

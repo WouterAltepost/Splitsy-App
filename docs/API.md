@@ -45,6 +45,7 @@ What the iOS app can read, write and call. Written in phase 01, updated in phase
 | `username` | text | unique, `^[a-z0-9_]{3,20}$` |
 | `display_name` | text | 1–40 characters |
 | `avatar_color` | text | uppercase hex `#RRGGBB`, one of the 8 presets in DESIGN.md |
+| `avatar_path` | text, nullable | key in the `avatars` bucket, `<id>/<uuid>.jpg` (feedback round 2; must be in your own folder) |
 | `age_confirmed_at` | timestamptz | defaults to `now()` on insert |
 | `created_at` | timestamptz | |
 
@@ -52,7 +53,7 @@ What the iOS app can read, write and call. Written in phase 01, updated in phase
 |---|---|---|
 | select | any signed-in user | all |
 | insert | own row (`id = auth.uid()`) | `id, username, display_name, avatar_color, age_confirmed_at` |
-| update | own row | `username, display_name, avatar_color` only |
+| update | own row | `username, display_name, avatar_color, avatar_path` only |
 
 - Create the profile with **insert**, edit it with **update**. **Don't upsert:** an upsert also tries to update `id` and `age_confirmed_at`, which the column grants refuse.
 - To check username availability: `select id from profiles where username = $1`. An insert with a taken name fails with `23505`.
@@ -63,6 +64,7 @@ What the iOS app can read, write and call. Written in phase 01, updated in phase
 
 - **Read:** any signed-in user.
 - **Write:** none for the client. Use `add_bar` and the rating RPCs. Confirmation is done by `score-scan`; imports by `import-bars`; `rating_count`/`rating_avg` by a trigger on `bar_ratings`.
+- `google_place_id` (feedback round 2, migration `20261104120000_bar_photos.sql`): set by `bar-photos`; `''` means Google has no match.
 - `has_terrace` / `shows_football` (feedback round 1, migration `20261103180000_bar_features.sql`): seeded from OSM `outdoor_seating` for imported bars; set by any user with `set_bar_feature`.
 - `nearest_bars` returns only the original columns (plus `distance_m`); `bars_in_bounds`, `add_bar` and the rating RPCs return all of them.
 
@@ -275,12 +277,13 @@ One row per **current** group member, including members with 0 nights. Ordered b
 
 | Field | Type | Meaning |
 |---|---|---|
-| `user_id`, `username`, `display_name`, `avatar_color` | | profile |
+| `user_id`, `username`, `display_name`, `avatar_color`, `avatar_path` | | profile |
 | `nights_counted` | int | nights with at least one counted scan, **capped at `top_n`** |
 | `average` | double, nullable | average of the best `top_n` nightly bests, **divided by the nights used** (3 nights with top_n 5 → sum / 3). Rounded to 2 decimals. Null with 0 nights. |
 | `qualified` | bool | total nights ≥ `min_nights` |
 | `perfect_count` | int | counted scans with score 100 |
 | `best_score` | int, nullable | highest counted score |
+| `split_count` | int | counted scans in the round (feedback round 2). Shown on the crew page, never used for ranking. |
 | `rank` | int | shared on an exact tie, standard competition ranking (1, 2, 2, 4) |
 
 - **Counted scan:** `status = 'scored'`, `at_bar = true`, `created_at` in `[starts_at, ends_at)`.
@@ -292,18 +295,28 @@ One row per **current** group member, including members with 0 nights. Ordered b
 #### `group_past_competitions(for_group uuid) → [competitions columns + winners]`
 
 - The group's **ended** rounds (`ends_at <= now()`), newest first, at most 20, each with its `round_number`. For the "Past rounds" list.
-- `winners` is a JSON array of the rank-1 rows of `competition_standings`: `[{ user_id, username, display_name, avatar_color, average, qualified }]`. An exact tie gives several; nobody with a counted night gives `[]`.
+- `winners` is a JSON array of the rank-1 rows of `competition_standings`: `[{ user_id, username, display_name, avatar_color, avatar_path, average, qualified }]`. An exact tie gives several; nobody with a counted night gives `[]`.
 - Same rules as the standings, so only **current** members can be winners: if a winner leaves the crew, the best remaining member shows instead.
 - The parameter is `for_group` (not `group_id`, which is an output column).
 - Errors: `not_a_member`.
 
 ### Profile
 
-#### `profile_stats(user_id uuid) → [{ best_score, perfect_count, recent_average, scored_count, skill_level }]` (always one row)
+#### `profile_stats(user_id uuid) → [{ best_score, perfect_count, recent_average, all_time_average, scored_count, bar_count, skill_level }]` (always one row)
 
 - Covers **all** scored scans, at a bar or not.
-- `recent_average` = the average of the last 10 scored scans, 2 decimals.
+- `recent_average` = the average of the last 10 scored scans, 2 decimals. Only the skill level uses it.
+- `all_time_average` (feedback round 2) = the average of every scored scan, 2 decimals; the profile's "Average".
+- `bar_count` (feedback round 2) = distinct bars with a scored scan at the bar.
 - `skill_level` (feedback round 1): `rookie` < 40 ≤ `regular` < 60 ≤ `steady_hand` < 75 ≤ `sharp_eye` < 85 ≤ `master` < 95 ≤ `legend`, from `recent_average`; null before 3 scored scans (`skill_level()`).
+
+#### `profile_split_history(user_id uuid) → [{ scan_id, created_at, score, tier, at_bar }]` (feedback round 2)
+
+- Every scored scan (the latest 1000), oldest first, for the profile charts. Yourself or a crew mate; otherwise `not_allowed`.
+
+#### `profile_bars(user_id uuid) → [{ bar_id, name, address, lat, lng, split_count, best_score, last_split_at, holds_crown }]` (feedback round 2)
+
+- Every bar with a scored scan at the bar, best score first. Yourself or a crew mate; otherwise `not_allowed`.
 
 #### `profile_badges(user_id uuid) → [{ badge, earned_at }]`
 
@@ -343,6 +356,7 @@ One row per **current** group member, including members with 0 nights. Ordered b
 
 ## 4. Storage
 
+- **Buckets `avatars` and `crew-photos`** (feedback round 2, migration `20261104100000_photos_and_stats.sql`): private, JPEG, 2 MB. Keys `<user_id>/<uuid>.jpg` and `<group_id>/<uuid>.jpg`; a new photo always gets a new name, so the app caches by key. Avatars: upload and delete in your own folder, readable by any signed-in user. Crew photos: the owner uploads and deletes, members read. Set them with an update of `profiles.avatar_path` (null clears) and `set_crew_photo(for_group uuid, photo_path text|null)` (owner only; errors `not_owner`, `photo_missing`).
 - **Bucket:** `scans`, private. JPEG only, 5 MB max.
 - **Object key (inside the bucket):** `<user_id>/<client_scan_id>.jpg`, with the user id lowercased as Postgres prints it (`auth.uid()::text`). Use `userId.uuidString.lowercased()`.
 - **Upload:** only into your own folder.
@@ -392,7 +406,7 @@ Request:
 
 `POST /functions/v1/delete-account`, with the user's JWT as `Authorization: Bearer …`, no body. Like score-scan, the function checks the JWT itself (`verify_jwt = false`). Code: `supabase/functions/delete-account/`.
 
-1. Removes every object under `scans/<user_id>/` in Storage (the auth user can't be deleted while it owns objects).
+1. Removes every object under `<user_id>/` in the `scans` and `avatars` buckets (the auth user can't be deleted while it owns objects).
 2. Deletes the auth user (`auth.admin.deleteUser`). Everything else follows by cascade:
    - `profiles` → `scans`, `group_members` (owner transfer and empty-crew deletion by `group_members_after_delete`), `event_rsvps`, `bar_ratings` (bar aggregates updated by trigger);
    - trigger `profiles_before_delete` first deletes the user's events with `starts_at > now()`; older ones keep `created_by = null`. (Until feedback round 1 it also deleted their unfinished competitions; rounds now belong to the crew and stay.)
@@ -405,6 +419,15 @@ Request:
 | 500 | `{ error: "storage_failed" \| "delete_failed" \| "internal_error", message }` | Nothing was signed out; safe to call again. |
 
 The app calls it from Settings > Delete account (typed `DELETE` confirmation), then clears the local session, the cached profile, reminders and cached photos, and shows onboarding.
+
+## 5c. Edge function `bar-photos`
+
+`POST /functions/v1/bar-photos` with the user's JWT (`verify_jwt = false`, checked in the function). Code: `supabase/functions/bar-photos/`, caps in `config.ts`.
+
+- `{ "bar_id": "<uuid>" }` → `{ photos: [{ name, width, height, author, author_uri }], source }`, `source` one of `google`, `no_match`, `cap_reached`, `unavailable`, `not_configured` (no `GOOGLE_PLACES_API_KEY` secret). Photos is empty unless `google`.
+- `{ "photo_name": "places/…/photos/…" }` → `{ uri }`, a short-lived Google image URL without the key. `429 cap_reached` past the monthly photo cap.
+- Each Google call is counted in `google_places_usage` via `claim_google_call(kind, cap)` (service role only), so the monthly total never passes the cap.
+- Show Google's credit on every photo ("Google Maps · author", linking to `author_uri`). Don't store photos or photo names.
 
 ## 5b. Edge function `import-bars` (not for clients)
 
