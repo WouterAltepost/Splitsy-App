@@ -68,7 +68,7 @@ struct DeleteAccountView: View {
                     VStack(alignment: .leading, spacing: Spacing.s) {
                         consequence("Your profile, scans and photos are deleted.", systemImage: "camera.viewfinder")
                         consequence("You leave all your crews. A crew you own passes to its longest-standing member.", systemImage: "person.3")
-                        consequence("Competitions and plans you started that haven't finished yet are removed.", systemImage: "calendar")
+                        consequence("Plans you made that haven't started yet are removed.", systemImage: "calendar")
                         consequence("Your pour ratings are removed from the bars.", systemImage: "star")
                         consequence("Bars you added stay on the map for everyone.", systemImage: "mappin.and.ellipse")
                     }

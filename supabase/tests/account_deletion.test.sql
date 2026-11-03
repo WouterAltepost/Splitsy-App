@@ -1,5 +1,5 @@
 -- Account deletion: deleting the auth user removes the profile and everything that cascades from it,
--- passes crew ownership on, and removes the user's upcoming plans and competitions but keeps past ones.
+-- passes crew ownership on, and removes the user's upcoming plans but keeps past ones, and keeps the crew's rounds.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(10);
@@ -72,9 +72,9 @@ select is(
   'The past plan no longer names a creator'
 );
 select is(
-  (select array_agg(title) from public.competitions where group_id = 'd1000000-0000-0000-0000-000000000001'),
-  array['Old'],
-  'Their running competition is gone; the past one stays'
+  (select array_agg(title order by title) from public.competitions where group_id = 'd1000000-0000-0000-0000-000000000001'),
+  array['Old', 'Running'],
+  'Rounds belong to the crew: the running and the past one both stay'
 );
 select is((select count(*)::int from public.bar_ratings where user_id = 'a0000000-0000-0000-0000-00000000000a'), 0, 'Their ratings are gone');
 select is(

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The crew's current competition: status and countdown, prize and the top 3. Taps through to the leaderboard.
+/// The crew's running round: status and countdown, prize and the top 3. Taps through to the leaderboard.
 struct CompetitionCard: View {
     let competition: Competition
     let podium: [Standing]
@@ -29,7 +29,7 @@ struct CompetitionCard: View {
                         Text(competition.title)
                             .textStyle(.title)
                             .foregroundStyle(.foam)
-                        Label(competition.prizeText, systemImage: "gift")
+                        Label(competition.prizeLabel, systemImage: "gift")
                             .textStyle(.callout)
                             .foregroundStyle(.foamMuted)
                             .symbolRenderingMode(.hierarchical)
@@ -118,23 +118,23 @@ struct CompetitionCard: View {
     }
 }
 
-/// Shown when the crew has no competition running.
-struct StartCompetitionCard: View {
-    let action: () -> Void
-
+/// Shown for the moment between rounds, before the server has started the next one.
+struct NextRoundCard: View {
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: Spacing.s) {
-                Label("No competition running", systemImage: "trophy")
-                    .textStyle(.headline)
-                    .foregroundStyle(.foam)
-                    .symbolRenderingMode(.hierarchical)
-                Text("Set a deadline and a prize, then see who splits the G best.")
-                    .textStyle(.callout)
-                    .foregroundStyle(.foamMuted)
-                SecondaryButton("Start a competition", systemImage: "plus", action: action)
+            HStack(spacing: Spacing.s) {
+                ProgressView().tint(.foamMuted)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Starting the next round")
+                        .textStyle(.headline)
+                        .foregroundStyle(.foam)
+                    Text("The leaderboard is back in a moment.")
+                        .textStyle(.callout)
+                        .foregroundStyle(.foamMuted)
+                }
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -143,7 +143,7 @@ struct StartCompetitionCard: View {
         VStack(spacing: Spacing.m) {
             CompetitionCard(competition: .sample, podium: Array(Standing.samples.prefix(3)))
             CompetitionCard(competition: .sample, podium: [])
-            StartCompetitionCard {}
+            NextRoundCard()
         }
         .padding(Spacing.screen)
     }

@@ -25,7 +25,50 @@ nonisolated struct CrewMember: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// A row of `groups` ("crew" in the UI; `Group` would clash with SwiftUI).
+/// How long a crew's rounds last (`groups.round_length`). A change applies from the next round.
+nonisolated enum RoundLength: String, Codable, CaseIterable, Hashable, Sendable {
+    case week
+    case twoWeeks = "two_weeks"
+    case month
+
+    var label: String {
+        switch self {
+        case .week: "1 week"
+        case .twoWeeks: "2 weeks"
+        case .month: "1 month"
+        }
+    }
+
+    /// How many best nights count, as the server sets them (`round_top_n`).
+    var topN: Int {
+        switch self {
+        case .week: 3
+        case .twoWeeks: 4
+        case .month: 5
+        }
+    }
+
+    /// The nights a member needs to qualify, as the server sets them (`round_min_nights`).
+    var minNights: Int {
+        switch self {
+        case .week: 1
+        case .twoWeeks: 2
+        case .month: 3
+        }
+    }
+
+    /// Roughly how long a round lasts, for the mock service.
+    var approximateDuration: TimeInterval {
+        switch self {
+        case .week: 86_400 * 7
+        case .twoWeeks: 86_400 * 14
+        case .month: 86_400 * 30
+        }
+    }
+}
+
+/// A row of `groups` ("crew" in the UI; `Group` would clash with SwiftUI). A crew is its own competition:
+/// it plays back-to-back rounds (`competitions` rows) with the crew's prize and round length.
 /// `members` and `competitions` are filled when the query embeds them; RPC results leave them empty.
 nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
     let id: UUID
@@ -34,8 +77,11 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
     let inviteCode: String
     let createdBy: UUID?
     let createdAt: Date
+    /// Optional; the owner sets it. Also shown on the running round.
+    var prizeText: String?
+    var roundLength: RoundLength
     var members: [CrewMember]
-    /// Embedded with `ends_at > now`, so at most the one active or upcoming competition.
+    /// Embedded with `ends_at > now`, so at most the running round.
     var competitions: [Competition]
 
     enum CodingKeys: String, CodingKey {
@@ -45,6 +91,8 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         case inviteCode = "invite_code"
         case createdBy = "created_by"
         case createdAt = "created_at"
+        case prizeText = "prize_text"
+        case roundLength = "round_length"
         case members = "group_members"
         case competitions
     }
@@ -56,6 +104,8 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         inviteCode: String,
         createdBy: UUID?,
         createdAt: Date,
+        prizeText: String? = nil,
+        roundLength: RoundLength = .month,
         members: [CrewMember] = [],
         competitions: [Competition] = []
     ) {
@@ -65,6 +115,8 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         self.inviteCode = inviteCode
         self.createdBy = createdBy
         self.createdAt = createdAt
+        self.prizeText = prizeText
+        self.roundLength = roundLength
         self.members = members
         self.competitions = competitions
     }
@@ -77,6 +129,9 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         inviteCode = try container.decode(String.self, forKey: .inviteCode)
         createdBy = try container.decodeIfPresent(UUID.self, forKey: .createdBy)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
+        prizeText = try container.decodeIfPresent(String.self, forKey: .prizeText)
+        // An unknown length (a later app version's) reads as a month rather than failing the crew.
+        roundLength = (try? container.decodeIfPresent(RoundLength.self, forKey: .roundLength)) ?? .month
         members = try container.decodeIfPresent([CrewMember].self, forKey: .members) ?? []
         competitions = try container.decodeIfPresent([Competition].self, forKey: .competitions) ?? []
     }
@@ -99,7 +154,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         members.first { $0.userId == userId }
     }
 
-    /// The active or upcoming competition, if the embed brought one.
+    /// The running round, if the embed brought one.
     func currentCompetition(at now: Date = .now) -> Competition? {
         competitions.filter { $0.endsAt > now }.min { $0.startsAt < $1.startsAt }
     }
@@ -160,6 +215,8 @@ extension Crew {
         inviteCode: "XK7P2Q",
         createdBy: Profile.sample.id,
         createdAt: .now.addingTimeInterval(-86_400 * 30),
+        prizeText: "Loser buys the first round",
+        roundLength: .month,
         members: Profile.crewSamples.enumerated().map { index, profile in
             CrewMember(
                 userId: profile.id,
@@ -178,6 +235,7 @@ extension Crew {
         inviteCode: "M4RT9W",
         createdBy: Profile.crewSamples[1].id,
         createdAt: .now.addingTimeInterval(-86_400 * 10),
+        roundLength: .twoWeeks,
         members: Profile.crewSamples.prefix(3).enumerated().map { index, profile in
             CrewMember(
                 userId: profile.id,

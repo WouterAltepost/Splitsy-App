@@ -1,17 +1,19 @@
 import Foundation
 
-/// A row of `competitions`. There's no status column: it follows from the clock (API.md).
+/// A row of `competitions`: one round of a crew. The server starts rounds and names them ("Round 3"); older
+/// rows keep the title they were created with. There's no status column: it follows from the clock (API.md).
 nonisolated struct Competition: Codable, Hashable, Identifiable, Sendable {
     let id: UUID
     let groupId: UUID
     var title: String
-    var prizeText: String
+    var prizeText: String?
     var startsAt: Date
     var endsAt: Date
     var topN: Int
     var minNights: Int
     let createdBy: UUID?
     let createdAt: Date
+    let roundNumber: Int
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -24,6 +26,7 @@ nonisolated struct Competition: Codable, Hashable, Identifiable, Sendable {
         case minNights = "min_nights"
         case createdBy = "created_by"
         case createdAt = "created_at"
+        case roundNumber = "round_number"
     }
 
     enum Status: Equatable, Sendable {
@@ -35,10 +38,8 @@ nonisolated struct Competition: Codable, Hashable, Identifiable, Sendable {
         return now < endsAt ? .active : .ended
     }
 
-    /// Only the creator can edit, and only before the start (RLS enforces the same).
-    func isEditable(by userId: UUID, at now: Date = .now) -> Bool {
-        createdBy == userId && status(at: now) == .upcoming
-    }
+    /// The prize, or what's at stake without one.
+    var prizeLabel: String { CompetitionCopy.prize(prizeText) }
 }
 
 /// One row of `competition_standings`.
@@ -117,46 +118,6 @@ nonisolated struct PastCompetition: Decodable, Hashable, Identifiable, Sendable 
     }
 }
 
-/// `create_competition` parameters. `starts_at` null means "now" on the server.
-nonisolated struct NewCompetition: Encodable, Hashable, Sendable {
-    let groupId: UUID
-    let title: String
-    let prizeText: String
-    let startsAt: Date?
-    let endsAt: Date
-    let topN: Int
-    let minNights: Int
-
-    enum CodingKeys: String, CodingKey {
-        case groupId = "group_id"
-        case title
-        case prizeText = "prize_text"
-        case startsAt = "starts_at"
-        case endsAt = "ends_at"
-        case topN = "top_n"
-        case minNights = "min_nights"
-    }
-}
-
-/// The columns the creator may change before the start.
-nonisolated struct CompetitionUpdate: Encodable, Hashable, Sendable {
-    let title: String
-    let prizeText: String
-    let startsAt: Date
-    let endsAt: Date
-    let topN: Int
-    let minNights: Int
-
-    enum CodingKeys: String, CodingKey {
-        case title
-        case prizeText = "prize_text"
-        case startsAt = "starts_at"
-        case endsAt = "ends_at"
-        case topN = "top_n"
-        case minNights = "min_nights"
-    }
-}
-
 /// Display helpers shared by the leaderboard, cards and the celebration.
 nonisolated enum CompetitionCopy {
     /// "84.5", or "–" without counted nights.
@@ -181,36 +142,53 @@ nonisolated enum CompetitionCopy {
         return winners.count == 1 ? "\(names) won" : "\(names) share the win"
     }
 
+    /// The prize text, or "Bragging rights" when the crew plays without one.
+    static func prize(_ text: String?) -> String {
+        guard let text, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return "Bragging rights" }
+        return text
+    }
+
     static func firstName(_ displayName: String) -> String {
         displayName.split(separator: " ").first.map(String.init) ?? displayName
     }
 }
 
 extension Competition {
+    /// What the server starts with a new crew, for the mock service.
+    static func firstRound(crewId: UUID, prizeText: String?, length: RoundLength) -> Competition {
+        Competition(
+            id: UUID(), groupId: crewId, title: "Round 1", prizeText: prizeText, startsAt: .now,
+            endsAt: .now.addingTimeInterval(length.approximateDuration), topN: length.topN, minNights: length.minNights,
+            createdBy: nil, createdAt: .now, roundNumber: 1
+        )
+    }
+
     static let sample = Competition(
         id: UUID(uuidString: "C0FFEE00-0000-4000-8000-0000000000C1")!,
         groupId: UUID(uuidString: "C0FFEE00-0000-4000-8000-000000000001")!,
-        title: "October Split-off",
+        title: "Round 4",
         prizeText: "Loser buys the first round",
         startsAt: .now.addingTimeInterval(-86_400 * 6),
         endsAt: .now.addingTimeInterval(86_400 * 2 + 3_600 * 4),
         topN: 5,
         minNights: 3,
-        createdBy: Profile.sample.id,
-        createdAt: .now.addingTimeInterval(-86_400 * 6)
+        createdBy: nil,
+        createdAt: .now.addingTimeInterval(-86_400 * 6),
+        roundNumber: 4
     )
 
     static let endedSample = Competition(
         id: UUID(uuidString: "C0FFEE00-0000-4000-8000-0000000000C2")!,
         groupId: UUID(uuidString: "C0FFEE00-0000-4000-8000-000000000001")!,
         title: "September Showdown",
-        prizeText: "Winner picks the next bar",
+        prizeText: nil,
         startsAt: .now.addingTimeInterval(-86_400 * 40),
         endsAt: .now.addingTimeInterval(-86_400 * 10),
         topN: 5,
         minNights: 3,
         createdBy: Profile.crewSamples[1].id,
-        createdAt: .now.addingTimeInterval(-86_400 * 40)
+        createdAt: .now.addingTimeInterval(-86_400 * 40),
+        roundNumber: 3
     )
 }
 

@@ -243,7 +243,7 @@ struct CrewRow: View {
     }
 }
 
-/// The competition's title over a live "Ends in 2d 4h", or a quiet "No competition running".
+/// The round's title over a live "Ends in 2d 4h", or a quiet note between rounds.
 struct CompetitionStatusLine: View {
     let competition: Competition?
 
@@ -265,7 +265,7 @@ struct CompetitionStatusLine: View {
             .textStyle(.callout)
             .foregroundStyle(.foamMuted)
         } else {
-            Text("No competition running")
+            Text("Next round starting")
                 .textStyle(.callout)
                 .foregroundStyle(.foamMuted)
         }

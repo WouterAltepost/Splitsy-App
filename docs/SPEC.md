@@ -173,31 +173,31 @@ The app is **dark mode only** for the MVP.
 
 **Group detail screen**, top to bottom:
 1. Header: emoji, name, member avatars, invite button
-2. Active competition card, or "Start a competition" if there is none
+2. The running round's card (round number, countdown, prize, top 3)
 3. Upcoming events
 4. Recent splits: the last 30 scored scans by members, each with photo thumbnail, avatar, score, bar and relative time. Tapping one opens the scan detail with overlay.
 5. Members list
-6. Past competitions with their winners
+6. Past rounds with their winners
 
-**Groups tab:** a list of your groups with their active competition status. Plus buttons for "Create group" and "Join with code".
+**Groups tab:** a list of your groups with their running round and its countdown. Plus buttons for "Create group" and "Join with code".
 
-### 4.5 Competitions and leaderboard
+### 4.5 Crew rounds and leaderboard
+
+Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody starts a competition; every crew always has one live leaderboard, played in back-to-back rounds.
 
 **Rules:**
-- Any member can start a competition when the group has none active.
-- Only the creator can edit it, and only before `starts_at`.
-- Only the creator can delete it.
+- Creating a crew starts round 1 straight away.
+- When a round ends, its winner is crowned and the next round starts where it ended. The server starts due rounds on demand (when anyone opens the crew list or the crew), so no scheduled job is needed. A period in which nobody in the crew made a counted scan is skipped.
+- Crew settings, **changed only by the owner**: the prize (optional, max 140 characters; without one the card says "Bragging rights") and the round length (1 week, 2 weeks or 1 month; default 1 month). A new prize also shows on the running round; a new length applies from the next round.
+- Rounds can't be edited or deleted by anyone. Deleting an account doesn't remove the running round.
 
-**Fields:**
+**Per round length** (fewer required nights for shorter rounds, so a short round never asks anyone to go out more often):
 
-| Field | Rules |
-|---|---|
-| title | e.g. "October Split-off" |
-| prize_text | max 140 characters, e.g. "Loser buys the first round" |
-| starts_at | default now |
-| ends_at | presets: end of this week (Sunday 23:59), end of this month, or custom |
-| top_n | default 5, range 1 to 10 |
-| min_nights | default 3, range 1 to top_n |
+| Round length | Best nights that count (`top_n`) | Nights to qualify (`min_nights`) |
+|---|---|---|
+| 1 week | 3 | 1 |
+| 2 weeks | 4 | 2 |
+| 1 month | 5 | 3 |
 
 **Leaderboard scoring** (see section 5.5): the average of each member's top N nightly bests within the window.
 - Qualified members (enough nights) rank above unqualified ones.
@@ -209,12 +209,12 @@ The app is **dark mode only** for the MVP.
 - A countdown to `ends_at`.
 - The prize is shown on the card.
 - Live updates through Realtime on scans by group members: refetch standings, and animate rank changes.
-- Tapping a member shows the scans that counted for them in this competition.
+- Tapping a member shows the scans that counted for them in this round.
 
 **End:**
-- After `ends_at`, the competition is "ended" (computed from time; no cron needed).
+- After `ends_at`, the round is "ended" (computed from time; no cron needed) and the next one starts.
 - The first time each user opens it after the end, show a winner celebration (crown, confetti-style foam burst, haptic). Remember "seen" locally.
-- Ended competitions appear under Past competitions with the winner and the prize.
+- Ended rounds appear under Past rounds with the winner and the prize.
 
 ### 4.6 Events
 
@@ -618,7 +618,7 @@ Enable RLS on every table.
 
 Deletes the user's storage folder, then the auth user. Rows are removed by cascade.
 - Crews: the user leaves every crew; ownership passes to the longest-standing member, and a crew left empty is deleted.
-- Competitions the user created that haven't ended, and plans they created that haven't started, are deleted with the account (decided in phase 07, so nothing is left that nobody can edit or cancel). Past ones stay as crew history without a creator.
+- Plans the user created that haven't started are deleted with the account (decided in phase 07, so nothing is left that nobody can edit or cancel). Past ones stay as crew history without a creator. Crew rounds belong to the crew and always stay (feedback round 1).
 - Bars the user added stay, with `created_by = null`.
 
 ## 9. Notifications

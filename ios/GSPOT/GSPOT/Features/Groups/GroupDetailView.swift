@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// One crew, top to bottom as in SPEC 4.4: header with invite, competition, upcoming plans, recent splits, members,
-/// past competitions. Built as a `List` so the owner can swipe members away.
+/// One crew, top to bottom as in SPEC 4.4: header with invite, the running round, upcoming plans, recent splits,
+/// members, past rounds. Built as a `List` so the owner can swipe members away.
 struct GroupDetailView: View {
     let scanZoom: Namespace.ID
     /// Pushes onto the Groups tab's stack (event cards hold buttons, so they can't be one big link).
@@ -15,7 +15,7 @@ struct GroupDetailView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var emojiCircle: CGFloat = 96
     @State private var model: GroupDetailModel
     @State private var events: CrewEventsModel
-    @State private var isCompetitionFormPresented = false
+    @State private var isSettingsPresented = false
     @State private var isLeaveConfirmationPresented = false
     @State private var isNewCodeConfirmationPresented = false
     @State private var memberToRemove: CrewMember?
@@ -66,10 +66,12 @@ struct GroupDetailView: View {
             .onChange(of: model.didLeave) { _, left in
                 if left { dismiss() }
             }
-            .sheet(isPresented: $isCompetitionFormPresented) {
-                CompetitionFormSheet(model: CompetitionFormModel(mode: .create(crewId: model.crewId), service: model.competitions)) { saved in
-                    isCompetitionFormPresented = false
-                    model.competitionSaved(saved)
+            .sheet(isPresented: $isSettingsPresented) {
+                if let crew = model.crew {
+                    CrewSettingsSheet(model: CrewSettingsModel(crew: crew, groups: model.groups)) {
+                        isSettingsPresented = false
+                        model.settingsSaved()
+                    }
                 }
             }
             .sheet(item: $events.form) { request in
@@ -199,7 +201,7 @@ struct GroupDetailView: View {
             if !model.past.isEmpty || model.pastFailed {
                 Section {
                     if model.pastFailed {
-                        ErrorBanner(message: "Couldn't load past competitions.") { Task { await model.refresh() } }
+                        ErrorBanner(message: "Couldn't load past rounds.") { Task { await model.refresh() } }
                             .detailRow()
                     }
                     ForEach(model.past) { past in
@@ -209,7 +211,7 @@ struct GroupDetailView: View {
                         .detailRow(vertical: Spacing.xxs)
                     }
                 } header: {
-                    sectionHeader("Past competitions")
+                    sectionHeader("Past rounds")
                 }
             }
         }
@@ -385,7 +387,7 @@ struct GroupDetailView: View {
                 CompetitionCard(competition: competition, podium: model.podium)
             }
         } else {
-            StartCompetitionCard { isCompetitionFormPresented = true }
+            NextRoundCard()
         }
     }
 
@@ -471,6 +473,9 @@ struct GroupDetailView: View {
                         Label("Invite friends", systemImage: "square.and.arrow.up")
                     }
                     if model.isOwner {
+                        Button("Prize and rounds", systemImage: "gift") {
+                            isSettingsPresented = true
+                        }
                         Button("New invite code", systemImage: "arrow.triangle.2.circlepath") {
                             isNewCodeConfirmationPresented = true
                         }
@@ -490,7 +495,7 @@ struct GroupDetailView: View {
 
     private var leaveMessage: String {
         guard let crew = model.crew else { return "" }
-        if crew.members.count <= 1 { return "You're the last member, so the crew and its competitions will be deleted." }
+        if crew.members.count <= 1 { return "You're the last member, so the crew and its rounds will be deleted." }
         if model.isOwner { return "Ownership passes to the member who's been here longest. You can rejoin with the invite code." }
         return "You can rejoin with the invite code."
     }
@@ -574,7 +579,7 @@ struct SplitRow: View {
     }
 }
 
-/// An ended competition with its winner(s) and prize.
+/// An ended round with its winner(s) and prize.
 struct PastCompetitionRow: View {
     let past: PastCompetition
 
@@ -599,7 +604,7 @@ struct PastCompetitionRow: View {
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
                     .lineLimit(2)
-                Text("\(past.competition.prizeText) · \(past.competition.endsAt.formatted(.dateTime.day().month(.abbreviated)))")
+                Text("\(past.competition.prizeLabel) · \(past.competition.endsAt.formatted(.dateTime.day().month(.abbreviated)))")
                     .textStyle(.caption)
                     .foregroundStyle(.foamMuted)
                     .lineLimit(2)
@@ -643,7 +648,7 @@ private extension View {
     .preferredColorScheme(.dark)
 }
 
-#Preview("No competition") {
+#Preview("Between rounds") {
     @Previewable @Namespace var zoom
     let environment = AppEnvironment.mock(competitions: MockCompetitionService(current: nil, past: []))
     NavigationStack {

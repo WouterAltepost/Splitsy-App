@@ -356,7 +356,7 @@ private struct PreviewControls: View {
         VStack(spacing: Spacing.s) {
             Spacer()
             if model.barChoice == .notAtBar {
-                Label("Not at a bar: this scan won't count for competitions.", systemImage: "info.circle")
+                Label("Not at a bar: this scan won't count for the leaderboard.", systemImage: "info.circle")
                     .textStyle(.callout)
                     .foregroundStyle(.foam)
                     .padding(Spacing.s)

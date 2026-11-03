@@ -14,8 +14,6 @@ final class LeaderboardModel {
     /// Members who just moved up, for a short gold pulse on their row.
     private(set) var risers: Set<UUID> = []
     var celebration: PastCompetition?
-    var actionError: String?
-    private(set) var isDeleted = false
 
     let me: UUID
     private let service: any CompetitionService
@@ -36,9 +34,6 @@ final class LeaderboardModel {
         let onPodium = Set(podium.map(\.id))
         return standings.filter { !onPodium.contains($0.id) }
     }
-
-    var canEdit: Bool { competition.isEditable(by: me) }
-    var canDelete: Bool { competition.createdBy == me }
 
     func load() async {
         do {
@@ -128,37 +123,16 @@ final class LeaderboardModel {
         store.markCelebrationSeen(for: competition.id)
         celebration = nil
     }
-
-    // MARK: Creator actions
-
-    func edited(_ competition: Competition) {
-        self.competition = competition
-        Task { await load() }
-    }
-
-    func delete() async {
-        do {
-            try await service.delete(id: competition.id)
-            isDeleted = true
-        } catch {
-            actionError = error.errorDescription
-        }
-    }
 }
 
 /// Podium for the top 3, then everyone else. Your row is highlighted, unqualified rows are dimmed,
 /// and rows reorder live as crew mates scan.
 struct LeaderboardView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var model: LeaderboardModel
-    @State private var isEditPresented = false
-    @State private var isDeleteConfirmationPresented = false
-    private let environment: AppEnvironment
 
     init(competition: Competition, me: UUID, environment: AppEnvironment) {
-        self.environment = environment
         _model = State(initialValue: LeaderboardModel(
             competition: competition, me: me, service: environment.competitions,
             groups: environment.groups, store: environment.store
@@ -179,33 +153,12 @@ struct LeaderboardView: View {
         .screenBackground()
         .navigationTitle(model.competition.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { toolbar }
         .task { await model.load() }
         .task { await model.followLive() }
         .refreshable { await model.load() }
-        .onChange(of: model.isDeleted) { _, deleted in
-            if deleted { dismiss() }
-        }
-        .sheet(isPresented: $isEditPresented) {
-            CompetitionFormSheet(model: CompetitionFormModel(mode: .edit(model.competition), service: environment.competitions)) { saved in
-                isEditPresented = false
-                model.edited(saved)
-            }
-        }
         .fullScreenCover(item: $model.celebration) { past in
             WinnerCelebrationView(past: past, me: model.me) { model.celebrationDismissed() }
         }
-        .confirmationDialog("Delete this competition?", isPresented: $isDeleteConfirmationPresented, titleVisibility: .visible) {
-            Button("Delete competition", role: .destructive) { Task { await model.delete() } }
-        } message: {
-            Text("The leaderboard goes for everyone. Scans stay.")
-        }
-        .alert("Something went wrong", isPresented: Binding(get: { model.actionError != nil }, set: { if !$0 { model.actionError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(model.actionError ?? "")
-        }
-        .sensoryFeedback(Haptics.error, trigger: model.actionError) { _, new in new != nil }
     }
 
     @ViewBuilder
@@ -229,7 +182,7 @@ struct LeaderboardView: View {
                         Text(model.competition.status() == .upcoming ? "Not started yet" : "No counted splits yet")
                             .textStyle(.headline)
                             .foregroundStyle(.foam)
-                        Text("Scored scans at a bar during the competition count. The best split of each night goes on the board.")
+                        Text("Scored scans at a bar during the round count. The best split of each night goes on the board.")
                             .textStyle(.callout)
                             .foregroundStyle(.foamMuted)
                     }
@@ -262,27 +215,6 @@ struct LeaderboardView: View {
         return Text("Score: the average of each member's best \(c.topN) nights, using the best split of each night. \(c.minNights == 1 ? "1 night" : "\(c.minNights) nights") to qualify. Only scored scans at a bar count.")
             .textStyle(.caption)
             .foregroundStyle(.foamMuted)
-    }
-
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        if model.canEdit || model.canDelete {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    if model.canEdit {
-                        Button("Edit", systemImage: "pencil") { isEditPresented = true }
-                    }
-                    if model.canDelete {
-                        Button("Delete competition", systemImage: "trash", role: .destructive) {
-                            isDeleteConfirmationPresented = true
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .accessibilityLabel("Competition options")
-            }
-        }
     }
 }
 
@@ -319,7 +251,7 @@ struct CompetitionHeaderCard: View {
                                 .textStyle(.caption)
                                 .foregroundStyle(.foamMuted)
                                 .textCase(.uppercase)
-                            Text(competition.prizeText)
+                            Text(competition.prizeLabel)
                                 .textStyle(.body)
                                 .foregroundStyle(.foam)
                         }

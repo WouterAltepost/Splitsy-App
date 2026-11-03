@@ -10,7 +10,7 @@ import SwiftUI
 /// Values: `gallery`, `debug`, `scan`, `scanViewfinder` (the camera frame, with a sample photo as the feed), `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
-/// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `createCrew`, `joinCode`, `competitionForm`, `leaderboard`, `memberScans`, `winner`,
+/// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `createCrew`, `joinCode`, `crewSettings`, `leaderboard`, `memberScans`, `winner`,
 /// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`,
 /// `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
@@ -23,7 +23,7 @@ enum DebugLaunchScreen: String {
     case map, mapDenied, barSheet, barSheetEmpty, addBar
     case barSheetRated, ratePicker, bestPours
     case scanResult, scanPerfect, scanAnalysing, scanCooldown, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
-    case groups, groupsEmpty, groupDetail, groupDetailQuiet, createCrew, joinCode, competitionForm, leaderboard, memberScans, winner
+    case groups, groupsEmpty, groupDetail, groupDetailQuiet, createCrew, joinCode, crewSettings, leaderboard, memberScans, winner
     case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
     case settings, editProfile, about, deleteAccount, houseRules, mapClustered
 
@@ -230,16 +230,14 @@ private struct DebugLaunchScreenHost: View {
                 .sheet(isPresented: .constant(true)) {
                     JoinCrewSheet(model: JoinCrewModel(groups: mock.groups)) { _ in }
                 }
-        case .competitionForm:
+        case .crewSettings:
             Color.stout.ignoresSafeArea()
                 .sheet(isPresented: .constant(true)) {
-                    CompetitionFormSheet(model: {
-                        let model = CompetitionFormModel(mode: .create(crewId: Crew.sample.id), service: MockCompetitionService(current: nil))
-                        model.title = "October Split-off"
-                        model.prize = "Loser buys the first round"
-                        model.showsAdvanced = true
+                    CrewSettingsSheet(model: {
+                        let model = CrewSettingsModel(crew: .sample, groups: mock.groups)
+                        model.roundLength = .week
                         return model
-                    }()) { _ in }
+                    }()) {}
                 }
         case .leaderboard:
             NavigationStack {

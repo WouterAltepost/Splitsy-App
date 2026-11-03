@@ -4,38 +4,23 @@ import Supabase
 nonisolated enum CompetitionServiceError: LocalizedError, Equatable {
     case network
     case notMember
-    /// The crew already has an active or upcoming competition.
-    case alreadyActive
-    case startsInPast
-    case endsBeforeStart
-    /// A field failed a check (title, prize, `top_n`, `min_nights`).
-    case invalid
-    /// Not the creator, or the competition already started.
-    case notAllowed
     case unknown(String)
 
     var errorDescription: String? {
         switch self {
         case .network: "You're offline. Check your connection and try again."
         case .notMember: "You're no longer in this crew."
-        case .alreadyActive: "This crew already has a competition running. Wait for it to end first."
-        case .startsInPast: "The start can't be in the past."
-        case .endsBeforeStart: "The end has to come after the start."
-        case .invalid: "Check the title, prize and nights, then try again."
-        case .notAllowed: "Only the creator can change this, and only before it starts."
         case .unknown(let message): message
         }
     }
 }
 
-/// Competitions, their standings and the scans that counted.
+/// A crew's rounds (`competitions` rows), their standings and the scans that counted. The server starts and
+/// names rounds; the app only reads them.
 protocol CompetitionService: AnyObject {
-    func create(_ competition: NewCompetition) async throws(CompetitionServiceError) -> Competition
-    func update(id: UUID, _ update: CompetitionUpdate) async throws(CompetitionServiceError) -> Competition
-    func delete(id: UUID) async throws(CompetitionServiceError)
-    /// The crew's active or upcoming competition.
+    /// The crew's running round, started first if one was due (`ensure_current_round`).
     func current(crewId: UUID) async throws(CompetitionServiceError) -> Competition?
-    /// Ended competitions with their winners, newest first.
+    /// Ended rounds with their winners, newest first.
     func past(crewId: UUID) async throws(CompetitionServiceError) -> [PastCompetition]
     func standings(competitionId: UUID) async throws(CompetitionServiceError) -> [Standing]
     /// A member's scans that counted: scored, at a bar, inside the window. Newest first.
@@ -49,59 +34,9 @@ final class LiveCompetitionService: CompetitionService {
         self.client = client
     }
 
-    func create(_ competition: NewCompetition) async throws(CompetitionServiceError) -> Competition {
-        do {
-            return try await client.rpc("create_competition", params: competition).execute().value
-        } catch {
-            throw Self.map(error)
-        }
-    }
-
-    func update(id: UUID, _ update: CompetitionUpdate) async throws(CompetitionServiceError) -> Competition {
-        do {
-            // RLS filters out a forbidden update without an error, so ask for the row back to tell.
-            let rows: [Competition] = try await client.from("competitions")
-                .update(update)
-                .eq("id", value: id)
-                .select()
-                .execute()
-                .value
-            guard let row = rows.first else { throw CompetitionServiceError.notAllowed }
-            return row
-        } catch let error as CompetitionServiceError {
-            throw error
-        } catch {
-            throw Self.map(error)
-        }
-    }
-
-    func delete(id: UUID) async throws(CompetitionServiceError) {
-        do {
-            let rows: [Competition] = try await client.from("competitions")
-                .delete()
-                .eq("id", value: id)
-                .select()
-                .execute()
-                .value
-            if rows.isEmpty { throw CompetitionServiceError.notAllowed }
-        } catch let error as CompetitionServiceError {
-            throw error
-        } catch {
-            throw Self.map(error)
-        }
-    }
-
     func current(crewId: UUID) async throws(CompetitionServiceError) -> Competition? {
         do {
-            let rows: [Competition] = try await client.from("competitions")
-                .select()
-                .eq("group_id", value: crewId)
-                .gt("ends_at", value: ISO8601DateFormatter().string(from: .now))
-                .order("starts_at")
-                .limit(1)
-                .execute()
-                .value
-            return rows.first
+            return try await client.rpc("ensure_current_round", params: PastParams(forGroup: crewId)).execute().value
         } catch {
             throw Self.map(error)
         }
@@ -142,6 +77,7 @@ final class LiveCompetitionService: CompetitionService {
         }
     }
 
+    /// `for_group`, for `ensure_current_round` and `group_past_competitions`.
     private nonisolated struct PastParams: Encodable, Sendable {
         let forGroup: UUID
 
@@ -163,23 +99,14 @@ final class LiveCompetitionService: CompetitionService {
         if let postgrest = error as? PostgrestError {
             switch postgrest.message {
             case "not_a_member": return .notMember
-            case "competition_already_active": return .alreadyActive
-            case "starts_in_past": return .startsInPast
-            case "ends_before_start": return .endsBeforeStart
-            case "invalid_top_n", "invalid_min_nights", "invalid_competition", "profile_required": return .invalid
-            default:
-                // A direct update that breaks a check or overlaps another competition.
-                if postgrest.code == "23514" { return .invalid }
-                if postgrest.code == "23P01" { return .alreadyActive }
-                if postgrest.code == "42501" { return .notAllowed }
-                return .unknown(postgrest.message)
+            default: return .unknown(postgrest.message)
             }
         }
         return .unknown(error.localizedDescription)
     }
 }
 
-/// For previews and tests. Keeps one current competition and a fixed set of past ones.
+/// For previews and tests. Keeps one running round and a fixed set of past ones.
 final class MockCompetitionService: CompetitionService {
     var currentCompetition: Competition?
     var pastCompetitions: [PastCompetition]
@@ -202,36 +129,6 @@ final class MockCompetitionService: CompetitionService {
         self.scans = scans
         self.latency = latency
         self.failure = failure
-    }
-
-    func create(_ competition: NewCompetition) async throws(CompetitionServiceError) -> Competition {
-        try await simulate()
-        if let currentCompetition, currentCompetition.endsAt > .now { throw .alreadyActive }
-        let created = Competition(
-            id: UUID(), groupId: competition.groupId, title: competition.title, prizeText: competition.prizeText,
-            startsAt: competition.startsAt ?? .now, endsAt: competition.endsAt, topN: competition.topN,
-            minNights: competition.minNights, createdBy: Profile.sample.id, createdAt: .now
-        )
-        currentCompetition = created
-        return created
-    }
-
-    func update(id: UUID, _ update: CompetitionUpdate) async throws(CompetitionServiceError) -> Competition {
-        try await simulate()
-        guard var competition = currentCompetition, competition.id == id else { throw .notAllowed }
-        competition.title = update.title
-        competition.prizeText = update.prizeText
-        competition.startsAt = update.startsAt
-        competition.endsAt = update.endsAt
-        competition.topN = update.topN
-        competition.minNights = update.minNights
-        currentCompetition = competition
-        return competition
-    }
-
-    func delete(id: UUID) async throws(CompetitionServiceError) {
-        try await simulate()
-        if currentCompetition?.id == id { currentCompetition = nil }
     }
 
     func current(crewId: UUID) async throws(CompetitionServiceError) -> Competition? {

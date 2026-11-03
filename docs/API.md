@@ -1,6 +1,6 @@
 # Splitsy backend API reference
 
-What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan), phase 05 (`group_past_competitions`, Realtime use), phase 06 (events: start check, queries, Realtime use) and phase 07 (`delete-account`, account-deletion trigger). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
+What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan), phase 05 (`group_past_competitions`, Realtime use), phase 06 (events: start check, queries, Realtime use), phase 07 (`delete-account`, account-deletion trigger) and feedback round 1 (crew rounds, 2026-11-03). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
 
 - Schema and policies: `supabase/migrations/`
 - Tests: `supabase/tests/` (run with `supabase test db`)
@@ -88,10 +88,10 @@ Internal to the import pipeline (OpenStreetMap places and their research verdict
 
 ### `groups`
 
-`id, name (1–30), emoji, invite_code (6 chars), created_by, created_at`
+`id, name (1–30), emoji, invite_code (6 chars), created_by, created_at, prize_text (null or 1–140), round_length ('week'|'two_weeks'|'month', default 'month')`
 
 - **Read:** members only.
-- **Write:** RPCs only.
+- **Write:** RPCs only (`update_crew_settings` for the prize and round length, owner only).
 
 ### `group_members`
 
@@ -103,20 +103,20 @@ Internal to the import pipeline (OpenStreetMap places and their research verdict
 
 ### `competitions`
 
-`id, group_id, title (1–60), prize_text (1–140), starts_at, ends_at, top_n (1–10), min_nights (1..top_n), created_by, created_at`
+`id, group_id, title (1–60), prize_text (null or 1–140), starts_at, ends_at, top_n (1–10), min_nights (1..top_n), created_by, created_at, round_number`
+
+Since feedback round 1 (migration `20261103120000_crew_rounds.sql`) every row is a **round** of its crew. A crew always has one running round; the server starts rounds back to back (`ensure_current_round`, `ensure_my_rounds`, `create_group`) and names them "Round N" (`round_number` is unique per crew; older rows keep their own title and `created_by`; new rounds have `created_by = null`). Rules per crew `round_length`: week = 7 days, best 3 nights, 1 to qualify; two_weeks = 14 days, 4 / 2; month = 1 calendar month, 5 / 3. A period in which no current member made a counted scan is skipped, not stored.
 
 | Op | Who | Columns |
 |---|---|---|
 | select | group members | all |
-| insert | — | use `create_competition` |
-| update | creator, only while `starts_at > now()` (the new `starts_at` must also be in the future) | `title, prize_text, starts_at, ends_at, top_n, min_nights` |
-| delete | creator | — |
+| insert, update, delete | — (rounds are the server's) | — |
 
 - **Status is computed from time** (there is no status column):
   - upcoming: `now < starts_at`
   - active: `starts_at <= now < ends_at`
   - ended: `now >= ends_at`
-- **Active or upcoming** for a group: `group_id = X and ends_at > now()` (at most one row).
+- **Running** round for a group: `group_id = X and ends_at > now()` (at most one row). Call `ensure_current_round` to get it, so a due round is started first.
 - **Past:** `ends_at <= now()`, ordered by `ends_at desc`.
 
 ### `events`
@@ -147,7 +147,7 @@ Internal to the import pipeline (OpenStreetMap places and their research verdict
 
 ### Useful direct queries (PostgREST)
 
-- **My groups with members and the current competition:**
+- **My groups with members and the running round** (call `ensure_my_rounds` first):
   `groups?select=*,group_members(user_id,role,joined_at,profiles(*)),competitions(*)`, filtering `competitions.ends_at > now` client-side or with `competitions.ends_at=gt.<iso>`. RLS returns only your groups.
 - **Recent splits for a group:**
   - `scans?select=*,profiles(*),bars(name)&status=eq.scored&user_id=in.(<member ids>)&order=created_at.desc&limit=30`
@@ -166,10 +166,15 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 
 ### Groups
 
-#### `create_group(name text, emoji text) → groups` (one object)
+#### `create_group(name text, emoji text, prize_text text = null, round_length text = 'month') → groups` (one object)
 
-- Creates the group with a fresh invite code. The caller becomes the owner.
-- Errors: `profile_required`, `invalid_group_name` (1–30 after trimming), `invalid_emoji`.
+- Creates the group with a fresh invite code and starts round 1. The caller becomes the owner. An empty prize is stored as null.
+- Errors: `profile_required`, `invalid_group_name` (1–30 after trimming), `invalid_emoji`, `invalid_prize` (over 140), `invalid_round_length`.
+
+#### `update_crew_settings(for_group uuid, prize_text text, round_length text) → groups` (one object)
+
+- Owner only. An empty prize clears it. The prize also changes on the running round; the new length applies from the next round.
+- Errors: `profile_required`, `not_a_member`, `not_group_owner`, `invalid_prize`, `invalid_round_length`.
 
 #### `group_preview_by_code(code text) → [{ id, name, emoji, member_count, is_member }]`
 
@@ -247,11 +252,16 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 
 ### Competitions
 
-#### `create_competition(group_id, title, prize_text, ends_at, starts_at = now(), top_n = 5, min_nights = 3) → competitions` (one object)
+`create_competition` was removed in feedback round 1: crews no longer start competitions by hand.
 
-- Pass parameters by name. `starts_at`, `top_n` and `min_nights` are optional.
-- Fails if the group already has a competition with `ends_at > now()` (active or upcoming).
-- Errors: `not_a_member`, `profile_required`, `starts_in_past` (more than 5 minutes ago), `ends_before_start`, `invalid_top_n`, `invalid_min_nights`, `competition_already_active`, `invalid_competition` (another check failed, for example title or prize length).
+#### `ensure_current_round(for_group uuid) → competitions` (one object)
+
+- Any member. Returns the crew's running round, after starting every round that was due (back to back from the last one, skipping periods without counted scans). Without a scheduled job, this is how rounds roll over.
+- Errors: `not_a_member`.
+
+#### `ensure_my_rounds() → void`
+
+- Does the same for all of the caller's crews. The app calls it before loading the crew list.
 
 #### `competition_standings(competition_id uuid) → [row]`
 
@@ -275,7 +285,7 @@ One row per **current** group member, including members with 0 nights. Ordered b
 
 #### `group_past_competitions(for_group uuid) → [competitions columns + winners]`
 
-- The group's **ended** competitions (`ends_at <= now()`), newest first, at most 20. For the "Past competitions" list.
+- The group's **ended** rounds (`ends_at <= now()`), newest first, at most 20, each with its `round_number`. For the "Past rounds" list.
 - `winners` is a JSON array of the rank-1 rows of `competition_standings`: `[{ user_id, username, display_name, avatar_color, average, qualified }]`. An exact tie gives several; nobody with a counted night gives `[]`.
 - Same rules as the standings, so only **current** members can be winners: if a winner leaves the crew, the best remaining member shows instead.
 - The parameter is `for_group` (not `group_id`, which is an output column).
@@ -346,7 +356,7 @@ Request:
 1. Removes every object under `scans/<user_id>/` in Storage (the auth user can't be deleted while it owns objects).
 2. Deletes the auth user (`auth.admin.deleteUser`). Everything else follows by cascade:
    - `profiles` → `scans`, `group_members` (owner transfer and empty-crew deletion by `group_members_after_delete`), `event_rsvps`, `bar_ratings` (bar aggregates updated by trigger);
-   - trigger `profiles_before_delete` (phase 07) first deletes the user's competitions with `ends_at > now()` and events with `starts_at > now()`; older ones keep `created_by = null`;
+   - trigger `profiles_before_delete` first deletes the user's events with `starts_at > now()`; older ones keep `created_by = null`. (Until feedback round 1 it also deleted their unfinished competitions; rounds now belong to the crew and stay.)
    - `bars.created_by` becomes null.
 
 | Status | Body | Meaning |
@@ -433,7 +443,7 @@ After every refetch the app re-syncs the local reminders (`EventReminders.sync`)
 
 | Change | Why |
 |---|---|
-| Trigger `profiles_before_delete`: an account's unfinished competitions and not-yet-started plans are deleted with it | With `created_by = null` nobody could edit, cancel or delete them (Wouter's call, phase 07). |
+| Trigger `profiles_before_delete`: an account's not-yet-started plans are deleted with it | With `created_by = null` nobody could edit, cancel or delete them (Wouter's call, phase 07). Unfinished competitions were deleted too until feedback round 1; rounds now belong to the crew. |
 
 ### Phase 06 deviations
 

@@ -10,6 +10,8 @@ nonisolated enum GroupServiceError: LocalizedError, Equatable {
     case crewFull
     case notMember
     case notOwner
+    /// `invalid_prize` or `invalid_round_length`.
+    case invalidSettings
     case unknown(String)
 
     var errorDescription: String? {
@@ -21,6 +23,7 @@ nonisolated enum GroupServiceError: LocalizedError, Equatable {
         case .crewFull: "That crew is full (\(Crew.maxMembers) members)."
         case .notMember: "You're no longer in this crew."
         case .notOwner: "Only the crew's owner can do that."
+        case .invalidSettings: "Keep the prize under 140 characters and pick a round length."
         case .unknown(let message): message
         }
     }
@@ -36,11 +39,15 @@ nonisolated enum CrewLiveEvent: Equatable, Sendable {
 
 /// Crews: create, join by code, leave, members, recent splits and live updates.
 protocol GroupService: AnyObject {
-    /// Your crews with members and their active or upcoming competition. RLS returns only your crews.
+    /// Your crews with members and their running round, after starting any round that was due.
+    /// RLS returns only your crews.
     func myCrews() async throws(GroupServiceError) -> [Crew]
     /// `nil` when you're not (or no longer) a member.
     func crew(id: UUID) async throws(GroupServiceError) -> Crew?
-    func createCrew(name: String, emoji: String) async throws(GroupServiceError) -> Crew
+    /// Also starts the crew's first round. An empty prize means none.
+    func createCrew(name: String, emoji: String, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) -> Crew
+    /// Owner only. The prize also changes on the running round; the length applies from the next round.
+    func updateSettings(crewId: UUID, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError)
     /// `nil` when no crew has that code.
     func preview(code: String) async throws(GroupServiceError) -> CrewPreview?
     /// Idempotent: joining a crew you're already in just returns it.
@@ -58,7 +65,7 @@ protocol GroupService: AnyObject {
 final class LiveGroupService: GroupService {
     private let client: SupabaseClient
 
-    /// Members with profiles, plus only the competition that hasn't ended yet.
+    /// Members with profiles, plus only the round that hasn't ended yet.
     private static let crewSelect = "*, group_members(user_id, role, joined_at, profiles(*)), competitions(*)"
 
     init(client: SupabaseClient) {
@@ -67,6 +74,8 @@ final class LiveGroupService: GroupService {
 
     func myCrews() async throws(GroupServiceError) -> [Crew] {
         do {
+            // Rounds start on demand: make sure every crew in the list has its running round.
+            try await client.rpc("ensure_my_rounds").execute()
             return try await client.from("groups")
                 .select(Self.crewSelect)
                 .gt("competitions.ends_at", value: Self.nowString())
@@ -93,9 +102,19 @@ final class LiveGroupService: GroupService {
         }
     }
 
-    func createCrew(name: String, emoji: String) async throws(GroupServiceError) -> Crew {
+    func createCrew(name: String, emoji: String, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) -> Crew {
         do {
-            return try await client.rpc("create_group", params: CreateParams(name: name, emoji: emoji)).execute().value
+            let params = CreateParams(name: name, emoji: emoji, prizeText: prizeText, roundLength: roundLength)
+            return try await client.rpc("create_group", params: params).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func updateSettings(crewId: UUID, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) {
+        do {
+            let params = SettingsParams(forGroup: crewId, prizeText: prizeText ?? "", roundLength: roundLength)
+            try await client.rpc("update_crew_settings", params: params).execute()
         } catch {
             throw Self.map(error)
         }
@@ -220,10 +239,27 @@ final class LiveGroupService: GroupService {
     private nonisolated struct CreateParams: Encodable, Sendable {
         let name: String
         let emoji: String
+        let prizeText: String?
+        let roundLength: RoundLength
 
         enum CodingKeys: String, CodingKey {
             case name
             case emoji
+            case prizeText = "prize_text"
+            case roundLength = "round_length"
+        }
+    }
+
+    private nonisolated struct SettingsParams: Encodable, Sendable {
+        let forGroup: UUID
+        /// Empty clears the prize.
+        let prizeText: String
+        let roundLength: RoundLength
+
+        enum CodingKeys: String, CodingKey {
+            case forGroup = "for_group"
+            case prizeText = "prize_text"
+            case roundLength = "round_length"
         }
     }
 
@@ -267,6 +303,7 @@ final class LiveGroupService: GroupService {
             case "group_full": return .crewFull
             case "not_a_member": return .notMember
             case "not_group_owner", "cannot_remove_self": return .notOwner
+            case "invalid_prize", "invalid_round_length": return .invalidSettings
             case "member_not_found": return .unknown("That person already left the crew.")
             default: return .unknown(postgrest.message)
             }
@@ -315,15 +352,33 @@ final class MockGroupService: GroupService {
         return crews.first { $0.id == id }
     }
 
-    func createCrew(name: String, emoji: String) async throws(GroupServiceError) -> Crew {
+    func createCrew(name: String, emoji: String, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) -> Crew {
         try await simulate()
         guard Validation.isValidCrewName(name), !emoji.isEmpty else { throw .invalidCrew }
+        let prize = prizeText.map(Validation.trimmed).flatMap { $0.isEmpty ? nil : $0 }
+        if let prize, prize.count > 140 { throw .invalidSettings }
+        let id = UUID()
         let crew = Crew(
-            id: UUID(), name: Validation.trimmed(name), emoji: emoji, inviteCode: "N3WCRW", createdBy: me.id, createdAt: .now,
-            members: [CrewMember(userId: me.id, role: .owner, joinedAt: .now, profile: me)]
+            id: id, name: Validation.trimmed(name), emoji: emoji, inviteCode: "N3WCRW", createdBy: me.id, createdAt: .now,
+            prizeText: prize, roundLength: roundLength,
+            members: [CrewMember(userId: me.id, role: .owner, joinedAt: .now, profile: me)],
+            competitions: [Competition.firstRound(crewId: id, prizeText: prize, length: roundLength)]
         )
         crews.insert(crew, at: 0)
         return crew
+    }
+
+    func updateSettings(crewId: UUID, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) {
+        try await simulate()
+        guard let index = crews.firstIndex(where: { $0.id == crewId }) else { throw .notMember }
+        guard crews[index].isOwner(me.id) else { throw .notOwner }
+        let prize = prizeText.map(Validation.trimmed).flatMap { $0.isEmpty ? nil : $0 }
+        if let prize, prize.count > 140 { throw .invalidSettings }
+        crews[index].prizeText = prize
+        crews[index].roundLength = roundLength
+        for round in crews[index].competitions.indices where crews[index].competitions[round].endsAt > .now {
+            crews[index].competitions[round].prizeText = prize
+        }
     }
 
     func preview(code: String) async throws(GroupServiceError) -> CrewPreview? {
@@ -365,7 +420,8 @@ final class MockGroupService: GroupService {
         let old = crews[index]
         crews[index] = Crew(
             id: old.id, name: old.name, emoji: old.emoji, inviteCode: code, createdBy: old.createdBy,
-            createdAt: old.createdAt, members: old.members, competitions: old.competitions
+            createdAt: old.createdAt, prizeText: old.prizeText, roundLength: old.roundLength,
+            members: old.members, competitions: old.competitions
         )
         return code
     }

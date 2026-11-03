@@ -4,6 +4,8 @@ import SwiftUI
 final class CreateCrewModel {
     var name = ""
     var emoji = Crew.emojiChoices[0]
+    var prize = ""
+    var roundLength = RoundLength.month
     private(set) var isSaving = false
     private(set) var errorMessage: String?
     private(set) var created: Crew?
@@ -14,7 +16,7 @@ final class CreateCrewModel {
         self.groups = groups
     }
 
-    var canSave: Bool { Validation.isValidCrewName(name) && !isSaving }
+    var canSave: Bool { Validation.isValidCrewName(name) && RoundSettingsFields.isValidPrize(prize) && !isSaving }
 
     var nameStatus: FieldStatus {
         let count = Validation.trimmed(name).count
@@ -30,14 +32,19 @@ final class CreateCrewModel {
         errorMessage = nil
         defer { isSaving = false }
         do {
-            created = try await groups.createCrew(name: Validation.trimmed(name), emoji: emoji)
+            let trimmedPrize = Validation.trimmed(prize)
+            created = try await groups.createCrew(
+                name: Validation.trimmed(name), emoji: emoji,
+                prizeText: trimmedPrize.isEmpty ? nil : trimmedPrize, roundLength: roundLength
+            )
         } catch {
             errorMessage = error.errorDescription
         }
     }
 }
 
-/// Name and emoji for a new crew. The creator becomes its owner.
+/// Name, emoji, prize and round length for a new crew. The creator becomes its owner, and round 1 starts
+/// right away: the crew is its own competition.
 struct CreateCrewSheet: View {
     @State var model: CreateCrewModel
     let onCreated: (Crew) -> Void
@@ -84,6 +91,8 @@ struct CreateCrewSheet: View {
                             }
                         }
                     }
+
+                    RoundSettingsFields(prize: $model.prize, roundLength: $model.roundLength)
 
                     if let message = model.errorMessage {
                         ErrorBanner(message: message)

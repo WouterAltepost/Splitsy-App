@@ -67,7 +67,7 @@ struct WinnerCelebrationView: View {
                                     .textStyle(.caption)
                                     .foregroundStyle(.foamMuted)
                                     .textCase(.uppercase)
-                                Text(past.competition.prizeText)
+                                Text(past.competition.prizeLabel)
                                     .textStyle(.headline)
                                     .foregroundStyle(.foam)
                             }

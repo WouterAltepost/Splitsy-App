@@ -52,7 +52,7 @@ struct LocationPrimerView: View {
 
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     PrimerReason(systemImage: "map", title: "Bars around you", message: "See where your crew splits the G nearby.")
-                    PrimerReason(systemImage: "mappin.and.ellipse", title: "Checking you're at the bar", message: "Scans at a bar count for your crew's competition.")
+                    PrimerReason(systemImage: "mappin.and.ellipse", title: "Checking you're at the bar", message: "Scans at a bar count for your crew's leaderboard.")
                     PrimerReason(systemImage: "lock", title: "Only while you use the app", message: "Never in the background, never shared on a map.")
                 }
             }

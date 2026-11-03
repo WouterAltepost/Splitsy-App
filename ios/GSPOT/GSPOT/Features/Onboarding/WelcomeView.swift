@@ -71,7 +71,7 @@ private struct WelcomeSplitPage: View {
     }
 }
 
-/// Page 2: crews compete on the quality of their splits, with a deadline and a prize.
+/// Page 2: crews compete on the quality of their splits, in rounds with a prize.
 private struct WelcomeCrewPage: View {
     let isActive: Bool
 
@@ -88,7 +88,7 @@ private struct WelcomeCrewPage: View {
     var body: some View {
         WelcomePage(
             title: "Crews, not crowds",
-            message: "Start a private crew, set a deadline and a prize, and see who splits it best. House rule: one scan per pint.",
+            message: "Start a private crew, pick a prize, and see who splits it best each round. House rule: one scan per pint.",
             showsText: visibleRows > 0
         ) {
             Card {

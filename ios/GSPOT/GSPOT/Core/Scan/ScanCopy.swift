@@ -36,5 +36,5 @@ nonisolated enum ScanCopy {
     }
 
     /// "Didn't count" note for scans away from a bar.
-    static let notAtBar = "Didn't count for competitions (not at a bar)"
+    static let notAtBar = "Didn't count for the leaderboard (not at a bar)"
 }

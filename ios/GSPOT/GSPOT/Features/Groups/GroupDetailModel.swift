@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// One crew: members, the current competition with its top 3, recent splits and past winners.
-/// Follows Realtime while the screen is open and refetches when the competition starts or ends.
+/// One crew: members, the running round with its top 3, recent splits and past winners.
+/// Follows Realtime while the screen is open and refetches when a round ends (the server then starts the next).
 @Observable @MainActor
 final class GroupDetailModel {
     enum State: Equatable {
@@ -218,10 +218,8 @@ final class GroupDetailModel {
         }
     }
 
-    /// After the competition sheet saved.
-    func competitionSaved(_ saved: Competition) {
-        competition = saved
-        standings = []
+    /// After the owner changed the prize or the round length.
+    func settingsSaved() {
         Task { await refresh() }
     }
 }
