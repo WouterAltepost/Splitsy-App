@@ -12,7 +12,7 @@ import SwiftUI
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
 /// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `crewInfo`, `crewPlans`, `createCrew`, `joinCode`, `crewSettings`, `leaderboard`, `memberScans`, `winner`,
 /// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`,
-/// `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster).
+/// `profileInsights`, `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
@@ -25,7 +25,7 @@ enum DebugLaunchScreen: String {
     case scanResult, scanPerfect, scanAnalysing, scanCooldown, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
     case groups, groupsEmpty, groupDetail, groupDetailQuiet, crewInfo, crewPlans, createCrew, joinCode, crewSettings, leaderboard, memberScans, winner
     case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
-    case settings, editProfile, about, deleteAccount, houseRules, mapClustered
+    case profileInsights, settings, editProfile, about, deleteAccount, houseRules, mapClustered
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -103,6 +103,8 @@ private struct DebugLaunchScreenHost: View {
         case .profile:
             MainTabView(profile: .sample, initialTab: .profile)
                 .task { await session?.run() }
+        case .profileInsights:
+            DebugProfileInsights(environment: mock)
         case .settings:
             NavigationStack { SettingsView(profile: .sample) }
         case .editProfile:
@@ -345,5 +347,24 @@ private struct DebugCrewPlans: View {
     var body: some View {
         CrewPlansSheet(events: events, members: Crew.sample.sortedMembers, me: Profile.sample.id) { _ in }
             .task { await events.load() }
+    }
+}
+
+/// The profile charts and "Your bars" on their own, below the fold of the profile.
+private struct DebugProfileInsights: View {
+    @State private var model: ProfileInsightsModel
+
+    init(environment: AppEnvironment) {
+        _model = State(initialValue: ProfileInsightsModel(profiles: environment.profiles, userId: Profile.sample.id))
+    }
+
+    var body: some View {
+        ScrollView {
+            ProfileInsightsSection(model: model)
+                .padding(.horizontal, Spacing.screen)
+                .padding(.vertical, Spacing.l)
+        }
+        .screenBackground()
+        .task { await model.load() }
     }
 }

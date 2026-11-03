@@ -29,7 +29,7 @@ final class ProfileStatsModel {
     }
 }
 
-/// Personal best, perfect splits, recent average and splits scored (SPEC 4.7). About quality, never pint counts.
+/// Average over all splits, personal best, perfect splits and bars (SPEC 4.7). About quality, never pint counts.
 struct ProfileStatsCard: View {
     let model: ProfileStatsModel
 
@@ -87,17 +87,17 @@ struct ProfileStatsCard: View {
     private func grid(_ stats: ProfileStats) -> some View {
             LazyVGrid(columns: columns, spacing: Spacing.xs) {
                 StatTile(
+                    value: (stats.allTimeAverage ?? stats.recentAverage).map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? "–",
+                    label: "Average",
+                    isHighlighted: false
+                )
+                StatTile(
                     value: stats.bestScore.map { "\($0)" } ?? "–",
                     label: "Personal best",
                     isHighlighted: stats.bestScore == 100
                 )
                 StatTile(value: "\(stats.perfectCount)", label: "Perfect splits", isHighlighted: stats.perfectCount > 0)
-                StatTile(
-                    value: stats.recentAverage.map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? "–",
-                    label: "Average, last 10",
-                    isHighlighted: false
-                )
-                StatTile(value: "\(stats.scoredCount)", label: "Splits scored", isHighlighted: false)
+                StatTile(value: "\(stats.barCount)", label: stats.barCount == 1 ? "Bar split at" : "Bars split at", isHighlighted: false)
             }
     }
 }
