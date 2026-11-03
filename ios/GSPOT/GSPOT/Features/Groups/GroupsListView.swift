@@ -198,7 +198,7 @@ struct GroupsListView: View {
     }
 }
 
-/// One crew in the list: emoji, name, members and what the competition is doing.
+/// One crew in the list: photo or emoji, name, members and what the competition is doing.
 struct CrewRow: View {
     let crew: Crew
 
@@ -214,11 +214,15 @@ struct CrewRow: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
                     : AnyLayout(HStackLayout(spacing: Spacing.s))
                 layout {
-                    Text(crew.emoji)
-                        .font(.system(size: emojiSize))
-                        .frame(width: emojiCircle, height: emojiCircle)
-                        .background(Color.surfaceRaised, in: Circle())
-                        .accessibilityHidden(true)
+                    if crew.photoPath != nil {
+                        CrewThumbnail(crew: crew, size: emojiCircle)
+                    } else {
+                        Text(crew.emoji)
+                            .font(.system(size: emojiSize))
+                            .frame(width: emojiCircle, height: emojiCircle)
+                            .background(Color.surfaceRaised, in: Circle())
+                            .accessibilityHidden(true)
+                    }
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(crew.name)
                             .textStyle(.headline)

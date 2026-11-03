@@ -31,6 +31,10 @@ protocol ProfileService: AnyObject {
     func stats(userId: UUID) async throws(ProfileServiceError) -> ProfileStats
     /// `profile_badges`: earned badges, oldest first. For yourself, or someone you share a crew with.
     func badges(userId: UUID) async throws(ProfileServiceError) -> [EarnedBadge]
+    /// Sets the profile photo (a key in the `avatars` bucket), or clears it with `nil`.
+    func setAvatar(userId: UUID, path: String?) async throws(ProfileServiceError) -> Profile
+    /// `profile_split_history` and `profile_bars`, for the charts and "Your bars".
+    func insights(userId: UUID) async throws(ProfileServiceError) -> ProfileInsights
 }
 
 final class LiveProfileService: ProfileService {
@@ -114,6 +118,41 @@ final class LiveProfileService: ProfileService {
             return try await client.rpc("profile_badges", params: ["user_id": userId]).execute().value
         } catch {
             throw Self.map(error)
+        }
+    }
+
+    func setAvatar(userId: UUID, path: String?) async throws(ProfileServiceError) -> Profile {
+        do {
+            return try await client.from("profiles")
+                .update(AvatarUpdate(avatarPath: path), returning: .representation)
+                .eq("id", value: userId)
+                .select()
+                .single()
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func insights(userId: UUID) async throws(ProfileServiceError) -> ProfileInsights {
+        do {
+            async let history: [SplitPoint] = client.rpc("profile_split_history", params: ["user_id": userId]).execute().value
+            async let bars: [ProfileBar] = client.rpc("profile_bars", params: ["user_id": userId]).execute().value
+            return try await ProfileInsights(history: history, bars: bars)
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Always sends the key, so `nil` clears the photo.
+    private nonisolated struct AvatarUpdate: Encodable, Sendable {
+        let avatarPath: String?
+        enum CodingKeys: String, CodingKey { case avatarPath = "avatar_path" }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(avatarPath, forKey: .avatarPath)
         }
     }
 
@@ -205,6 +244,21 @@ final class MockProfileService: ProfileService {
     func badges(userId: UUID) async throws(ProfileServiceError) -> [EarnedBadge] {
         try await simulate()
         return badgesValue
+    }
+
+    func setAvatar(userId: UUID, path: String?) async throws(ProfileServiceError) -> Profile {
+        try await simulate()
+        guard var profile = profiles[userId] else { throw .unknown("No profile") }
+        profile.avatarPath = path
+        profiles[userId] = profile
+        return profile
+    }
+
+    var insightsValue = ProfileInsights(history: SplitPoint.samples, bars: ProfileBar.samples)
+
+    func insights(userId: UUID) async throws(ProfileServiceError) -> ProfileInsights {
+        try await simulate()
+        return insightsValue
     }
 
     private func simulate() async throws(ProfileServiceError) {

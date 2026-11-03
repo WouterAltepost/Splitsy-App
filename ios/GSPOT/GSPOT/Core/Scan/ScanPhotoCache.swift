@@ -8,6 +8,8 @@ import UIKit
 /// they're shown, so scrolling a grid of thumbnails never decodes a full-size JPEG on the main thread.
 nonisolated final class ScanPhotoCache: @unchecked Sendable {
     static let shared = ScanPhotoCache()
+    /// Profile and crew photos (`PhotoService`). Their keys never change content either.
+    static let photos = ScanPhotoCache(directoryName: "Photos")
 
     /// Thumbnails in grids and lists.
     static let thumbnailPixels: CGFloat = 480

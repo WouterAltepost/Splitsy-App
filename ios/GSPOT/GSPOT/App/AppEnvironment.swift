@@ -13,6 +13,7 @@ final class AppEnvironment {
     let groups: any GroupService
     let competitions: any CompetitionService
     let events: any EventService
+    let photos: any PhotoService
     let health: any HealthCheckService
     let location: any LocationService
     let store: LocalStore
@@ -26,6 +27,7 @@ final class AppEnvironment {
         groups: any GroupService,
         competitions: any CompetitionService,
         events: any EventService,
+        photos: any PhotoService,
         health: any HealthCheckService,
         location: any LocationService,
         store: LocalStore,
@@ -38,6 +40,7 @@ final class AppEnvironment {
         self.groups = groups
         self.competitions = competitions
         self.events = events
+        self.photos = photos
         self.health = health
         self.location = location
         self.store = store
@@ -56,6 +59,7 @@ final class AppEnvironment {
             groups: LiveGroupService(client: client),
             competitions: LiveCompetitionService(client: client),
             events: events,
+            photos: LivePhotoService(client: client),
             health: LiveHealthCheckService(baseURL: Config.supabaseURL, apiKey: Config.supabaseAnonKey),
             location: LiveLocationService(),
             store: store,
@@ -72,6 +76,7 @@ final class AppEnvironment {
         groups: any GroupService = MockGroupService(),
         competitions: any CompetitionService = MockCompetitionService(),
         events: any EventService = MockEventService(),
+        photos: any PhotoService = MockPhotoService(),
         health: any HealthCheckService = MockHealthCheckService(),
         location: any LocationService = MockLocationService(),
         store: LocalStore = .ephemeral(),
@@ -85,6 +90,7 @@ final class AppEnvironment {
             groups: groups,
             competitions: competitions,
             events: events,
+            photos: photos,
             health: health,
             location: location,
             store: store,

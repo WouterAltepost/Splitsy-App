@@ -55,6 +55,9 @@ nonisolated struct Standing: Codable, Hashable, Identifiable, Sendable {
     let perfectCount: Int
     let bestScore: Int?
     let rank: Int
+    var avatarPath: String? = nil
+    /// Counted splits in the round (scored, at a bar). Shown, never ranked on.
+    var splitCount: Int = 0
 
     var id: UUID { userId }
 
@@ -69,6 +72,8 @@ nonisolated struct Standing: Codable, Hashable, Identifiable, Sendable {
         case perfectCount = "perfect_count"
         case bestScore = "best_score"
         case rank
+        case avatarPath = "avatar_path"
+        case splitCount = "split_count"
     }
 
     /// Someone with at least one counted night; only they go on the podium.
@@ -89,6 +94,7 @@ nonisolated struct PastCompetition: Decodable, Hashable, Identifiable, Sendable 
         let avatarColor: AvatarColor
         let average: Double?
         let qualified: Bool
+        var avatarPath: String? = nil
 
         var id: UUID { userId }
 
@@ -99,6 +105,7 @@ nonisolated struct PastCompetition: Decodable, Hashable, Identifiable, Sendable 
             case avatarColor = "avatar_color"
             case average
             case qualified
+            case avatarPath = "avatar_path"
         }
     }
 
@@ -148,6 +155,18 @@ nonisolated enum CompetitionCopy {
         return text
     }
 
+    /// "5 days", "1 day", "3 hours" or "under an hour", for calm subtitles that don't tick.
+    static func timeLeft(until target: Date, from now: Date = .now) -> String {
+        let seconds = max(0, target.timeIntervalSince(now))
+        let days = Int(seconds / 86_400)
+        if days >= 2 { return "\(days) days" }
+        let hours = Int(seconds / 3_600)
+        if hours >= 24 { return "1 day" }
+        if hours >= 2 { return "\(hours) hours" }
+        if hours == 1 { return "1 hour" }
+        return "under an hour"
+    }
+
     static func firstName(_ displayName: String) -> String {
         displayName.split(separator: " ").first.map(String.init) ?? displayName
     }
@@ -195,18 +214,19 @@ extension Competition {
 extension Standing {
     static let samples: [Standing] = {
         let p = Profile.crewSamples
-        func row(_ i: Int, nights: Int, average: Double?, qualified: Bool, perfect: Int = 0, best: Int?, rank: Int) -> Standing {
+        func row(_ i: Int, nights: Int, average: Double?, qualified: Bool, perfect: Int = 0, best: Int?, splits: Int, rank: Int) -> Standing {
             Standing(
                 userId: p[i].id, username: p[i].username, displayName: p[i].displayName, avatarColor: p[i].avatarColor,
-                nightsCounted: nights, average: average, qualified: qualified, perfectCount: perfect, bestScore: best, rank: rank
+                nightsCounted: nights, average: average, qualified: qualified, perfectCount: perfect, bestScore: best, rank: rank,
+                avatarPath: p[i].avatarPath, splitCount: splits
             )
         }
         return [
-            row(1, nights: 4, average: 88.5, qualified: true, perfect: 1, best: 100, rank: 1),
-            row(0, nights: 3, average: 84, qualified: true, best: 93, rank: 2),
-            row(2, nights: 3, average: 79.3, qualified: true, best: 88, rank: 3),
-            row(3, nights: 2, average: 91, qualified: false, best: 96, rank: 4),
-            row(4, nights: 0, average: nil, qualified: false, best: nil, rank: 5),
+            row(1, nights: 4, average: 88.5, qualified: true, perfect: 1, best: 100, splits: 6, rank: 1),
+            row(0, nights: 3, average: 84, qualified: true, best: 93, splits: 5, rank: 2),
+            row(2, nights: 3, average: 79.3, qualified: true, best: 88, splits: 3, rank: 3),
+            row(3, nights: 2, average: 91, qualified: false, best: 96, splits: 2, rank: 4),
+            row(4, nights: 0, average: nil, qualified: false, best: nil, splits: 0, rank: 5),
         ]
     }()
 }

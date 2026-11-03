@@ -21,7 +21,7 @@ nonisolated struct CrewMember: Codable, Hashable, Identifiable, Sendable {
     }
 
     var avatarItem: AvatarItem {
-        AvatarItem(id: userId.uuidString, name: profile.displayName, color: profile.avatarColor)
+        AvatarItem(id: userId.uuidString, name: profile.displayName, color: profile.avatarColor, photoPath: profile.avatarPath)
     }
 }
 
@@ -74,6 +74,8 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
     let id: UUID
     let name: String
     let emoji: String
+    /// Key in the `crew-photos` bucket; the owner sets it. Without one the page shows the emoji.
+    var photoPath: String?
     let inviteCode: String
     let createdBy: UUID?
     let createdAt: Date
@@ -88,6 +90,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         case id
         case name
         case emoji
+        case photoPath = "photo_path"
         case inviteCode = "invite_code"
         case createdBy = "created_by"
         case createdAt = "created_at"
@@ -101,6 +104,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         id: UUID,
         name: String,
         emoji: String,
+        photoPath: String? = nil,
         inviteCode: String,
         createdBy: UUID?,
         createdAt: Date,
@@ -112,6 +116,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         self.id = id
         self.name = name
         self.emoji = emoji
+        self.photoPath = photoPath
         self.inviteCode = inviteCode
         self.createdBy = createdBy
         self.createdAt = createdAt
@@ -126,6 +131,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         emoji = try container.decode(String.self, forKey: .emoji)
+        photoPath = try container.decodeIfPresent(String.self, forKey: .photoPath)
         inviteCode = try container.decode(String.self, forKey: .inviteCode)
         createdBy = try container.decodeIfPresent(UUID.self, forKey: .createdBy)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
@@ -212,6 +218,7 @@ extension Crew {
         id: UUID(uuidString: "C0FFEE00-0000-4000-8000-000000000001")!,
         name: "Thursday Club",
         emoji: "🍺",
+        photoPath: "c0ffee00-0000-4000-8000-000000000001/sample.jpg",
         inviteCode: "XK7P2Q",
         createdBy: Profile.sample.id,
         createdAt: .now.addingTimeInterval(-86_400 * 30),

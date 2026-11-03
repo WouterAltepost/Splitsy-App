@@ -75,7 +75,7 @@ struct MemberScansView: View {
         let statsLayout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs)) : AnyLayout(HStackLayout(spacing: Spacing.m))
         return Card {
             layout {
-                Avatar(name: standing.displayName, color: standing.avatarColor, size: .l, showsWinnerRing: standing.rank == 1 && standing.hasScored)
+                Avatar(name: standing.displayName, color: standing.avatarColor, photoPath: standing.avatarPath, size: .l, showsWinnerRing: standing.rank == 1 && standing.hasScored)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(standing.displayName)
                         .textStyle(.title)

@@ -10,7 +10,7 @@ import SwiftUI
 /// Values: `gallery`, `debug`, `scan`, `scanViewfinder` (the camera frame, with a sample photo as the feed), `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
-/// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `createCrew`, `joinCode`, `crewSettings`, `leaderboard`, `memberScans`, `winner`,
+/// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `crewInfo`, `crewPlans`, `createCrew`, `joinCode`, `crewSettings`, `leaderboard`, `memberScans`, `winner`,
 /// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`,
 /// `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
@@ -23,7 +23,7 @@ enum DebugLaunchScreen: String {
     case map, mapDenied, barSheet, barSheetEmpty, addBar
     case barSheetRated, ratePicker, bestPours
     case scanResult, scanPerfect, scanAnalysing, scanCooldown, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
-    case groups, groupsEmpty, groupDetail, groupDetailQuiet, createCrew, joinCode, crewSettings, leaderboard, memberScans, winner
+    case groups, groupsEmpty, groupDetail, groupDetailQuiet, crewInfo, crewPlans, createCrew, joinCode, crewSettings, leaderboard, memberScans, winner
     case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
     case settings, editProfile, about, deleteAccount, houseRules, mapClustered
 
@@ -220,6 +220,16 @@ private struct DebugLaunchScreenHost: View {
             NavigationStack {
                 GroupDetailView(crewId: Crew.quietSample.id, initialCrew: nil, me: .sample, scanZoom: scanZoom, environment: quiet)
             }
+        case .crewInfo:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    DebugCrewInfo(environment: mock)
+                }
+        case .crewPlans:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    DebugCrewPlans(environment: mock)
+                }
         case .createCrew:
             Color.stout.ignoresSafeArea()
                 .sheet(isPresented: .constant(true)) {
@@ -303,3 +313,37 @@ enum DebugScanFlow {
     }
 }
 #endif
+
+/// The crew info sheet on a loaded mock crew.
+private struct DebugCrewInfo: View {
+    @State private var model: GroupDetailModel
+
+    init(environment: AppEnvironment) {
+        _model = State(initialValue: GroupDetailModel(
+            crewId: Crew.sample.id, initialCrew: .sample, me: Profile.sample.id, groups: environment.groups,
+            competitions: environment.competitions, scans: environment.scans, photos: environment.photos,
+            store: environment.store
+        ))
+    }
+
+    var body: some View {
+        CrewInfoSheet(model: model) { _ in }
+            .task { await model.refresh() }
+    }
+}
+
+/// The plans sheet on mock plans.
+private struct DebugCrewPlans: View {
+    @State private var events: CrewEventsModel
+
+    init(environment: AppEnvironment) {
+        _events = State(initialValue: CrewEventsModel(
+            crewId: Crew.sample.id, me: Profile.sample.id, events: environment.events, reminders: environment.reminders
+        ))
+    }
+
+    var body: some View {
+        CrewPlansSheet(events: events, members: Crew.sample.sortedMembers, me: Profile.sample.id) { _ in }
+            .task { await events.load() }
+    }
+}

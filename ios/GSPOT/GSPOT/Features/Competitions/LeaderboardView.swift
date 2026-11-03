@@ -112,7 +112,7 @@ final class LeaderboardModel {
         let winners = standings.filter { $0.rank == 1 && $0.hasScored }.map {
             PastCompetition.Winner(
                 userId: $0.userId, username: $0.username, displayName: $0.displayName,
-                avatarColor: $0.avatarColor, average: $0.average, qualified: $0.qualified
+                avatarColor: $0.avatarColor, average: $0.average, qualified: $0.qualified, avatarPath: $0.avatarPath
             )
         }
         guard !winners.isEmpty, standings.contains(where: { $0.userId == me }) else { return }
@@ -313,7 +313,7 @@ struct Podium: View {
 
         return VStack(spacing: Spacing.xs) {
             ZStack(alignment: .top) {
-                Avatar(name: standing.displayName, color: standing.avatarColor, size: isFirst ? .l : .m, showsWinnerRing: isFirst)
+                Avatar(name: standing.displayName, color: standing.avatarColor, photoPath: standing.avatarPath, size: isFirst ? .l : .m, showsWinnerRing: isFirst)
                     .padding(.top, isFirst ? 18 : 0)
                 if isFirst {
                     Image(systemName: "crown.fill")
@@ -372,7 +372,7 @@ struct StandingRow: View {
                 .foregroundStyle(.foamMuted)
                 .frame(minWidth: 24, alignment: .leading)
                 .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(standing.rank)))
-            Avatar(name: standing.displayName, color: standing.avatarColor, size: .s)
+            Avatar(name: standing.displayName, color: standing.avatarColor, photoPath: standing.avatarPath, size: .s)
             VStack(alignment: .leading, spacing: 2) {
                 Text(isMe ? "\(standing.displayName) (you)" : standing.displayName)
                     .textStyle(.headline)

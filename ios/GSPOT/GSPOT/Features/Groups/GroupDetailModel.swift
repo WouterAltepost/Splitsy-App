@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// One crew: members, the running round with its top 3, recent splits and past winners.
 /// Follows Realtime while the screen is open and refetches when a round ends (the server then starts the next).
@@ -39,6 +40,7 @@ final class GroupDetailModel {
     let groups: any GroupService
     let competitions: any CompetitionService
     let scans: any ScanService
+    let photos: any PhotoService
     private let store: LocalStore
     private var refreshTask: Task<Void, Never>?
 
@@ -49,6 +51,7 @@ final class GroupDetailModel {
         groups: any GroupService,
         competitions: any CompetitionService,
         scans: any ScanService,
+        photos: any PhotoService,
         store: LocalStore
     ) {
         self.crewId = crewId
@@ -58,6 +61,7 @@ final class GroupDetailModel {
         self.groups = groups
         self.competitions = competitions
         self.scans = scans
+        self.photos = photos
         self.store = store
         self.state = initialCrew == nil ? .loading : .loaded
     }
@@ -66,6 +70,11 @@ final class GroupDetailModel {
 
     /// Only the three best with a counted night, for the card.
     var podium: [Standing] { Array(standings.filter(\.hasScored).prefix(3)) }
+
+    /// A challenge waiting for your answer: the one duel thing worth showing on the crew page itself.
+    var challengeForMe: Duel? {
+        duels?.first { $0.opponentId == me && $0.phase() == .pending }
+    }
 
     func member(_ userId: UUID) -> CrewMember? { crew?.member(userId) }
 
@@ -260,6 +269,40 @@ final class GroupDetailModel {
 
     private func reloadDuels() async {
         duels = (try? await competitions.duels(crewId: crewId)) ?? duels
+    }
+
+    // MARK: Crew photo
+
+    /// True while a new crew photo uploads, for the spinner on the header.
+    private(set) var isPhotoSaving = false
+
+    /// Owner only. Uploads, points the crew at the new photo, then removes the old file.
+    func setPhoto(_ image: UIImage) async {
+        guard let crew else { return }
+        isPhotoSaving = true
+        defer { isPhotoSaving = false }
+        do {
+            let path = try await photos.upload(image, to: .crewPhotos, folder: crew.id)
+            try await groups.setPhoto(crewId: crew.id, path: path)
+            let old = crew.photoPath
+            self.crew?.photoPath = path
+            if let old { await photos.remove(bucket: .crewPhotos, path: old) }
+        } catch {
+            actionError = (error as? LocalizedError)?.errorDescription ?? "Couldn't save the crew photo."
+        }
+    }
+
+    func removePhoto() async {
+        guard let crew, let old = crew.photoPath else { return }
+        isPhotoSaving = true
+        defer { isPhotoSaving = false }
+        do {
+            try await groups.setPhoto(crewId: crew.id, path: nil)
+            self.crew?.photoPath = nil
+            await photos.remove(bucket: .crewPhotos, path: old)
+        } catch {
+            actionError = error.errorDescription
+        }
     }
 
     /// After the owner changed the prize or the round length.

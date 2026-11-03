@@ -408,7 +408,7 @@ struct EventDetailView: View {
             } else {
                 ForEach(members) { member in
                     HStack(spacing: Spacing.s) {
-                        Avatar(name: member.profile.displayName, color: member.profile.avatarColor, size: .s)
+                        Avatar(name: member.profile.displayName, color: member.profile.avatarColor, photoPath: member.profile.avatarPath, size: .s)
                         Text(member.userId == model.me ? "\(member.profile.displayName) (you)" : member.profile.displayName)
                             .textStyle(.headline)
                             .foregroundStyle(.foam)

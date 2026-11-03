@@ -48,6 +48,8 @@ protocol GroupService: AnyObject {
     func createCrew(name: String, emoji: String, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) -> Crew
     /// Owner only. The prize also changes on the running round; the length applies from the next round.
     func updateSettings(crewId: UUID, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError)
+    /// Owner only: sets the crew photo (a key in the `crew-photos` bucket), or clears it with `nil`.
+    func setPhoto(crewId: UUID, path: String?) async throws(GroupServiceError)
     /// `nil` when no crew has that code.
     func preview(code: String) async throws(GroupServiceError) -> CrewPreview?
     /// Idempotent: joining a crew you're already in just returns it.
@@ -117,6 +119,31 @@ final class LiveGroupService: GroupService {
             try await client.rpc("update_crew_settings", params: params).execute()
         } catch {
             throw Self.map(error)
+        }
+    }
+
+    func setPhoto(crewId: UUID, path: String?) async throws(GroupServiceError) {
+        do {
+            try await client.rpc("set_crew_photo", params: PhotoParams(forGroup: crewId, photoPath: path)).execute()
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Always sends `photo_path`, so `nil` clears the photo.
+    private nonisolated struct PhotoParams: Encodable, Sendable {
+        let forGroup: UUID
+        let photoPath: String?
+
+        enum CodingKeys: String, CodingKey {
+            case forGroup = "for_group"
+            case photoPath = "photo_path"
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(forGroup, forKey: .forGroup)
+            try container.encode(photoPath, forKey: .photoPath)
         }
     }
 
@@ -381,6 +408,13 @@ final class MockGroupService: GroupService {
         }
     }
 
+    func setPhoto(crewId: UUID, path: String?) async throws(GroupServiceError) {
+        try await simulate()
+        guard let index = crews.firstIndex(where: { $0.id == crewId }) else { throw .notMember }
+        guard crews[index].isOwner(me.id) else { throw .notOwner }
+        crews[index].photoPath = path
+    }
+
     func preview(code: String) async throws(GroupServiceError) -> CrewPreview? {
         try await simulate()
         guard let crew = (crews + joinable).first(where: { $0.inviteCode == code }) else { return nil }
@@ -419,7 +453,7 @@ final class MockGroupService: GroupService {
         let code = String((0..<6).map { _ in Validation.inviteCodeAlphabet.randomElement()! })
         let old = crews[index]
         crews[index] = Crew(
-            id: old.id, name: old.name, emoji: old.emoji, inviteCode: code, createdBy: old.createdBy,
+            id: old.id, name: old.name, emoji: old.emoji, photoPath: old.photoPath, inviteCode: code, createdBy: old.createdBy,
             createdAt: old.createdAt, prizeText: old.prizeText, roundLength: old.roundLength,
             members: old.members, competitions: old.competitions
         )

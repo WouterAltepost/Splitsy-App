@@ -112,7 +112,7 @@ struct WinnerCelebrationView: View {
     private var avatars: some View {
         HStack(spacing: -Spacing.m) {
             ForEach(past.winners.prefix(3)) { winner in
-                Avatar(name: winner.displayName, color: winner.avatarColor, size: .l, showsWinnerRing: phase >= 1)
+                Avatar(name: winner.displayName, color: winner.avatarColor, photoPath: winner.avatarPath, size: .l, showsWinnerRing: phase >= 1)
                     .overlay { Circle().stroke(.stout, lineWidth: 3) }
             }
         }

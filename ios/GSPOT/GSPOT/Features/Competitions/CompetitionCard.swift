@@ -100,7 +100,7 @@ struct CompetitionCard: View {
                             .textStyle(.scoreSmall)
                             .foregroundStyle(standing.rank == 1 ? .gold : .foamMuted)
                             .frame(minWidth: rankWidth, alignment: .leading)
-                        Avatar(name: standing.displayName, color: standing.avatarColor, size: .xs)
+                        Avatar(name: standing.displayName, color: standing.avatarColor, photoPath: standing.avatarPath, size: .xs)
                         Text(standing.displayName)
                             .textStyle(.body)
                             .foregroundStyle(.foam)

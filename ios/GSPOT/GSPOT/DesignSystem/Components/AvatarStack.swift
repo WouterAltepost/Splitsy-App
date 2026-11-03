@@ -5,6 +5,7 @@ struct AvatarItem: Identifiable, Hashable {
     let id: String
     let name: String
     let color: AvatarColor
+    var photoPath: String? = nil
 }
 
 /// Overlapping avatars with a "+3" overflow bubble.
@@ -18,7 +19,7 @@ struct AvatarStack: View {
     var body: some View {
         HStack(spacing: -size.rawValue * 0.3) {
             ForEach(visible) { person in
-                Avatar(name: person.name, color: person.color, size: size)
+                Avatar(name: person.name, color: person.color, photoPath: person.photoPath, size: size)
                     .overlay { Circle().stroke(.stout, lineWidth: 2) }
                     // Slides in or out when the list changes inside an animation (RSVP); a plain fade otherwise.
                     .transition(Motion.transition(reduceMotion, .scale(scale: 0.5).combined(with: .opacity)))

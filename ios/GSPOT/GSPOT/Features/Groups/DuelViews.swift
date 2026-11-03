@@ -76,6 +76,7 @@ private struct DuelRow: View {
             Avatar(
                 name: member?.profile.displayName ?? "?",
                 color: member?.profile.avatarColor ?? .taupe,
+                photoPath: member?.profile.avatarPath,
                 size: .s,
                 showsWinnerRing: isWinner
             )
@@ -254,7 +255,7 @@ struct ChallengeSheet: View {
             withAnimation(Motion.quick) { model.opponent = member.userId }
         } label: {
             HStack(spacing: Spacing.s) {
-                Avatar(name: member.profile.displayName, color: member.profile.avatarColor, size: .s)
+                Avatar(name: member.profile.displayName, color: member.profile.avatarColor, photoPath: member.profile.avatarPath, size: .s)
                 Text(member.profile.displayName)
                     .textStyle(.body)
                     .foregroundStyle(.foam)

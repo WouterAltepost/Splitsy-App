@@ -118,6 +118,7 @@ final class SessionModel {
                 Task { [reminders] in await reminders?.clearAll() }
                 // Crew photos belong to this account's crews; the next account on this phone starts empty.
                 ScanPhotoCache.shared.removeAll()
+                ScanPhotoCache.photos.removeAll()
             }
             isInviteSheetPresented = false
             phase = .signedOut
