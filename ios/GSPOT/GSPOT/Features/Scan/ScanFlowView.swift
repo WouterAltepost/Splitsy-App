@@ -118,6 +118,7 @@ struct ScanFlowView: View {
                     .font(.headline)
                     .foregroundStyle(.foam)
                     .frame(width: Spacing.minTouchTarget, height: Spacing.minTouchTarget)
+                    .contentShape(Circle())
             }
             .glassEffect(.regular.interactive(), in: Circle())
             .accessibilityLabel("Close scanner")
@@ -268,6 +269,7 @@ private struct CaptureOverlay: View {
                 .font(.title3)
                 .foregroundStyle(.foam)
                 .frame(width: 52, height: 52)
+                .contentShape(Circle())
                 .glassEffect(.regular.interactive(), in: Circle())
         }
         .accessibilityLabel("Pick from library (debug)")

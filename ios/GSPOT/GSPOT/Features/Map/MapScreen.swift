@@ -62,6 +62,8 @@ final class MapModel {
     private static let pageLimit = 500
     /// The span the map uses when it centers on the user or a bar.
     private static let focusMeters: CLLocationDistance = 1800
+    /// Camera height that shows about `focusMeters` across on a phone.
+    private static let focusCameraDistance: CLLocationDistance = 3600
 
     init(barService: any BarService, location: any LocationService, planner: BarPlanner? = nil) {
         self.barService = barService
@@ -185,12 +187,15 @@ final class MapModel {
 
     // MARK: Camera
 
+    /// Back to the user, north up and flat, even when the map was rotated or tilted.
     func recenter() {
         guard let userLocation else {
             cameraPosition = .userLocation(fallback: cameraPosition)
             return
         }
-        cameraPosition = .region(Self.region(around: userLocation.coordinate))
+        cameraPosition = .camera(MapCamera(
+            centerCoordinate: userLocation.coordinate, distance: Self.focusCameraDistance, heading: 0, pitch: 0
+        ))
     }
 
     /// Centers a bar in the top half of the screen, so the medium sheet doesn't cover it.
@@ -459,7 +464,9 @@ struct MapScreen: View {
         GlassEffectContainer(spacing: Spacing.s) {
             VStack(spacing: Spacing.s) {
                 MapGlassButton(systemImage: "star.fill", accessibilityLabel: "Best pours nearby", action: model.showBestPours)
-                MapGlassButton(systemImage: "location.fill", accessibilityLabel: "Center on my location", action: model.recenter)
+                MapGlassButton(systemImage: "location.fill", accessibilityLabel: "Center on my location") {
+                    withAnimation(Motion.respecting(reduceMotion, Motion.standard)) { model.recenter() }
+                }
                     .disabled(model.permission != .allowed)
                 MapGlassButton(systemImage: "plus", accessibilityLabel: "Add a bar", action: model.showAddBar)
             }
@@ -481,6 +488,9 @@ private struct MapGlassButton: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.foam)
                 .frame(width: 52, height: 52)
+                // A plain button only takes taps on drawn pixels: without this, only the glyph itself
+                // reacted, so the thin plus and star mostly missed while the glass still wobbled.
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: Circle())
