@@ -2,7 +2,6 @@
 // Only this function writes `scans`; it uses the service role, after checking the caller's JWT itself.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { encodeBase64 } from "@std/encoding/base64";
 import { BAR_RADIUS_M, MAX_ATTEMPTS_PER_NIGHT } from "./config.ts";
 import { MeasureError, measure, scoringModel } from "./measure.ts";
 import {
@@ -198,7 +197,7 @@ async function handle(req: Request): Promise<Response> {
   // 6. Measure.
   let measured;
   try {
-    measured = await measure(encodeBase64(new Uint8Array(await photo.arrayBuffer())));
+    measured = await measure(new Uint8Array(await photo.arrayBuffer()));
   } catch (e) {
     if (!(e instanceof MeasureError)) throw e;
     console.error(`measure failed (${e.kind}): ${e.message}`);

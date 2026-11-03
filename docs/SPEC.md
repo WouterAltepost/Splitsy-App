@@ -120,7 +120,7 @@ The app is **dark mode only** for the MVP.
 - No manual toggle.
 
 **Upload:**
-- Resize so the long edge is at most 1568 px.
+- Resize so the long edge is at most 2576 px and the photo at most 3.6 megapixels (the most the scoring model reads at full detail; changed from 1568 px in feedback round 1, because the G is often only a few percent of the photo's height).
 - JPEG quality 0.8, upright orientation.
 - Upload to Storage at `scans/{user_id}/{client_scan_id}.jpg`.
 - Then call the `score-scan` edge function.
@@ -304,7 +304,7 @@ The edge function sends the image and forces the model to call one tool. The too
       "g_bottom_y":          { "type": ["number", "null"], "description": "Bottom edge of the G letter" },
       "glass_rim_y":         { "type": ["number", "null"], "description": "Top rim of the glass" },
       "glass_base_y":        { "type": ["number", "null"], "description": "Bottom of the liquid / inside base of the glass" },
-      "boundary_y":          { "type": ["number", "null"], "description": "Line where dark stout meets the cream head, measured at the horizontal center of the glass" },
+      "boundary_y":          { "type": ["number", "null"], "description": "Line where dark stout meets the cream head, measured where that line crosses the G (or the glass's vertical midline without a G)" },
       "confidence":          { "type": "number", "minimum": 0, "maximum": 1 },
       "issues": {
         "type": "array",
@@ -322,7 +322,7 @@ The edge function sends the image and forces the model to call one tool. The too
 - The model comes from env var `SCORING_MODEL`, default `claude-sonnet-5-5`.
 - `ANTHROPIC_API_KEY` is set as a Supabase secret.
 
-**System prompt:** write a precise one. It should explain what each line is, and that the photo is of a pint glass of stout, possibly with a large letter G printed on it. Ask the model to measure each line at the horizontal center of the glass. Ask for `null` rather than guessing.
+**System prompt:** write a precise one. It should explain what each line is, and that the photo is of a pint glass of stout, possibly with a large letter G printed on it. Ask for `null` rather than guessing. **Feedback round 1 (2026-11-03):** the model reports pixel rows (`*_px`, with the image size in the user message), which the function converts to the 0..1 `*_y` fractions above, and the stout/cream line is measured **where it crosses the G** (at the G's horizontal middle), because seen from slightly above the line curves and players judge the split at the G. Without a G, at the glass's vertical midline.
 
 ### 5.3 Validation and rejection
 

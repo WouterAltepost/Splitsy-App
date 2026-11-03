@@ -5,7 +5,7 @@ import UIKit
 /// Scan photos, cached by storage key. Photos never change once uploaded (clients can't overwrite them),
 /// so a photo is downloaded once and kept on disk; signed URLs, which expire, are only used to fetch it.
 /// Downloading, reading and decoding all happen off the main thread, and images are decoded at the size
-/// they're shown, so scrolling a grid of thumbnails never decodes a 1568 px JPEG on the main thread.
+/// they're shown, so scrolling a grid of thumbnails never decodes a full-size JPEG on the main thread.
 nonisolated final class ScanPhotoCache: @unchecked Sendable {
     static let shared = ScanPhotoCache()
 

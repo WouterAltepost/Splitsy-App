@@ -33,7 +33,7 @@ nonisolated enum ScoreOutcome: Equatable, Sendable {
 
 /// Photo upload, `score-scan`, scan history and scan photos.
 protocol ScanService: AnyObject {
-    /// Upright, long edge at most 1568 px, JPEG quality 0.8. Runs off the main thread.
+    /// Upright, at most 2576 px on the long edge and 3.6 MP, JPEG quality 0.8. Runs off the main thread.
     func prepareJPEG(_ image: UIImage) async throws(ScanServiceError) -> Data
     /// Uploads to `scans/<user>/<client_scan_id>.jpg`. An upload that already exists counts as done.
     func upload(_ jpeg: Data, clientScanId: UUID, userId: UUID) async throws(ScanServiceError) -> String
@@ -50,15 +50,20 @@ protocol ScanService: AnyObject {
 /// Shared by the live and mock services. Resizing and encoding a 12 MP photo takes long enough to stutter
 /// the analysing animation, so it never runs on the main actor.
 nonisolated enum ScanJPEG {
-    static let maxLongEdge: CGFloat = 1568
+    /// The largest image the scoring model reads at full detail: 2576 px on the long edge and about
+    /// 3.75 megapixels. Anything bigger is scaled down by the API anyway; staying just under keeps every pixel.
+    /// The G is often only a few percent of the photo's height, so these pixels matter for the measurement.
+    static let maxLongEdge: CGFloat = 2576
+    static let maxPixels: CGFloat = 3_600_000
     static let quality: CGFloat = 0.8
 
     /// Drawing through a renderer bakes in the orientation.
     @concurrent
     static func render(_ image: UIImage) async throws(ScanServiceError) -> Data {
         let longEdge = max(image.size.width, image.size.height)
-        guard longEdge > 0 else { throw .badImage }
-        let scale = min(1, maxLongEdge / longEdge)
+        let area = image.size.width * image.size.height
+        guard longEdge > 0, area > 0 else { throw .badImage }
+        let scale = min(1, maxLongEdge / longEdge, (maxPixels / area).squareRoot())
         let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

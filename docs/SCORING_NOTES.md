@@ -77,3 +77,13 @@ Some tests pin exact scores for the current constants, so they fail when you cha
 ## 5. Report back
 
 Before phase 05, share your tally and any constants you changed. "Accurate enough" for the MVP means: the cream line sits on the boundary in most photos, and the direction (above or below) is never wrong on a clear photo.
+
+## Feedback round 1 measurement check (2026-11-03)
+
+Wouter reported that the G and the line weren't found well. On the stored scans the model's error was only about 0.5–1% of the photo's height, but the G was just 40–90 px tall, so that error was a large share of a G height. Changes in `measure.ts` and the app:
+
+- Photos go up at 2576 px / 3.6 MP instead of 1568 px (the most the model reads at full detail).
+- The model reports pixel rows instead of fractions, and is told to zoom in before answering.
+- The line is measured where it crosses the G (Wouter's rule), not at the centre of the glass.
+
+`supabase/scripts/scan_eval.ts` compares the previous and the current `measure.ts` on hand-marked photos (`build/scan-eval/`, not committed) with a hard dollar cap. On 5 photos of 4 pints (stored at 1568 px or less, so this measures the prompt change only), mean error in G heights went from **0.21** (worst 0.71) to **0.03** (worst 0.09). The outdoor photo from Wouter's screenshot, a near-perfect split, scored 49 before and 98–100 after. Run cost: $0.17. The resolution gain only shows on new photos from the updated app.
