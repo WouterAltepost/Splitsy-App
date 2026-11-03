@@ -38,6 +38,8 @@ final class MapModel {
     }
     var cameraPosition: MapCameraPosition = .region(MapModel.region(around: Bar.defaultCenter))
     var sheet: Sheet?
+    /// Map filters: only bars known to have every selected feature are shown.
+    private(set) var filters: Set<BarFeature> = []
 
     let barService: any BarService
     /// For "Plan here" in the bar sheet; `nil` in previews.
@@ -69,13 +71,31 @@ final class MapModel {
 
     var bars: [Bar] { Array(barsById.values) }
 
+    /// The bars that pass the filters. The open bar always stays, so its pin doesn't vanish under the sheet.
+    var shownBars: [Bar] {
+        guard !filters.isEmpty else { return bars }
+        return bars.filter { bar in
+            bar.id == selectedBarId || filters.allSatisfy { bar.value(of: $0) == true }
+        }
+    }
+
+    func toggle(_ feature: BarFeature) {
+        if filters.contains(feature) { filters.remove(feature) } else { filters.insert(feature) }
+        recluster()
+    }
+
+    func clearFilters() {
+        filters = []
+        recluster()
+    }
+
     var selectedBarId: UUID? {
         if case .bar(let id) = sheet { id } else { nil }
     }
 
     /// Recomputed only when the zoom, the bars or the selection change; never while the map is moving.
     private func recluster() {
-        let next = BarClusterer.items(for: bars, region: visibleRegion, mapWidth: mapWidth, excluding: selectedBarId)
+        let next = BarClusterer.items(for: shownBars, region: visibleRegion, mapWidth: mapWidth, excluding: selectedBarId)
         if next != items { items = next }
     }
 
@@ -86,6 +106,13 @@ final class MapModel {
         guard loadState == .loaded, let visibleRegion else { return false }
         let visible = MapBounds(region: visibleRegion)
         return !barsById.values.contains { visible.contains($0.coordinate) }
+    }
+
+    /// True when there are bars in view, but none pass the filters.
+    var filtersHideEverything: Bool {
+        guard !filters.isEmpty, loadState == .loaded, let visibleRegion else { return false }
+        let visible = MapBounds(region: visibleRegion)
+        return !shownBars.contains { visible.contains($0.coordinate) }
     }
 
     // MARK: Lifecycle
@@ -369,10 +396,31 @@ struct MapScreen: View {
         }
         .sensoryFeedback(Haptics.pinSelect, trigger: model.selectedBarId) { _, new in new != nil }
         .sensoryFeedback(Haptics.barAdded, trigger: model.toast) { _, new in new != nil }
-        .overlay(alignment: .top) { statusOverlay }
+        .overlay(alignment: .top) {
+            VStack(spacing: Spacing.xs) {
+                filterBar
+                statusOverlay
+            }
+        }
         .overlay(alignment: .bottomTrailing) { controls }
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.loadState)
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.toast)
+    }
+
+    /// Terrace and Football. Bars nobody has tagged yet don't show while a filter is on.
+    private var filterBar: some View {
+        HStack(spacing: Spacing.xs) {
+            ForEach(BarFeature.allCases, id: \.self) { feature in
+                Chip(feature.label, systemImage: feature.systemImage, isSelected: model.filters.contains(feature), style: .glass) {
+                    model.toggle(feature)
+                }
+                .accessibilityHint("Shows only bars with \(feature == .terrace ? "a terrace" : "football on TV")")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Spacing.screen)
+        .padding(.top, Spacing.xs)
+        .sensoryFeedback(Haptics.selection, trigger: model.filters)
     }
 
     @ViewBuilder
@@ -386,6 +434,8 @@ struct MapScreen: View {
                     .background(.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
             } else if model.loadState == .loading {
                 StatusPill(text: "Loading bars…", showsSpinner: true)
+            } else if model.filtersHideEverything {
+                Chip("No matching bars here. Clear filters", systemImage: "xmark", style: .glass, action: model.clearFilters)
             } else if model.isVisibleAreaEmpty {
                 Chip("No bars here yet. Add one", systemImage: "plus", style: .glass, action: model.showAddBar)
             }

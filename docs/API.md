@@ -59,10 +59,11 @@ What the iOS app can read, write and call. Written in phase 01, updated in phase
 
 ### `bars`
 
-`id, name, address, lat, lng, status ('unconfirmed'|'confirmed'), confirmed_at, created_by, created_at, source ('user'|'osm'), osm_ref, stout_confidence ('yes'|'likely'|null), stout_evidence_url, rating_count, rating_avg (numeric 1 decimal, null without ratings)`
+`id, name, address, lat, lng, status ('unconfirmed'|'confirmed'), confirmed_at, created_by, created_at, source ('user'|'osm'), osm_ref, stout_confidence ('yes'|'likely'|null), stout_evidence_url, rating_count, rating_avg (numeric 1 decimal, null without ratings), has_terrace, shows_football (null = unknown), features_updated_by, features_updated_at`
 
 - **Read:** any signed-in user.
 - **Write:** none for the client. Use `add_bar` and the rating RPCs. Confirmation is done by `score-scan`; imports by `import-bars`; `rating_count`/`rating_avg` by a trigger on `bar_ratings`.
+- `has_terrace` / `shows_football` (feedback round 1, migration `20261103180000_bar_features.sql`): seeded from OSM `outdoor_seating` for imported bars; set by any user with `set_bar_feature`.
 - `nearest_bars` returns only the original columns (plus `distance_m`); `bars_in_bounds`, `add_bar` and the rating RPCs return all of them.
 
 ### `bar_ratings`
@@ -244,6 +245,11 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 - Removes the caller's rating, if any. Errors: `bar_not_found`.
 
 #### `my_bar_rating(bar_id uuid) → int | null`
+
+#### `set_bar_feature(bar_id uuid, feature text, value boolean) → bars` (one object)
+
+- `feature` is `'terrace'` or `'football'`; `value` null means "not sure". Any signed-in user with a profile; records `features_updated_by/at`.
+- Errors: `profile_required`, `invalid_feature`, `bar_not_found`.
 
 #### `best_bars_nearby(lat, lng, radius_m = 3000, max_results = 20) → [bars columns + distance_m, weighted_rating]`
 

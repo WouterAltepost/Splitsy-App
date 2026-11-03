@@ -75,10 +75,13 @@ The app is **dark mode only** for the MVP.
 - Pin styles:
   - **Confirmed** ("Serves stout"): someone has scored a scan there, or the bar was checked by hand.
   - **Unconfirmed**: added but not yet verified.
+- **Filters** (feedback round 1): chips over the map for **Terrace** and **Football**. With a filter on, only bars known to have it are shown (a bar nobody has tagged yet is hidden); the open bar always stays. When the filters hide every bar in view, a chip offers to clear them.
 - **Clustering** (phase 07): pins that would overlap on screen merge into a count bubble when zoomed out; tapping it zooms in to its bars. At street level every bar has its own pin, and the selected bar never joins a cluster.
 
 **Bar detail sheet** (detents medium and large):
 - Name, address and status badge
+- **Photo** (feedback round 1): Apple's street-level Look Around view of the bar's front (swipe to look around, tap for full screen), plus "Photos and details in Apple Maps", which opens Apple Maps' place card (venue photos, hours) inside the app. Both are free MapKit features with no API key; the bar is matched to the Apple Maps place with the same name closest to the pin, within 120 m. Without imagery or a match, the card hides.
+- **Terrace and football** (feedback round 1): "Has a terrace?" and "Shows football?" with Yes / No / Not sure. Anyone can answer or correct (RPC `set_bar_feature`); last answer wins. Terraces are seeded from OpenStreetMap's `outdoor_seating` tag; OSM has no football data, so that one comes from users.
 - "Your crew's best here": the top 3 scans at this bar by people who share a group with you (RPC `bar_crew_highlights`), each with avatar, score and date
 - **Plan here**: creates an event with the bar prefilled (pick a group if the user has several)
 - **Directions**: opens Apple Maps

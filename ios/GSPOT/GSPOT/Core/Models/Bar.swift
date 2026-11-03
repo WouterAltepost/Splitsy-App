@@ -30,6 +30,9 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
     var source: BarSource? = nil
     var ratingCount: Int? = nil
     var ratingAvg: Double? = nil
+    /// Nil means nobody knows yet. Seeded from OpenStreetMap, set and corrected by users (`set_bar_feature`).
+    var hasTerrace: Bool? = nil
+    var showsFootball: Bool? = nil
 
     /// Pins show the rating once a bar has at least this many, so one opinion doesn't label a bar.
     static let ratingsForBadge = 3
@@ -47,6 +50,15 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
         case source
         case ratingCount = "rating_count"
         case ratingAvg = "rating_avg"
+        case hasTerrace = "has_terrace"
+        case showsFootball = "shows_football"
+    }
+
+    func value(of feature: BarFeature) -> Bool? {
+        switch feature {
+        case .terrace: hasTerrace
+        case .football: showsFootball
+        }
     }
 
     var coordinate: CLLocationCoordinate2D {
@@ -57,6 +69,35 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
     var badgeRating: Double? {
         guard let ratingAvg, (ratingCount ?? 0) >= Self.ratingsForBadge else { return nil }
         return ratingAvg
+    }
+}
+
+/// What the map can filter on. The raw value is what `set_bar_feature` takes.
+nonisolated enum BarFeature: String, CaseIterable, Hashable, Sendable {
+    case terrace
+    case football
+
+    /// The filter chip and the bar sheet row.
+    var label: String {
+        switch self {
+        case .terrace: "Terrace"
+        case .football: "Football"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .terrace: "sun.max"
+        case .football: "soccerball"
+        }
+    }
+
+    /// The question on the bar sheet.
+    var question: String {
+        switch self {
+        case .terrace: "Has a terrace?"
+        case .football: "Shows football?"
+        }
     }
 }
 
@@ -206,7 +247,7 @@ extension Bar {
             address: "Rusland 2, Amsterdam",
             lat: 52.3699, lng: 4.8971,
             status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now,
-            source: .osm, ratingCount: 14, ratingAvg: 8.6
+            source: .osm, ratingCount: 14, ratingAvg: 8.6, hasTerrace: true, showsFootball: true
         ),
         Bar(
             id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A02")!,

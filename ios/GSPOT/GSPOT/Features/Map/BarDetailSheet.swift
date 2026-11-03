@@ -25,6 +25,24 @@ final class BarDetailModel {
     private(set) var ratingError: String?
     var isRatePickerPresented = false
 
+    // Photos: a street-level Look Around view of the front, and Apple Maps' own place card (with its photos).
+    enum PhotoState: Equatable {
+        case loading
+        /// Apple has no street-level imagery here.
+        case none
+        case loaded(MKLookAroundScene)
+    }
+
+    private(set) var photo: PhotoState = .loading
+    /// The bar as a point of interest in Apple Maps, when it can be found near the pin.
+    private(set) var place: MKMapItem?
+    /// Set to open Apple Maps' place card in the app.
+    var placeCard: MKMapItem?
+
+    // Terrace and football
+    private(set) var savingFeature: BarFeature?
+    var featureError: String?
+
     // "Plan here"
     private(set) var isLoadingCrews = false
     private(set) var planCrews: [Crew] = []
@@ -52,7 +70,49 @@ final class BarDetailModel {
     func load() async {
         async let mine: Void = loadMyRating()
         async let crew: Void = loadHighlights()
-        _ = await (mine, crew)
+        async let photos: Void = loadPhotos()
+        _ = await (mine, crew, photos)
+    }
+
+    /// Free Apple Maps data, no API key: the place first (its Look Around view faces the bar), then the scene.
+    private func loadPhotos() async {
+        place = await Self.findPlace(named: bar.name, near: bar.coordinate)
+        let request = place.map { MKLookAroundSceneRequest(mapItem: $0) } ?? MKLookAroundSceneRequest(coordinate: bar.coordinate)
+        if let scene = try? await request.scene {
+            photo = .loaded(scene)
+        } else {
+            photo = .none
+        }
+    }
+
+    /// The closest Apple Maps place with this name within 120 m of the pin.
+    private static func findPlace(named name: String, near coordinate: CLLocationCoordinate2D) async -> MKMapItem? {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = name
+        request.region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 500, longitudinalMeters: 500)
+        request.resultTypes = .pointOfInterest
+        guard let items = try? await MKLocalSearch(request: request).start().mapItems else { return nil }
+        let pin = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        return items
+            .map { ($0, $0.location.distance(from: pin)) }
+            .filter { $0.1 <= 120 }
+            .min { $0.1 < $1.1 }?
+            .0
+    }
+
+    func showPlaceCard() {
+        placeCard = place
+    }
+
+    /// Yes, no, or back to "not sure". Anyone can answer; the map filters use it.
+    func setFeature(_ feature: BarFeature, to value: Bool?) async {
+        savingFeature = feature
+        defer { savingFeature = nil }
+        do {
+            apply(try await barService.setFeature(feature, of: bar.id, to: value))
+        } catch {
+            featureError = error.errorDescription
+        }
     }
 
     private func loadMyRating() async {
@@ -169,7 +229,8 @@ final class BarDetailModel {
     }
 }
 
-/// Name, address and status of a bar, the crew's best splits there, Directions and Plan here.
+/// Name, address and status of a bar, a street-level photo, terrace and football, the crew's best splits there,
+/// Directions and Plan here.
 struct BarDetailSheet: View {
     @State private var model: BarDetailModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -184,6 +245,8 @@ struct BarDetailSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.l) {
                 header
+
+                BarPhotoCard(state: model.photo, hasPlace: model.place != nil, onShowPlace: model.showPlaceCard)
 
                 PourRatingCard(
                     average: model.bar.ratingAvg,
@@ -208,6 +271,10 @@ struct BarDetailSheet: View {
                         }
                 }
 
+                BarFeaturesCard(bar: model.bar, saving: model.savingFeature) { feature, value in
+                    Task { await model.setFeature(feature, to: value) }
+                }
+
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     Text("Your crew's best here")
                         .textStyle(.title)
@@ -230,6 +297,13 @@ struct BarDetailSheet: View {
         .sheet(isPresented: $model.isRatePickerPresented) {
             RatePourSheet(model: model)
         }
+        .mapItemDetailSheet(item: $model.placeCard)
+        .alert("Couldn't save that", isPresented: Binding(get: { model.featureError != nil }, set: { if !$0 { model.featureError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.featureError ?? "")
+        }
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.photo)
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.highlights)
         .overlay(alignment: .top) {
             if let message = model.plannedMessage {

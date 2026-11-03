@@ -6,7 +6,7 @@ nonisolated enum BarServiceError: LocalizedError, Equatable {
     case network
     /// The caller has no profile yet (`profile_required`).
     case profileRequired
-    /// `invalid_bar_name` or `invalid_coordinates`.
+    /// `invalid_bar_name`, `invalid_coordinates`, `invalid_feature` or `bar_not_found`.
     case invalid
     /// Apple Maps search failed for a reason other than "no results".
     case searchFailed
@@ -122,6 +122,8 @@ protocol BarService: AnyObject {
     func bestNearby(lat: Double, lng: Double, radiusM: Double) async throws(BarServiceError) -> [RatedBar]
     /// Bars whose name contains `name` (case-insensitive), at most 20, for pickers when the bar isn't nearby.
     func searchBars(name: String) async throws(BarServiceError) -> [Bar]
+    /// Sets whether a bar has a terrace or shows football; nil means "not sure". Any signed-in user.
+    func setFeature(_ feature: BarFeature, of barId: UUID, to value: Bool?) async throws(BarServiceError) -> Bar
 }
 
 final class LiveBarService: BarService {
@@ -219,6 +221,35 @@ final class LiveBarService: BarService {
             return try await client.rpc("rate_bar", params: RateParams(barId: id, rating: rating)).execute().value
         } catch {
             throw Self.map(error)
+        }
+    }
+
+    func setFeature(_ feature: BarFeature, of barId: UUID, to value: Bool?) async throws(BarServiceError) -> Bar {
+        do {
+            let params = FeatureParams(barId: barId, feature: feature.rawValue, value: value)
+            return try await client.rpc("set_bar_feature", params: params).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    private nonisolated struct FeatureParams: Encodable, Sendable {
+        let barId: UUID
+        let feature: String
+        let value: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case barId = "bar_id"
+            case feature
+            case value
+        }
+
+        // Encodes a nil value as JSON null; the synthesized encoder would leave the key out.
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(barId, forKey: .barId)
+            try container.encode(feature, forKey: .feature)
+            try container.encode(value, forKey: .value)
         }
     }
 
@@ -338,7 +369,7 @@ final class LiveBarService: BarService {
         if let postgrest = error as? PostgrestError {
             switch postgrest.message {
             case "profile_required": return .profileRequired
-            case "invalid_bar_name", "invalid_coordinates", "invalid_rating", "bar_not_found": return .invalid
+            case "invalid_bar_name", "invalid_coordinates", "invalid_rating", "invalid_feature", "bar_not_found": return .invalid
             default: return .unknown(postgrest.message)
             }
         }
@@ -461,6 +492,16 @@ final class MockBarService: BarService {
         }
         bars[index] = bar
         return bar
+    }
+
+    func setFeature(_ feature: BarFeature, of barId: UUID, to value: Bool?) async throws(BarServiceError) -> Bar {
+        try await simulate()
+        guard let index = bars.firstIndex(where: { $0.id == barId }) else { throw .invalid }
+        switch feature {
+        case .terrace: bars[index].hasTerrace = value
+        case .football: bars[index].showsFootball = value
+        }
+        return bars[index]
     }
 
     func myRating(barId: UUID) async throws(BarServiceError) -> Int? {
