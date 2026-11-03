@@ -74,6 +74,11 @@ struct GroupDetailView: View {
                     }
                 }
             }
+            .sheet(isPresented: $model.isChallengePresented) {
+                ChallengeSheet(model: ChallengeModel(crewId: model.crewId, members: model.challengeable, competitions: model.competitions)) {
+                    model.challengeSent()
+                }
+            }
             .sheet(item: $events.form) { request in
                 EventFormSheet(model: EventFormModel(mode: request.mode, service: events.events)) { saved in
                     events.saved(saved)
@@ -167,6 +172,9 @@ struct GroupDetailView: View {
                 .detailRow()
 
             competitionSection
+                .detailRow()
+
+            DuelsSection(model: model)
                 .detailRow()
 
             Section {

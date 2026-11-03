@@ -29,6 +29,8 @@ protocol ProfileService: AnyObject {
     func updateProfile(id: UUID, _ update: ProfileUpdate) async throws(ProfileServiceError) -> Profile
     /// `profile_stats`: for yourself, or someone you share a crew with.
     func stats(userId: UUID) async throws(ProfileServiceError) -> ProfileStats
+    /// `profile_badges`: earned badges, oldest first. For yourself, or someone you share a crew with.
+    func badges(userId: UUID) async throws(ProfileServiceError) -> [EarnedBadge]
 }
 
 final class LiveProfileService: ProfileService {
@@ -102,6 +104,14 @@ final class LiveProfileService: ProfileService {
                 .execute()
                 .value
             return rows.first ?? .empty
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func badges(userId: UUID) async throws(ProfileServiceError) -> [EarnedBadge] {
+        do {
+            return try await client.rpc("profile_badges", params: ["user_id": userId]).execute().value
         } catch {
             throw Self.map(error)
         }
@@ -188,6 +198,13 @@ final class MockProfileService: ProfileService {
     func stats(userId: UUID) async throws(ProfileServiceError) -> ProfileStats {
         try await simulate()
         return statsValue
+    }
+
+    var badgesValue: [EarnedBadge] = EarnedBadge.samples
+
+    func badges(userId: UUID) async throws(ProfileServiceError) -> [EarnedBadge] {
+        try await simulate()
+        return badgesValue
     }
 
     private func simulate() async throws(ProfileServiceError) {

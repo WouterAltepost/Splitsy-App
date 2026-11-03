@@ -87,16 +87,22 @@ nonisolated struct ProfileStats: Decodable, Equatable, Sendable {
     /// The average of the last 10 scored scans. `nil` without scans.
     let recentAverage: Double?
     let scoredCount: Int
+    /// Raw, so a level added later doesn't fail the stats on an older app. Nil before 3 splits.
+    var skillLevelRaw: String? = nil
+
+    /// Decided by the server (`skill_level()`), from `recentAverage`.
+    var skillLevel: SkillLevel? { skillLevelRaw.flatMap(SkillLevel.init(rawValue:)) }
 
     enum CodingKeys: String, CodingKey {
         case bestScore = "best_score"
         case perfectCount = "perfect_count"
         case recentAverage = "recent_average"
         case scoredCount = "scored_count"
+        case skillLevelRaw = "skill_level"
     }
 
     static let empty = ProfileStats(bestScore: nil, perfectCount: 0, recentAverage: nil, scoredCount: 0)
-    static let sample = ProfileStats(bestScore: 100, perfectCount: 2, recentAverage: 78.4, scoredCount: 23)
+    static let sample = ProfileStats(bestScore: 100, perfectCount: 2, recentAverage: 78.4, scoredCount: 23, skillLevelRaw: "sharp_eye")
 }
 
 extension Profile {

@@ -119,3 +119,62 @@ struct BarFeaturesCard: View {
     .screenBackground()
     .preferredColorScheme(.dark)
 }
+
+/// The bar's crown: the best split ever scored here. Named for you and crew mates; otherwise just the score to beat.
+struct BarCrownCard: View {
+    let state: BarDetailModel.CrownState
+
+    var body: some View {
+        switch state {
+        case .loading:
+            SkeletonBlock(height: 64, cornerRadius: Radius.card)
+        case .failed:
+            EmptyView()
+        case .none:
+            row(
+                tint: .foamFaint,
+                title: "No crown yet",
+                detail: "The first scored split here takes it."
+            )
+        case .loaded(let crown):
+            if crown.isMe {
+                row(tint: .gold, title: "You hold the crown · \(crown.score)", detail: "Your split is the best ever scored here.")
+            } else if let name = crown.displayName {
+                row(
+                    tint: crown.avatarColor?.color ?? .foam,
+                    title: "\(CompetitionCopy.firstName(name)) holds the crown · \(crown.score)",
+                    detail: crown.score == 100 ? "A perfect 100. It can only be matched, not beaten." : "Beat \(crown.score) here to take it."
+                )
+            } else {
+                row(
+                    tint: .foamMuted,
+                    title: "Crown: \(crown.score) to beat",
+                    detail: crown.score == 100 ? "Held with a perfect 100." : "Held by a player outside your crews. Beat it to take it."
+                )
+            }
+        }
+    }
+
+    private func row(tint: Color, title: String, detail: String) -> some View {
+        Card {
+            HStack(spacing: Spacing.s) {
+                Image(systemName: "crown.fill")
+                    .font(.title3)
+                    .foregroundStyle(.stout)
+                    .frame(width: 40, height: 40)
+                    .background(tint, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .textStyle(.headline)
+                        .foregroundStyle(.foam)
+                    Text(detail)
+                        .textStyle(.callout)
+                        .foregroundStyle(.foamMuted)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

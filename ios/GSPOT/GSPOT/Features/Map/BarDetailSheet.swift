@@ -39,6 +39,17 @@ final class BarDetailModel {
     /// Set to open Apple Maps' place card in the app.
     var placeCard: MKMapItem?
 
+    // The bar's crown: its best split ever.
+    enum CrownState: Equatable {
+        case loading
+        /// Nobody has scored here yet.
+        case none
+        case loaded(BarCrown)
+        case failed
+    }
+
+    private(set) var crown: CrownState = .loading
+
     // Terrace and football
     private(set) var savingFeature: BarFeature?
     var featureError: String?
@@ -71,7 +82,16 @@ final class BarDetailModel {
         async let mine: Void = loadMyRating()
         async let crew: Void = loadHighlights()
         async let photos: Void = loadPhotos()
-        _ = await (mine, crew, photos)
+        async let crown: Void = loadCrown()
+        _ = await (mine, crew, photos, crown)
+    }
+
+    private func loadCrown() async {
+        do {
+            crown = try await barService.crown(barId: bar.id).map(CrownState.loaded) ?? .none
+        } catch {
+            crown = .failed
+        }
     }
 
     /// Free Apple Maps data, no API key: the place first (its Look Around view faces the bar), then the scene.
@@ -270,6 +290,8 @@ struct BarDetailSheet: View {
                                 .allowsHitTesting(false)
                         }
                 }
+
+                BarCrownCard(state: model.crown)
 
                 BarFeaturesCard(bar: model.bar, saving: model.savingFeature) { feature, value in
                     Task { await model.setFeature(feature, to: value) }

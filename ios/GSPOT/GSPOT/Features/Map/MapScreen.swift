@@ -38,6 +38,8 @@ final class MapModel {
     }
     var cameraPosition: MapCameraPosition = .region(MapModel.region(around: Bar.defaultCenter))
     var sheet: Sheet?
+    /// Crowns held by you or a crew mate, by bar.
+    private(set) var crowns: [UUID: CrownPin] = [:]
     /// Map filters: only bars known to have every selected feature are shown.
     private(set) var filters: Set<BarFeature> = []
 
@@ -126,6 +128,7 @@ final class MapModel {
 
         // Bars may have changed since the map was last visible.
         loadedBounds = nil
+        Task { await loadCrowns() }
         if let visibleRegion { scheduleLoad(for: visibleRegion, debounce: false) }
 
         for await fix in location.locationUpdates() {
@@ -223,8 +226,15 @@ final class MapModel {
     }
 
     /// The bar sheet closed by a swipe: put its bar back into clusters.
+    /// A scan elsewhere may have taken or lost a crown; failures just keep the old ones.
+    func loadCrowns() async {
+        guard let pins = try? await barService.crownPins() else { return }
+        crowns = Dictionary(pins.map { ($0.barId, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     func sheetDismissed() {
         recluster()
+        Task { await loadCrowns() }
     }
 
     func showAddBar() {
@@ -372,7 +382,7 @@ struct MapScreen: View {
                 switch item {
                 case .bar(let bar):
                     Annotation(bar.name, coordinate: bar.coordinate, anchor: .bottom) {
-                        BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id, rating: bar.badgeRating)
+                        BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id, rating: bar.badgeRating, crown: model.crowns[bar.id])
                     }
                     .tag(bar.id)
                 case .cluster(let cluster):

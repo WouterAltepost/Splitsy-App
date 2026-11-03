@@ -122,6 +122,10 @@ protocol BarService: AnyObject {
     func bestNearby(lat: Double, lng: Double, radiusM: Double) async throws(BarServiceError) -> [RatedBar]
     /// Bars whose name contains `name` (case-insensitive), at most 20, for pickers when the bar isn't nearby.
     func searchBars(name: String) async throws(BarServiceError) -> [Bar]
+    /// Crowns held by you or a crew mate (`my_crown_pins`), for the map pins.
+    func crownPins() async throws(BarServiceError) -> [CrownPin]
+    /// Who holds a bar's crown, or nil when nobody has scored there (`bar_crown`).
+    func crown(barId: UUID) async throws(BarServiceError) -> BarCrown?
     /// Sets whether a bar has a terrace or shows football; nil means "not sure". Any signed-in user.
     func setFeature(_ feature: BarFeature, of barId: UUID, to value: Bool?) async throws(BarServiceError) -> Bar
 }
@@ -219,6 +223,23 @@ final class LiveBarService: BarService {
     func rateBar(id: UUID, rating: Int) async throws(BarServiceError) -> Bar {
         do {
             return try await client.rpc("rate_bar", params: RateParams(barId: id, rating: rating)).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func crownPins() async throws(BarServiceError) -> [CrownPin] {
+        do {
+            return try await client.rpc("my_crown_pins").execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func crown(barId: UUID) async throws(BarServiceError) -> BarCrown? {
+        do {
+            let rows: [BarCrown] = try await client.rpc("bar_crown", params: ["for_bar": barId]).execute().value
+            return rows.first
         } catch {
             throw Self.map(error)
         }
@@ -492,6 +513,26 @@ final class MockBarService: BarService {
         }
         bars[index] = bar
         return bar
+    }
+
+    var crowns: [CrownPin] = [CrownPin(barId: Bar.samples[0].id, holderId: Profile.sample.id, isMe: true, avatarColor: .clay, score: 98)]
+
+    func crownPins() async throws(BarServiceError) -> [CrownPin] {
+        try await simulate()
+        return crowns
+    }
+
+    func crown(barId: UUID) async throws(BarServiceError) -> BarCrown? {
+        try await simulate()
+        if let pin = crowns.first(where: { $0.barId == barId }) {
+            return BarCrown(
+                score: pin.score, heldSince: .now.addingTimeInterval(-86_400 * 3), isMe: pin.isMe, holderId: pin.holderId,
+                displayName: pin.isMe ? Profile.sample.displayName : nil, avatarColor: pin.avatarColor
+            )
+        }
+        return barId == Bar.samples.last?.id ? nil : BarCrown(
+            score: 93, heldSince: .now.addingTimeInterval(-86_400 * 9), isMe: false, holderId: nil, displayName: nil, avatarColor: nil
+        )
     }
 
     func setFeature(_ feature: BarFeature, of barId: UUID, to value: Bool?) async throws(BarServiceError) -> Bar {

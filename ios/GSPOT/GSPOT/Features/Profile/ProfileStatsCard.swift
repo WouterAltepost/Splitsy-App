@@ -76,6 +76,15 @@ struct ProfileStatsCard: View {
             }
             .accessibilityElement(children: .combine)
         case .loaded(let stats):
+            VStack(spacing: Spacing.xs) {
+                SkillLevelCard(stats: stats)
+                grid(stats)
+            }
+            .animation(Motion.respecting(reduceMotion, Motion.standard), value: stats)
+        }
+    }
+
+    private func grid(_ stats: ProfileStats) -> some View {
             LazyVGrid(columns: columns, spacing: Spacing.xs) {
                 StatTile(
                     value: stats.bestScore.map { "\($0)" } ?? "–",
@@ -90,8 +99,57 @@ struct ProfileStatsCard: View {
                 )
                 StatTile(value: "\(stats.scoredCount)", label: "Splits scored", isHighlighted: false)
             }
-            .animation(Motion.respecting(reduceMotion, Motion.standard), value: stats)
+    }
+}
+
+/// The skill level the server gave, the six steps as a row of pips, and what the next level takes.
+/// Based on the average of the last 10 splits, so it rewards steady pouring, not volume.
+private struct SkillLevelCard: View {
+    let stats: ProfileStats
+
+    var body: some View {
+        Card {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Skill level")
+                            .textStyle(.caption)
+                            .foregroundStyle(.foamMuted)
+                            .textCase(.uppercase)
+                        Text(stats.skillLevel?.title ?? "Not ranked yet")
+                            .textStyle(.title)
+                            .foregroundStyle(stats.skillLevel == .legend ? Color.gold : Color.foam)
+                    }
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: Spacing.xxs) {
+                    ForEach(SkillLevel.allCases, id: \.self) { level in
+                        Capsule()
+                            .fill(pipColor(level))
+                            .frame(height: 6)
+                    }
+                }
+                .accessibilityHidden(true)
+                Text(hint)
+                    .textStyle(.callout)
+                    .foregroundStyle(.foamMuted)
+            }
         }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func pipColor(_ level: SkillLevel) -> Color {
+        guard let current = stats.skillLevel, level.rank <= current.rank else { return .surfaceRaised }
+        return current == .legend ? .gold : .foam
+    }
+
+    private var hint: String {
+        guard let level = stats.skillLevel else {
+            let left = max(0, 3 - stats.scoredCount)
+            return "Score \(left == 1 ? "1 more split" : "\(left) more splits") to get your level."
+        }
+        guard let next = level.next else { return "The top level. Keep the splits clean to stay here." }
+        return "From the average of your last 10 splits. Reach \(next.minimumAverage) for \(next.title)."
     }
 }
 

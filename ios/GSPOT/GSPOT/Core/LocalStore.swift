@@ -37,6 +37,7 @@ final class LocalStore {
         static let pendingInviteCode = "gspot.pendingInviteCode"
         static let hasSeenCameraPrimer = "gspot.hasSeenCameraPrimer"
         static let seenCelebrations = "gspot.seenCelebrations"
+        static let seenBadges = "gspot.seenBadges"
         static let hasSeenReminderPrimer = "gspot.hasSeenReminderPrimer"
     }
 
@@ -86,6 +87,12 @@ final class LocalStore {
         defaults.set(Array(seenCelebrations.union([competitionId.uuidString])), forKey: Key.seenCelebrations)
     }
 
+    /// Badges whose unlock moment was shown on this device (raw `BadgeKind` values).
+    var seenBadges: Set<String> {
+        get { Set(defaults.stringArray(forKey: Key.seenBadges) ?? []) }
+        set { defaults.set(Array(newValue), forKey: Key.seenBadges) }
+    }
+
     private var seenCelebrations: Set<String> {
         Set(defaults.stringArray(forKey: Key.seenCelebrations) ?? [])
     }
@@ -96,5 +103,6 @@ final class LocalStore {
         cachedProfile = nil
         pendingInviteCode = nil
         defaults.removeObject(forKey: Key.seenCelebrations)
+        defaults.removeObject(forKey: Key.seenBadges)
     }
 }

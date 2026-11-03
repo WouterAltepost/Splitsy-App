@@ -27,7 +27,7 @@ Status: v0.1, written 22 Oct 2026. Values marked **[TUNE]** are deliberate first
 
 **Out (later):**
 - Sign in with Apple and push notifications (both need the paid Apple Developer account; planned in phase 07 or after)
-- Global leaderboards, public social feed, achievements and badges, chat
+- Global leaderboards, public social feed, chat (badges, bar crowns, skill levels and duels were added in feedback round 1, see 4.10)
 - Any real money handling for prizes
 - On-device ML scoring
 - Universal links
@@ -280,6 +280,28 @@ Users rate how good the pint is at a bar, IMDb-style. This is about the quality 
 - **Best pours nearby** (a map control) lists rated bars within 3 km of the map centre, ranked by a weighted rating `(v / (v + m)) · R + (m / (v + m)) · C` with `m = 3` and a fixed prior `C = 6`, so one 10 can't outrank three 9s.
 
 ---
+
+### 4.10 Game: skill levels, badges, bar crowns, duels (feedback round 1)
+
+Everything rewards the **quality** of a split, never the number of pints, and the server decides every level, badge, crown and winner (`docs/API.md`).
+
+**Skill level** (profile): a title from the average of your last 10 scored splits, shown once you have 3. Rookie (under 40), Regular (40), Steady hand (60), Sharp eye (75), Master of the split (85), Legend (95). The card shows six pips and what the next level takes.
+
+**Badges** (profile), computed from scans on read:
+
+| Badge | Earned by |
+|---|---|
+| Clean split | a split of 85 or more |
+| Perfect split | a perfect 100 |
+| Hat-trick | three splits of 85 or more in a row |
+| Five bars | a split of 65 or more at five different bars |
+| Crowned | holding at least one bar crown right now (can be lost) |
+
+A newly earned badge gets an unlock sheet (medal, foam burst, success haptic) once per device.
+
+**Bar crowns:** the best scored split ever at a bar (at the bar) holds its crown; on a tie the earliest keeps it. Map pins show a crown when you (gold) or a crew mate (their colour) holds it. The bar sheet shows the crown: your own, a crew mate's by name, or for anyone else only the score to beat (profiles stay private outside crews).
+
+**Duels** (crew page): any member challenges another for 24 hours or 7 days. The opponent accepts (the clock starts then) or declines; an unanswered challenge lapses after a day, and the challenger can take it back. One open duel per pair per crew. The best single scored split at a bar inside the window wins; a tie, or nobody scoring, is a draw. The crew page lists open, running and recent (14 days) duels with both best scores.
 
 ## 5. Scoring
 

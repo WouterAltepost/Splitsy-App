@@ -299,10 +299,43 @@ One row per **current** group member, including members with 0 nights. Ordered b
 
 ### Profile
 
-#### `profile_stats(user_id uuid) → [{ best_score, perfect_count, recent_average, scored_count }]` (always one row)
+#### `profile_stats(user_id uuid) → [{ best_score, perfect_count, recent_average, scored_count, skill_level }]` (always one row)
 
 - Covers **all** scored scans, at a bar or not.
 - `recent_average` = the average of the last 10 scored scans, 2 decimals.
+- `skill_level` (feedback round 1): `rookie` < 40 ≤ `regular` < 60 ≤ `steady_hand` < 75 ≤ `sharp_eye` < 85 ≤ `master` < 95 ≤ `legend`, from `recent_average`; null before 3 scored scans (`skill_level()`).
+
+#### `profile_badges(user_id uuid) → [{ badge, earned_at }]`
+
+- Earned badges, oldest first, computed from scans: `clean_split` (85+), `perfect_split` (100), `hat_trick` (three 85+ in a row), `five_bars` (65+ at five bars, at the bar), `crowned` (holds a bar crown now).
+- Yourself or someone you share a crew with; otherwise `not_allowed`.
+
+### Crowns and duels (feedback round 1, migration `20261103200000_gamification.sql`)
+
+#### `my_crown_pins() → [{ bar_id, holder_id, is_me, avatar_color, score }]`
+
+- Bars whose crown (best scored at-bar split ever; ties: earliest) is held by you or a crew mate.
+
+#### `bar_crown(for_bar uuid) → [{ score, held_since, is_me, holder_id, display_name, avatar_color }]` (0 or 1 row)
+
+- `holder_id`, `display_name` and `avatar_color` are null unless the holder is you or a crew mate.
+
+#### `duels` table
+
+`id, group_id, challenger_id, opponent_id, length ('day'|'week'), status ('pending'|'accepted'|'declined'|'cancelled'), created_at, responded_at, starts_at, ends_at` — members read; writes only through the RPCs below. A pending duel older than a day has lapsed.
+
+#### `create_duel(for_group uuid, opponent uuid, length text) → duels` (one object)
+
+- Errors: `not_a_member`, `invalid_opponent` (yourself or not in the crew), `invalid_duel_length`, `duel_already_open` (a pending or running duel between the two in this crew).
+
+#### `respond_duel(duel_id uuid, accept boolean) → duels` · `cancel_duel(duel_id uuid) → duels`
+
+- Respond: the opponent only, while pending; accepting sets `starts_at = now()` and `ends_at` 1 or 7 days later. Cancel: the challenger only, while pending.
+- Errors: `duel_not_found`, `not_allowed`, `duel_not_pending`.
+
+#### `crew_duels(for_group uuid) → [duel columns + challenger_best, opponent_best, winner_id]`
+
+- Open challenges, running duels and duels decided in the last 14 days. Bests are the highest scored at-bar split inside `[starts_at, ends_at)`; `winner_id` is set once ended (null on a tie or with no splits).
 - `best_score` and `recent_average` are null when the user has no scans.
 - Allowed for yourself or someone you share a group with. Errors: `not_allowed`.
 

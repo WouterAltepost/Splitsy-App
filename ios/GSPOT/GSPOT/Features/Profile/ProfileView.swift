@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Profile tab: header, stats and scan history. Settings (edit, about, sign out, delete) behind the gear.
+/// The Profile tab: header, skill level and stats, badges and scan history. Settings (edit, about, sign out, delete) behind the gear.
 struct ProfileView: View {
     let profile: Profile
     /// Changes when the history may be stale (the scanner just closed).
@@ -9,6 +9,7 @@ struct ProfileView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var stats: ProfileStatsModel?
     @State private var history: ScanHistoryModel?
+    @State private var badges: BadgesModel?
     @Namespace private var scanTransition
 
     var body: some View {
@@ -18,6 +19,9 @@ struct ProfileView: View {
                     header
                     if let stats {
                         ProfileStatsCard(model: stats)
+                    }
+                    if let badges {
+                        BadgesCard(model: badges)
                     }
                     if let history {
                         ScanHistoryGrid(model: history, namespace: scanTransition)
@@ -48,6 +52,10 @@ struct ProfileView: View {
         .onAppear {
             if stats == nil { stats = ProfileStatsModel(profiles: environment.profiles, userId: profile.id) }
             if history == nil { history = ScanHistoryModel(service: environment.scans, userId: profile.id) }
+            if badges == nil { badges = BadgesModel(profiles: environment.profiles, store: environment.store, userId: profile.id) }
+        }
+        .sheet(item: Binding(get: { badges?.unlocked }, set: { if $0 == nil { badges?.unlockDismissed() } })) { kind in
+            BadgeUnlockedSheet(kind: kind) { badges?.unlockDismissed() }
         }
         .task(id: "\(history == nil)-\(refreshToken)") { await reload() }
     }
@@ -73,7 +81,8 @@ struct ProfileView: View {
     private func reload() async {
         async let stats: Void? = stats?.load()
         async let history: Void? = history?.load()
-        _ = await (stats, history)
+        async let badges: Void? = badges?.load()
+        _ = await (stats, history, badges)
     }
 }
 

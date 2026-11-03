@@ -9,6 +9,8 @@ struct BarPin: View {
     let isSelected: Bool
     /// The pour rating badge, shown once a bar has enough ratings (`Bar.badgeRating`).
     var rating: Double?
+    /// The bar's crown, when you (gold) or a crew mate (their colour) holds it.
+    var crown: CrownPin?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
@@ -31,6 +33,18 @@ struct BarPin: View {
                     .frame(width: 14, height: 14 / TulipGlass.aspectRatio)
             }
             .frame(width: 34, height: 34)
+            .overlay(alignment: .topLeading) {
+                if let crown {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.stout)
+                        .frame(width: 18, height: 18)
+                        .background(crown.isMe ? Color.gold : crown.avatarColor.color, in: Circle())
+                        .overlay { Circle().strokeBorder(Color.stout, lineWidth: 1) }
+                        .offset(x: -8, y: -7)
+                        .accessibilityHidden(true)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if let rating {
                     Text(rating, format: .number.precision(.fractionLength(1)))
@@ -65,6 +79,7 @@ struct BarPin: View {
     private var accessibilityText: String {
         var text = "\(name), \(isConfirmed ? "serves stout" : "not confirmed yet")"
         if let rating { text += ", pour rating \(rating.formatted(.number.precision(.fractionLength(1))))" }
+        if let crown { text += crown.isMe ? ", you hold the crown" : ", a crew mate holds the crown" }
         return text
     }
 
