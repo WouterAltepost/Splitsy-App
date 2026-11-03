@@ -2,10 +2,11 @@
 // so the app feels lived-in. Everything is tied to demo accounts (email domain DEMO_DOMAIN), so `remove` takes it
 // all out again. Run `remove` before TestFlight or the App Store.
 //
-//   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… deno run -A supabase/scripts/demo_data.ts seed --member wouter
+//   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… deno run -A supabase/scripts/demo_data.ts seed --member tinho,admin_splitsy
 //   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… deno run -A supabase/scripts/demo_data.ts remove
 //
-// `--member <username>`: a real user added to every demo crew, so they see it. `--fixtures`: for a local database
+// `--member <usernames>`: comma-separated real users added to every demo crew (each gets an open duel challenge),
+// so they see it. The first one's username is also checked before anything is written. `--fixtures`: for a local database
 // only, also creates that member and a handful of bars. Scan photos reuse the hand-marked test pints in
 // build/scan-eval (local, gitignored), each one cropped differently. Scores come from the real scoring code
 // (functions/score-scan/score.ts); the measured line on a demo scan is placed to match its score, so the
@@ -219,13 +220,17 @@ async function seedAll() {
   const existing = await demoUserIds();
   if (existing.length > 0) throw new Error(`There are already ${existing.length} demo users. Run remove first.`);
 
-  const member = await must("member", db.from("profiles").select("id, username").eq("username", memberName).maybeSingle());
-  if (!member) throw new Error(`No profile with username ${memberName}`);
+  const names = memberName.split(",").map((n) => n.trim()).filter(Boolean);
+  const found = await must("members", db.from("profiles").select("id, username").in("username", names)) as { id: string; username: string }[];
+  const missing = names.filter((n) => !found.some((f) => f.username === n));
+  if (missing.length > 0) throw new Error(`No profile with username ${missing.join(", ")}`);
+  const realMembers = names.map((n) => found.find((f) => f.username === n)!);
+  const member = realMembers[0];
 
   const bars = await must("bars", db.from("bars").select("id, name, lat, lng").eq("status", "confirmed").limit(200)) as Bar[];
   if (bars.length < 4) throw new Error("Need at least 4 confirmed bars");
   const photos = await loadBasePhotos();
-  console.log(`${bars.length} bars, ${photos.length} test pints, member @${member.username}`);
+  console.log(`${bars.length} bars, ${photos.length} test pints, members ${realMembers.map((m) => "@" + m.username).join(", ")}`);
 
   // People
   const ids = new Map<string, string>();
@@ -352,7 +357,9 @@ async function seedAll() {
       group_id: group.id, user_id: ids.get(username)!, role: i === 0 ? "owner" : "member",
       joined_at: new Date(createdAt.getTime() + i * 3_600_000).toISOString(),
     }));
-    members.push({ group_id: group.id, user_id: member.id, role: "member", joined_at: new Date(createdAt.getTime() + 86_400_000).toISOString() });
+    for (const real of realMembers) {
+      members.push({ group_id: group.id, user_id: real.id, role: "member", joined_at: new Date(createdAt.getTime() + 86_400_000).toISOString() });
+    }
     await must(`members ${crew.name}`, db.from("group_members").insert(members));
 
     // The first round from when the crew started; the server walks forward from there like it does for real crews.
@@ -383,8 +390,11 @@ async function seedAll() {
     // Duels: a challenge for the member, one running, one finished.
     const [a, b, c, d] = crew.members.map((u) => ids.get(u)!);
     const now = Date.now();
+    const challenges = realMembers.map((real, i) => ({
+      group_id: group.id, challenger_id: i === 0 ? b : a, opponent_id: real.id, length: i === 0 ? "week" : "day",
+      status: "pending", created_at: new Date(now - 3 * 3_600_000).toISOString(),
+    }));
     const duels = [
-      { group_id: group.id, challenger_id: b, opponent_id: member.id, length: "week", status: "pending", created_at: new Date(now - 3 * 3_600_000).toISOString() },
       {
         group_id: group.id, challenger_id: a, opponent_id: c, length: "week", status: "accepted",
         created_at: new Date(now - 3 * 86_400_000).toISOString(), responded_at: new Date(now - 3 * 86_400_000 + 3_600_000).toISOString(),
@@ -396,8 +406,8 @@ async function seedAll() {
         starts_at: new Date(now - 20 * 86_400_000 + 7_200_000).toISOString(), ends_at: new Date(now - 13 * 86_400_000 + 7_200_000).toISOString(),
       },
     ];
-    // One open challenge for the member in total, not one per crew.
-    await must(`duels ${crew.name}`, db.from("duels").insert(index === 0 ? duels : duels.slice(1)));
+    // One open challenge per member in total, not one per crew.
+    await must(`duels ${crew.name}`, db.from("duels").insert(index === 0 ? [...challenges, ...duels] : duels));
     console.log(`created crew ${crew.name}`);
   }
   console.log("Done. Remove it all with: demo_data.ts remove");
