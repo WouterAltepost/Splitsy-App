@@ -126,7 +126,7 @@ struct DebugSettingsView: View {
     private var reminderFooter: String {
         let permission = switch model.reminderAuthorization {
         case .allowed: "Notifications allowed."
-        case .denied: "Notifications are off for GSPOT in Settings."
+        case .denied: "Notifications are off for Splitsy in Settings."
         case .notDetermined: "Notifications not asked yet."
         case nil: ""
         }

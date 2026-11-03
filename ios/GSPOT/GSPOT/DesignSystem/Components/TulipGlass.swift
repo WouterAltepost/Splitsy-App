@@ -5,15 +5,23 @@ import SwiftUI
 /// Draw it in a frame with `TulipGlass.aspectRatio` (width / height).
 nonisolated struct TulipGlass: Shape {
     /// Width over height of the real glass.
-    static let aspectRatio: CGFloat = 0.56
+    static let aspectRatio: CGFloat = 0.52
 
     /// Half-widths as a share of the frame's width, and the belly's height as a share of its height.
-    static let rimHalf: CGFloat = 0.42
+    static let rimHalf: CGFloat = 0.43
     static let bellyHalf: CGFloat = 0.5
-    static let baseHalf: CGFloat = 0.3
-    static let bellyY: CGFloat = 0.24
+    static let baseHalf: CGFloat = 0.31
+    static let bellyY: CGFloat = 0.22
 
     func path(in rect: CGRect) -> Path {
+        var path = Self.sides(in: rect)
+        path.closeSubpath()
+        return path
+    }
+
+    /// The outline without the rim: left side down, across the base, right side up. Stroke this when
+    /// something (a domed head) sits on top of the glass, so no line cuts through it.
+    static func sides(in rect: CGRect) -> Path {
         let w = rect.width
         let h = rect.height
         let cx = rect.midX
@@ -22,30 +30,29 @@ nonisolated struct TulipGlass: Shape {
 
         return Path { p in
             // Left side, rim to base.
-            p.move(to: CGPoint(x: x(Self.rimHalf, -1), y: y(0)))
+            p.move(to: CGPoint(x: x(rimHalf, -1), y: y(0)))
             p.addCurve(
-                to: CGPoint(x: x(Self.bellyHalf, -1), y: y(Self.bellyY)),
-                control1: CGPoint(x: x(0.45, -1), y: y(0.07)),
-                control2: CGPoint(x: x(Self.bellyHalf, -1), y: y(0.15))
+                to: CGPoint(x: x(bellyHalf, -1), y: y(bellyY)),
+                control1: CGPoint(x: x(0.46, -1), y: y(0.06)),
+                control2: CGPoint(x: x(bellyHalf, -1), y: y(0.13))
             )
             p.addCurve(
-                to: CGPoint(x: x(Self.baseHalf, -1), y: y(1)),
-                control1: CGPoint(x: x(Self.bellyHalf, -1), y: y(0.42)),
-                control2: CGPoint(x: x(0.32, -1), y: y(0.64))
+                to: CGPoint(x: x(baseHalf, -1), y: y(1)),
+                control1: CGPoint(x: x(bellyHalf, -1), y: y(0.40)),
+                control2: CGPoint(x: x(0.33, -1), y: y(0.66))
             )
-            p.addLine(to: CGPoint(x: x(Self.baseHalf, 1), y: y(1)))
+            p.addLine(to: CGPoint(x: x(baseHalf, 1), y: y(1)))
             // Right side, base to rim.
             p.addCurve(
-                to: CGPoint(x: x(Self.bellyHalf, 1), y: y(Self.bellyY)),
-                control1: CGPoint(x: x(0.32, 1), y: y(0.64)),
-                control2: CGPoint(x: x(Self.bellyHalf, 1), y: y(0.42))
+                to: CGPoint(x: x(bellyHalf, 1), y: y(bellyY)),
+                control1: CGPoint(x: x(0.33, 1), y: y(0.66)),
+                control2: CGPoint(x: x(bellyHalf, 1), y: y(0.40))
             )
             p.addCurve(
-                to: CGPoint(x: x(Self.rimHalf, 1), y: y(0)),
-                control1: CGPoint(x: x(Self.bellyHalf, 1), y: y(0.15)),
-                control2: CGPoint(x: x(0.45, 1), y: y(0.07))
+                to: CGPoint(x: x(rimHalf, 1), y: y(0)),
+                control1: CGPoint(x: x(bellyHalf, 1), y: y(0.13)),
+                control2: CGPoint(x: x(0.46, 1), y: y(0.06))
             )
-            p.closeSubpath()
         }
     }
 }

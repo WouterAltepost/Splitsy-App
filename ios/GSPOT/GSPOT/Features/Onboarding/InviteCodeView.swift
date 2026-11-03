@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Got an invite code?" Optional; prefilled from a `gspot://join/<code>` link. Looks the crew up, asks to confirm,
+/// "Got an invite code?" Optional; prefilled from a `splitsy://join/<code>` link. Looks the crew up, asks to confirm,
 /// then joins, using the same `JoinCrewModel` as the join sheet.
 struct InviteCodeView: View {
     let onJoined: (Crew) -> Void

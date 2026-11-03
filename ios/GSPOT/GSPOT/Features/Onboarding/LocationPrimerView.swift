@@ -19,7 +19,7 @@ final class LocationPrimerModel {
     }
 }
 
-/// Explains why GSPOT wants location before iOS asks. When In Use only, never Always.
+/// Explains why Splitsy wants location before iOS asks. When In Use only, never Always.
 /// Saying no is fine: the flow carries on, and the map asks again in context later.
 struct LocationPrimerView: View {
     let onContinue: () -> Void
@@ -45,7 +45,7 @@ struct LocationPrimerView: View {
                     Text("Find stout near you")
                         .textStyle(.display)
                         .foregroundStyle(.foam)
-                    Text("Here's what GSPOT uses your location for:")
+                    Text("Here's what Splitsy uses your location for:")
                         .textStyle(.body)
                         .foregroundStyle(.foamMuted)
                 }

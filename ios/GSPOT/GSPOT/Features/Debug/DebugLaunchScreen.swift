@@ -7,16 +7,16 @@ import SwiftUI
 ///
 ///     xcrun simctl launch booted com.altepost.GSPOT.dev -GSPOTScreen gallery
 ///
-/// Values: `gallery`, `debug`, `scan`, `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
+/// Values: `gallery`, `debug`, `scan`, `scanViewfinder` (the camera frame, with a sample photo as the feed), `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
 /// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `createCrew`, `joinCode`, `competitionForm`, `leaderboard`, `memberScans`, `winner`,
 /// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`,
 /// `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster).
-/// `inviteSheet` is the join confirmation a `gspot://join/<code>` link opens.
+/// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
-    case gallery, debug, scan
+    case gallery, debug, scan, scanViewfinder
     case launch, launchFailed
     case welcome, age, blocked, email, code
     case profileSetup, location, invite, profile, inviteSheet
@@ -70,6 +70,11 @@ private struct DebugLaunchScreenHost: View {
             NavigationStack { DebugSettingsView(model: DebugSettingsModel(health: liveEnvironment.health)) }
         case .scan:
             ScanFlowView(model: ScanModel(scans: mock.scans, bars: mock.bars, location: MockLocationService(permission: .allowed), store: mock.store, userId: Profile.sample.id))
+        case .scanViewfinder:
+            ZStack {
+                Color.black.ignoresSafeArea()
+                ScanViewfinder { Image(uiImage: SamplePintImage.uiImage).resizable().scaledToFill() }
+            }
         case .launch:
             LaunchView()
         case .launchFailed:

@@ -28,7 +28,7 @@ struct AgeGateView: View {
                     Text("Are you 18 or older?")
                         .textStyle(.display)
                         .foregroundStyle(.foam)
-                    Text("GSPOT is for adults. Pick your date of birth. We only keep that you're 18+, never the date itself.")
+                    Text("Splitsy is for adults. Pick your date of birth. We only keep that you're 18+, never the date itself.")
                         .textStyle(.body)
                         .foregroundStyle(.foamMuted)
                 }
@@ -77,7 +77,7 @@ struct AgeBlockedView: View {
             EmptyState(
                 systemImage: "hand.raised",
                 title: "Come back when you're 18",
-                message: "GSPOT is only for adults. Thanks for being honest."
+                message: "Splitsy is only for adults. Thanks for being honest."
             )
             if let onSignOut {
                 SecondaryButton("Sign out", action: onSignOut)

@@ -93,7 +93,7 @@ struct SettingsView: View {
                 }
             }
             .disabled(model.isSigningOut)
-            .confirmationDialog("Sign out of GSPOT?", isPresented: $model.isSignOutConfirmationPresented, titleVisibility: .visible) {
+            .confirmationDialog("Sign out of Splitsy?", isPresented: $model.isSignOutConfirmationPresented, titleVisibility: .visible) {
                 Button("Sign out", role: .destructive) {
                     Task { await model.signOut() }
                 }

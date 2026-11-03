@@ -67,13 +67,13 @@ struct ValidationTests {
 
 @MainActor
 struct DeepLinkTests {
-    @Test(arguments: ["gspot://join/XK7P2Q", "gspot://join/xk7p2q", "GSPOT://join/XK7P2Q", "gspot://JOIN/XK7P2Q/"])
+    @Test(arguments: ["splitsy://join/XK7P2Q", "splitsy://join/xk7p2q", "SPLITSY://join/XK7P2Q", "splitsy://JOIN/XK7P2Q/", "gspot://join/XK7P2Q"])
     func joinLinks(_ string: String) throws {
         let url = try #require(URL(string: string))
         #expect(DeepLink(url: url) == .join(code: "XK7P2Q"))
     }
 
-    @Test(arguments: ["gspot://join/", "gspot://join/BAD0", "gspot://other/XK7P2Q", "https://example.com/join/XK7P2Q", "gspot://join/XK7P2Q/extra"])
+    @Test(arguments: ["splitsy://join/", "splitsy://join/BAD0", "splitsy://other/XK7P2Q", "other://join/XK7P2Q", "https://example.com/join/XK7P2Q", "gspot://join/XK7P2Q/extra"])
     func rejectedLinks(_ string: String) throws {
         let url = try #require(URL(string: string))
         #expect(DeepLink(url: url) == nil)
@@ -232,7 +232,7 @@ struct SessionModelTests {
     @Test func inviteLinkBeforeSignInIsKept() throws {
         let store = LocalStore.ephemeral()
         let session = SessionModel(auth: MockAuthService(), profiles: MockProfileService(), store: store)
-        session.open(try #require(URL(string: "gspot://join/xk7p2q")))
+        session.open(try #require(URL(string: "splitsy://join/xk7p2q")))
         #expect(session.pendingInviteCode == "XK7P2Q")
         #expect(store.pendingInviteCode == "XK7P2Q")
         #expect(!session.isInviteSheetPresented)

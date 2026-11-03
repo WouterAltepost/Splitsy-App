@@ -31,6 +31,25 @@ nonisolated extension ShapeStyle where Self == Color {
     static var scanLine: Color { Color(hex: 0xB6F2A4) }
 }
 
+/// The drawn pint (`PintMark`, the loading pour, the app icon script mirrors these).
+nonisolated enum PintColor {
+    /// Top of the cream head.
+    static let headTop = Color(hex: 0xFBF5E8)
+    static let head = Color(hex: 0xF1E6CF)
+    /// Bottom of the head, just above the stout.
+    static let headShade = Color(hex: 0xD8C39C)
+    /// The darker collar where the head meets the stout.
+    static let headCollar = Color(hex: 0xC9AE84)
+    /// Stout where the glass is thin: edges and base glow ruby.
+    static let ruby = Color(hex: 0x5A1E12)
+    static let rubyDeep = Color(hex: 0x1A0907)
+    /// Stout in the middle of the glass.
+    static let stout = Color(hex: 0x080403)
+    /// The tan surge right after pouring, before the stout settles.
+    static let surgeLight = Color(hex: 0xA88462)
+    static let surgeDark = Color(hex: 0x5C3F2C)
+}
+
 nonisolated extension Color {
     init(hex: UInt32, opacity: Double = 1) {
         self.init(

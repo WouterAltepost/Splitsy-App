@@ -43,17 +43,17 @@ private struct WelcomeSplitPage: View {
     let isActive: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var boundary: CGFloat = 0.14
+    @State private var boundary: CGFloat = 0.06
     @State private var showsText = false
 
     var body: some View {
         WelcomePage(
             title: "Split the G with your crew",
-            message: "After the first sip, the line between stout and head should sit right in the middle of the G. Snap your pint and GSPOT scores how close you got.",
+            message: "After the first sip, the line between stout and head should sit right in the middle of the G. Snap your pint and Splitsy scores how close you got.",
             showsText: showsText
         ) {
             PintMark(boundary: boundary)
-                .frame(width: 132)
+                .frame(width: 150)
         }
         .onAppear(perform: play)
         .onChange(of: isActive) { _, active in if active { play() } }
@@ -65,7 +65,7 @@ private struct WelcomeSplitPage: View {
             withAnimation(Motion.fade) { showsText = true }
             return
         }
-        boundary = 0.14
+        boundary = 0.06
         withAnimation(.smooth(duration: 1.6).delay(0.2)) { boundary = PintMark.target }
         withAnimation(Motion.standard.delay(0.1)) { showsText = true }
     }

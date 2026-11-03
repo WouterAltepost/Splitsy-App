@@ -58,7 +58,7 @@ final class LocalStore {
         set { defaults.set(newValue, forKey: Key.isAgeBlocked) }
     }
 
-    /// An invite code from a `gspot://join/<code>` link, kept until it is joined or dismissed.
+    /// An invite code from a `splitsy://join/<code>` link, kept until it is joined or dismissed.
     var pendingInviteCode: String? {
         get { defaults.string(forKey: Key.pendingInviteCode) }
         set { defaults.set(newValue, forKey: Key.pendingInviteCode) }

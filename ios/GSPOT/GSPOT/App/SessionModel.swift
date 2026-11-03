@@ -91,7 +91,7 @@ final class SessionModel {
 
     // MARK: Invites
 
-    /// Handles `gspot://join/<code>`. Before onboarding is done the code waits; afterwards the join sheet opens.
+    /// Handles `splitsy://join/<code>`. Before onboarding is done the code waits; afterwards the join sheet opens.
     func open(_ url: URL) {
         guard case .join(let code) = DeepLink(url: url) else { return }
         savePendingInvite(code)

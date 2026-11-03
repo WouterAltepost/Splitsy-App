@@ -9,6 +9,7 @@
 			<string>com.altepost.GSPOT</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>splitsy</string>
 				<string>gspot</string>
 			</array>
 		</dict>

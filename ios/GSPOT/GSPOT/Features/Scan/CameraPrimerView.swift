@@ -19,7 +19,7 @@ struct CameraPrimerView: View {
                     Text("Photograph your pint")
                         .textStyle(.display)
                         .foregroundStyle(.foam)
-                    Text("GSPOT measures where the line sits on the G. Get the whole glass in frame, straight on, after your first sip.")
+                    Text("Splitsy measures where the line sits on the G. Get the whole glass in frame, straight on, after your first sip.")
                         .textStyle(.body)
                         .foregroundStyle(.foamMuted)
                 }

@@ -1,4 +1,4 @@
-# GSPOT backend API reference
+# Splitsy backend API reference
 
 What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan), phase 05 (`group_past_competitions`, Realtime use), phase 06 (events: start check, queries, Realtime use) and phase 07 (`delete-account`, account-deletion trigger). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
 

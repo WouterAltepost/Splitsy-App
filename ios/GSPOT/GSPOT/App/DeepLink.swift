@@ -1,13 +1,16 @@
 import Foundation
 
-/// Links the app understands, via the custom `gspot` URL scheme.
+/// Links the app understands, via the custom `splitsy` URL scheme. `gspot` links, shared before the app
+/// was renamed, keep working.
 nonisolated enum DeepLink: Equatable {
-    /// `gspot://join/XK7P2Q`
+    /// `splitsy://join/XK7P2Q`
     case join(code: String)
 
+    static let schemes: Set<String> = ["splitsy", "gspot"]
+
     init?(url: URL) {
-        guard url.scheme?.lowercased() == "gspot" else { return nil }
-        // `gspot://join/CODE` puts "join" in the host; also accept `gspot:/join/CODE` and `gspot:join/CODE`.
+        guard let scheme = url.scheme?.lowercased(), Self.schemes.contains(scheme) else { return nil }
+        // `splitsy://join/CODE` puts "join" in the host; also accept `splitsy:/join/CODE` and `splitsy:join/CODE`.
         var parts = url.pathComponents.filter { $0 != "/" }
         if let host = url.host(), !host.isEmpty {
             parts.insert(host, at: 0)

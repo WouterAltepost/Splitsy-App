@@ -1,8 +1,8 @@
-# GSPOT: Claude Code briefing
+# Splitsy: Claude Code briefing
 
 ## What this is
 
-GSPOT is a native iOS app for friend groups who drink stout and play "split the G": after the first sip, the line between the dark stout and the cream head should sit exactly in the middle of the G printed on the glass. The app has four pillars:
+**Splitsy** (working title GSPOT; code, paths, the Xcode project, bundle IDs and the Supabase project keep that name) is a native iOS app for friend groups who drink stout and play "split the G": after the first sip, the line between the dark stout and the cream head should sit exactly in the middle of the G printed on the glass. The app has four pillars:
 
 1. **Map** of bars that serve stout, around the user's location.
 2. **Scan**: photograph your pint, the backend measures how well you split the G and gives a score.

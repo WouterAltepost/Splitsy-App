@@ -59,8 +59,7 @@ struct ScanFlowView: View {
         if model.phase.showsPlainPhoto, let photo = model.photo {
             ScanPhotoStage(image: photo, dimmed: model.phase != .preview)
         } else if [.idle, .capturing].contains(model.phase), !model.cameraUnavailable {
-            CameraPreview(session: model.camera.session)
-                .ignoresSafeArea()
+            ScanViewfinder { CameraPreview(session: model.camera.session) }
         }
     }
 
@@ -77,7 +76,7 @@ struct ScanFlowView: View {
             EmptyState(
                 systemImage: "camera.badge.ellipsis",
                 title: "Camera is off",
-                message: "Turn on camera access for GSPOT in Settings to photograph your pint.",
+                message: "Turn on camera access for Splitsy in Settings to photograph your pint.",
                 actionTitle: "Open Settings"
             ) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -166,6 +165,51 @@ struct ScanPhotoStage<Overlay: View>: View {
     }
 }
 
+/// The live camera, framed exactly where `ScanPhotoStage` will show the photo: the same 3:4 shape as the
+/// capture (portrait 4:3 sensor), the same padding and corners. What you frame is what gets scored, and
+/// nothing jumps when the shutter fires. A glass-shaped guide asks for a pint that fills the frame.
+struct ScanViewfinder<Feed: View>: View {
+    @ViewBuilder var feed: Feed
+
+    /// Width over height of a portrait photo from the back camera.
+    static var photoAspectRatio: CGFloat { 3.0 / 4.0 }
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(Self.photoAspectRatio, contentMode: .fit)
+            .overlay { feed }
+            .overlay { guide }
+            .overlay(alignment: .top) { hint }
+            .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+            .padding(.horizontal, Spacing.xs)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var guide: some View {
+        GeometryReader { proxy in
+            let height = proxy.size.height * 0.8
+            TulipGlass()
+                .stroke(Color.foam.opacity(0.5), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [8, 6]))
+                .frame(width: height * TulipGlass.aspectRatio, height: height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .offset(y: proxy.size.height * 0.03)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var hint: some View {
+        Text("Fill the frame with the whole glass and the G")
+            .textStyle(.callout)
+            .foregroundStyle(.foam)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Spacing.s)
+            .padding(.vertical, Spacing.xs)
+            .glassEffect(.regular, in: Capsule())
+            .padding(.top, Spacing.s)
+            .padding(.horizontal, Spacing.s)
+    }
+}
+
 extension ScanPhotoStage where Overlay == EmptyView {
     init(image: UIImage, dimmed: Bool = false) {
         self.init(image: image, dimmed: dimmed) { EmptyView() }
@@ -190,17 +234,6 @@ private struct CaptureOverlay: View {
                     message: libraryHint
                 )
                 .frame(maxHeight: 260)
-            } else {
-                PintGuide()
-                    .stroke(Color.foam.opacity(0.45), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [8, 6]))
-                    .frame(width: 190, height: 330)
-                    .accessibilityHidden(true)
-                Text("Get the whole glass and the G in frame")
-                    .textStyle(.callout)
-                    .foregroundStyle(.foam)
-                    .padding(.horizontal, Spacing.s)
-                    .padding(.vertical, Spacing.xs)
-                    .glassEffect(.regular, in: Capsule())
             }
             Spacer()
             if let error = model.captureError {
@@ -309,29 +342,6 @@ private struct ShutterButton: View {
             .padding(.vertical, Spacing.xs)
             .frame(minHeight: 52)
             .glassEffect(.regular, in: Capsule())
-    }
-}
-
-/// A plain pint-glass outline: wider at the top, a slight bulge near the top third.
-private struct PintGuide: Shape {
-    nonisolated func path(in rect: CGRect) -> Path {
-        let w = rect.width
-        let h = rect.height
-        let topInset = w * 0.02
-        let baseInset = w * 0.16
-        return Path { p in
-            p.move(to: CGPoint(x: rect.minX + topInset, y: rect.minY))
-            p.addLine(to: CGPoint(x: rect.maxX - topInset, y: rect.minY))
-            p.addQuadCurve(
-                to: CGPoint(x: rect.maxX - baseInset, y: rect.maxY),
-                control: CGPoint(x: rect.maxX + w * 0.02, y: rect.minY + h * 0.3)
-            )
-            p.addLine(to: CGPoint(x: rect.minX + baseInset, y: rect.maxY))
-            p.addQuadCurve(
-                to: CGPoint(x: rect.minX + topInset, y: rect.minY),
-                control: CGPoint(x: rect.minX - w * 0.02, y: rect.minY + h * 0.3)
-            )
-        }
     }
 }
 

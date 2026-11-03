@@ -104,12 +104,12 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         competitions.filter { $0.endsAt > now }.min { $0.startsAt < $1.startsAt }
     }
 
-    /// The share sheet text from SPEC 4.4: the code plus the `gspot://` link.
+    /// The share sheet text from SPEC 4.4: the code plus the `splitsy://` link.
     var inviteMessage: String {
-        "Join my crew on GSPOT: code \(inviteCode)\n\(inviteURL.absoluteString)"
+        "Join my crew on Splitsy: code \(inviteCode)\n\(inviteURL.absoluteString)"
     }
 
-    var inviteURL: URL { URL(string: "gspot://join/\(inviteCode)")! }
+    var inviteURL: URL { URL(string: "splitsy://join/\(inviteCode)")! }
 }
 
 /// `group_preview_by_code`: what the join sheet shows before the user is a member.

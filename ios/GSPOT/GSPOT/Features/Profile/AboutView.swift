@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > About: what GSPOT is, the house rules and "Enjoy responsibly" (SPEC 4.7).
+/// Settings > About: what Splitsy is, the house rules and "Enjoy responsibly" (SPEC 4.7).
 struct AboutView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 64
 
@@ -9,18 +9,18 @@ struct AboutView: View {
             VStack(alignment: .leading, spacing: Spacing.l) {
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     PintMark()
-                        .frame(width: markSize * TulipGlass.aspectRatio, height: markSize)
+                        .frame(width: markSize * PintMark.aspectRatio, height: markSize)
                         .accessibilityHidden(true)
-                    Text("GSPOT")
+                    Text("Splitsy")
                         .textStyle(.display)
                         .foregroundStyle(.foam)
-                    Text("Split the G with your crew. Photograph your pint after the first sip, and GSPOT measures how close the line sits to the middle of the G.")
+                    Text("Split the G with your crew. Photograph your pint after the first sip, and Splitsy measures how close the line sits to the middle of the G.")
                         .textStyle(.body)
                         .foregroundStyle(.foamMuted)
                 }
 
                 section("Enjoy responsibly", systemImage: "heart") {
-                    bullet("GSPOT is for adults of legal drinking age, 18 and over.")
+                    bullet("Splitsy is for adults of legal drinking age, 18 and over.")
                     bullet("Points are about the quality of a split, never the number of pints. One good pour beats five rushed ones.")
                     bullet("Take your time, drink water in between, and look out for each other.")
                     bullet("Never drink and drive. Plan your way home before you head out.")
@@ -34,7 +34,7 @@ struct AboutView: View {
 
                 section("Credits", systemImage: "info.circle") {
                     bullet("Bar data © OpenStreetMap contributors.")
-                    bullet("GSPOT isn't affiliated with or endorsed by any brewery.")
+                    bullet("Splitsy isn't affiliated with or endorsed by any brewery.")
                 }
 
                 Text(versionText)

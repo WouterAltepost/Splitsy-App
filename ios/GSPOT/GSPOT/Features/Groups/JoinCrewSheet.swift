@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Code → preview → join. Shared by the join sheet, `gspot://join/<code>` links and the onboarding invite step.
+/// Code → preview → join. Shared by the join sheet, `splitsy://join/<code>` links and the onboarding invite step.
 @Observable @MainActor
 final class JoinCrewModel {
     enum Phase: Equatable {

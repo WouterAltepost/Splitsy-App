@@ -10,7 +10,7 @@ nonisolated enum CameraError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .unavailable: "There's no camera on this device."
-        case .denied: "Camera access is off for GSPOT."
+        case .denied: "Camera access is off for Splitsy."
         case .captureFailed: "The photo didn't come through. Try again."
         }
     }

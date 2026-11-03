@@ -1,4 +1,6 @@
-# GSPOT: Product spec (MVP)
+# Splitsy: Product spec (MVP)
+
+The app is called **Splitsy** (renamed from the working title GSPOT on 2026-11-03). Code, paths, bundle IDs and the Supabase project keep the GSPOT name.
 
 Status: v0.1, written 22 Oct 2026. Values marked **[TUNE]** are deliberate first guesses. They will be re-evaluated after real-world testing, so keep them in config, not scattered through code.
 
@@ -161,7 +163,7 @@ The app is **dark mode only** for the MVP.
 - Max 20 members per group in the MVP.
 
 **Invite:**
-- The share sheet shares the text: "Join my crew on GSPOT: code XK7P2Q" plus `gspot://join/XK7P2Q`.
+- The share sheet shares the text: "Join my crew on Splitsy: code XK7P2Q" plus `splitsy://join/XK7P2Q`. Old `gspot://join/...` links keep working.
 - The custom URL scheme is handled with `onOpenURL`, which opens a join confirmation sheet. If the user isn't logged in yet, finish onboarding first, then show the join sheet.
 
 **Permissions:**
@@ -631,4 +633,4 @@ Deletes the user's storage folder, then the auth user. Rows are removed by casca
 3. Is "average of top N nightly bests" fun, or should it be a sum with a cap?
 4. Is 20 minutes the right cooldown?
 5. A "call BS" button so group members can challenge a scan?
-6. The app name (GSPOT is a working title).
+6. ~~The app name~~ Decided 2026-11-03: Splitsy.

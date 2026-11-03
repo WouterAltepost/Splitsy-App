@@ -1,13 +1,12 @@
 import SwiftUI
 
 /// Picks the part of the app to show from the session phase. Each switch is a plain cross-fade.
-/// The loading screen stays on top until the session is known, and for at least `minimumSplash`,
-/// so it never just flashes.
+/// The loading screen stays on top until the session is known, and at least until the pint is poured
+/// (`LaunchView.pourDuration`), so it never just flashes.
 struct RootView: View {
     @Environment(SessionModel.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var minimumSplashElapsed = false
-
-    private static let minimumSplash: Duration = .seconds(1.2)
 
     private var showsSplash: Bool {
         !minimumSplashElapsed || session.phase == .launching
@@ -39,7 +38,7 @@ struct RootView: View {
         .animation(Motion.standard, value: phaseKey)
         .animation(Motion.standard, value: showsSplash)
         .task {
-            try? await Task.sleep(for: Self.minimumSplash)
+            try? await Task.sleep(for: reduceMotion ? .seconds(1.2) : LaunchView.pourDuration)
             minimumSplashElapsed = true
         }
         .preferredColorScheme(.dark)

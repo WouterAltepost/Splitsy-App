@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shown once, right after the first Going: why GSPOT wants to send notifications, before the system asks.
+/// Shown once, right after the first Going: why Splitsy wants to send notifications, before the system asks.
 struct ReminderPrimerView: View {
     let onAllow: () -> Void
     let onNotNow: () -> Void

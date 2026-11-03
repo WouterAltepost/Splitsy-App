@@ -298,7 +298,7 @@ struct MapScreen: View {
                 EmptyState(
                     systemImage: "location.slash",
                     title: "Turn on location",
-                    message: "GSPOT needs your location to show stout bars near you. It's only used while the app is open.",
+                    message: "Splitsy needs your location to show stout bars near you. It's only used while the app is open.",
                     actionTitle: "Open Settings"
                 ) {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
