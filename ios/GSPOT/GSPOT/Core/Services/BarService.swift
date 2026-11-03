@@ -1,6 +1,7 @@
 import Foundation
 import MapKit
 import Supabase
+import UIKit
 
 nonisolated enum BarServiceError: LocalizedError, Equatable {
     case network
@@ -128,10 +129,18 @@ protocol BarService: AnyObject {
     func crown(barId: UUID) async throws(BarServiceError) -> BarCrown?
     /// Sets whether a bar has a terrace or shows football; nil means "not sure". Any signed-in user.
     func setFeature(_ feature: BarFeature, of barId: UUID, to value: Bool?) async throws(BarServiceError) -> Bar
+    /// Google Places photos of the bar (`bar-photos`), at most 6. Empty when there are none, the monthly cap is
+    /// reached or the key isn't set; the gallery then shows Apple's street view alone.
+    func googlePhotos(barId: UUID) async throws(BarServiceError) -> [BarPhoto]
+    /// One of those photos. Each call can cost a paid Google call, so the gallery asks only for photos in view.
+    func googlePhoto(_ photo: BarPhoto) async throws(BarServiceError) -> UIImage
 }
 
 final class LiveBarService: BarService {
     private let client: SupabaseClient
+    /// Per app session only: Google's terms don't allow keeping their photos.
+    private var photoLists: [UUID: [BarPhoto]] = [:]
+    private let photoImages = NSCache<NSString, UIImage>()
 
     /// Same as the dedupe radius inside `add_bar`.
     private static let dedupeRadiusM: Double = 30
@@ -398,6 +407,66 @@ final class LiveBarService: BarService {
     }
 }
 
+// MARK: Google photos
+
+extension LiveBarService {
+    private nonisolated struct PhotoListRequest: Encodable, Sendable {
+        let barId: UUID
+        enum CodingKeys: String, CodingKey { case barId = "bar_id" }
+    }
+
+    private nonisolated struct PhotoListResponse: Decodable, Sendable {
+        let photos: [BarPhoto]
+        enum CodingKeys: String, CodingKey { case photos }
+    }
+
+    private nonisolated struct PhotoRequest: Encodable, Sendable {
+        let photoName: String
+        enum CodingKeys: String, CodingKey { case photoName = "photo_name" }
+    }
+
+    private nonisolated struct PhotoResponse: Decodable, Sendable {
+        let uri: URL
+        enum CodingKeys: String, CodingKey { case uri }
+    }
+
+    func googlePhotos(barId: UUID) async throws(BarServiceError) -> [BarPhoto] {
+        if let cached = photoLists[barId] { return cached }
+        do {
+            let response: PhotoListResponse = try await client.functions.invoke(
+                "bar-photos", options: FunctionInvokeOptions(body: PhotoListRequest(barId: barId))
+            )
+            photoLists[barId] = response.photos
+            return response.photos
+        } catch {
+            throw Self.photoError(error)
+        }
+    }
+
+    func googlePhoto(_ photo: BarPhoto) async throws(BarServiceError) -> UIImage {
+        if let cached = photoImages.object(forKey: photo.name as NSString) { return cached }
+        do {
+            let response: PhotoResponse = try await client.functions.invoke(
+                "bar-photos", options: FunctionInvokeOptions(body: PhotoRequest(photoName: photo.name))
+            )
+            let (data, http) = try await URLSession.shared.data(from: response.uri)
+            guard (http as? HTTPURLResponse)?.statusCode == 200, let image = UIImage(data: data) else {
+                throw BarServiceError.unknown("Couldn't load that photo.")
+            }
+            photoImages.setObject(image, forKey: photo.name as NSString)
+            return image
+        } catch {
+            throw Self.photoError(error)
+        }
+    }
+
+    private static func photoError(_ error: any Error) -> BarServiceError {
+        if let error = error as? BarServiceError { return error }
+        if error is URLError { return .network }
+        return .unknown("Couldn't load the photos.")
+    }
+}
+
 private extension PlaceResult {
     init?(mapItem: MKMapItem) {
         guard let name = mapItem.name, !name.isEmpty else { return nil }
@@ -584,4 +653,16 @@ extension PlaceResult {
         PlaceResult(id: "shamrock", name: "The Shamrock", address: "Lange Leidsedwarsstraat 82", lat: 52.3628, lng: 4.8845),
         PlaceResult(id: "brouwerij", name: "Brouwerij 't IJ", address: "Funenkade 7", lat: 52.3667, lng: 4.9264),
     ]
+}
+
+extension MockBarService {
+    func googlePhotos(barId: UUID) async throws(BarServiceError) -> [BarPhoto] {
+        try await simulate()
+        return BarPhoto.samples
+    }
+
+    func googlePhoto(_ photo: BarPhoto) async throws(BarServiceError) -> UIImage {
+        try await simulate()
+        return MockPhotoService.placeholder(seed: photo.name, wide: true)
+    }
 }

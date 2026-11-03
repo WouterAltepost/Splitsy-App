@@ -434,3 +434,10 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/import-bars/deno.json"
 entrypoint = "./functions/import-bars/index.ts"
+
+[functions.bar-photos]
+enabled = true
+# The function checks the caller's JWT itself (auth.getUser), like score-scan.
+verify_jwt = false
+import_map = "./functions/bar-photos/deno.json"
+entrypoint = "./functions/bar-photos/index.ts"

@@ -34,6 +34,9 @@ final class BarDetailModel {
     }
 
     private(set) var photo: PhotoState = .loading
+    /// Google Places photos (inside and out), after the street view in the gallery. Empty until loaded or without any.
+    private(set) var googlePhotos: [BarPhoto] = []
+    private(set) var isLoadingGooglePhotos = true
     /// The bar as a point of interest in Apple Maps, when it can be found near the pin.
     private(set) var place: MKMapItem?
     /// Set to open Apple Maps' place card in the app.
@@ -94,8 +97,25 @@ final class BarDetailModel {
         }
     }
 
-    /// Free Apple Maps data, no API key: the place first (its Look Around view faces the bar), then the scene.
+    /// Apple's street view (free) and Google's photos (capped to the free monthly allowance on the server).
     private func loadPhotos() async {
+        async let apple: Void = loadLookAround()
+        async let google: Void = loadGooglePhotos()
+        _ = await (apple, google)
+    }
+
+    private func loadGooglePhotos() async {
+        googlePhotos = (try? await barService.googlePhotos(barId: bar.id)) ?? []
+        isLoadingGooglePhotos = false
+    }
+
+    /// One gallery photo, fetched only when its page comes into view.
+    func image(for photo: BarPhoto) async -> UIImage? {
+        try? await barService.googlePhoto(photo)
+    }
+
+    /// Free Apple Maps data, no API key: the place first (its Look Around view faces the bar), then the scene.
+    private func loadLookAround() async {
         place = await Self.findPlace(named: bar.name, near: bar.coordinate)
         let request = place.map { MKLookAroundSceneRequest(mapItem: $0) } ?? MKLookAroundSceneRequest(coordinate: bar.coordinate)
         if let scene = try? await request.scene {
@@ -266,7 +286,14 @@ struct BarDetailSheet: View {
             VStack(alignment: .leading, spacing: Spacing.l) {
                 header
 
-                BarPhotoCard(state: model.photo, hasPlace: model.place != nil, onShowPlace: model.showPlaceCard)
+                BarPhotoCard(
+                        state: model.photo,
+                        googlePhotos: model.googlePhotos,
+                        isLoadingGoogle: model.isLoadingGooglePhotos,
+                        hasPlace: model.place != nil,
+                        loadImage: model.image(for:),
+                        onShowPlace: model.showPlaceCard
+                    )
 
                 PourRatingCard(
                     average: model.bar.ratingAvg,

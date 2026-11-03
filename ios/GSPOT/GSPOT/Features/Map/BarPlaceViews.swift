@@ -1,35 +1,50 @@
 import MapKit
 import SwiftUI
 
-/// The bar's front from Apple's street-level imagery (Look Around): swipe to look around, tap for full screen.
-/// Below it, a way into Apple Maps' own place card, which has the venue's photos, hours and reviews.
-/// Both are free and need no API key. Without imagery the card shows just the place-card button, or nothing.
+/// A swipeable gallery of the bar: Apple's street view of the front first (swipe the view itself to look around),
+/// then Google's photos, which usually show the inside too. Each Google photo loads only once its page is in view,
+/// because every one can be a paid call. Below it, a way into Apple Maps' own place card.
 struct BarPhotoCard: View {
     let state: BarDetailModel.PhotoState
+    let googlePhotos: [BarPhoto]
+    let isLoadingGoogle: Bool
     let hasPlace: Bool
+    let loadImage: (BarPhoto) async -> UIImage?
     let onShowPlace: () -> Void
 
-    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 180
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 200
+    @State private var page: String?
+
+    private enum Page: Identifiable {
+        case street(MKLookAroundScene)
+        case google(BarPhoto)
+
+        var id: String {
+            switch self {
+            case .street: "street"
+            case .google(let photo): photo.name
+            }
+        }
+    }
+
+    private var pages: [Page] {
+        var pages: [Page] = []
+        if case .loaded(let scene) = state { pages.append(.street(scene)) }
+        pages += googlePhotos.map(Page.google)
+        return pages
+    }
+
+    private var isLoading: Bool {
+        pages.isEmpty && (state == .loading || isLoadingGoogle)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            switch state {
-            case .loading:
+            if isLoading {
                 SkeletonBlock(height: height, cornerRadius: Radius.card)
-                    .accessibilityLabel("Loading a photo of the bar")
-            case .none:
-                EmptyView()
-            case .loaded(let scene):
-                LookAroundPreview(
-                    initialScene: scene,
-                    allowsNavigation: true,
-                    showsRoadLabels: false,
-                    pointsOfInterest: .excludingAll,
-                    badgePosition: .bottomTrailing
-                )
-                .frame(height: height)
-                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                .accessibilityLabel("Street view of the bar. Double-tap to look around.")
+                    .accessibilityLabel("Loading photos of the bar")
+            } else if !pages.isEmpty {
+                gallery
             }
             if hasPlace {
                 Button(action: onShowPlace) {
@@ -41,6 +56,118 @@ struct BarPhotoCard: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private var gallery: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: Spacing.xs) {
+                ForEach(pages) { page in
+                    pageView(page)
+                        .containerRelativeFrame(.horizontal)
+                        .frame(height: height)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollIndicators(.hidden)
+        .scrollPosition(id: $page)
+        .overlay(alignment: .bottom) {
+            if pages.count > 1 { dots }
+        }
+        .sensoryFeedback(Haptics.selection, trigger: page)
+    }
+
+    @ViewBuilder
+    private func pageView(_ page: Page) -> some View {
+        switch page {
+        case .street(let scene):
+            LookAroundPreview(
+                initialScene: scene,
+                allowsNavigation: false,
+                showsRoadLabels: false,
+                pointsOfInterest: .excludingAll,
+                badgePosition: .topTrailing
+            )
+            .accessibilityLabel("Street view of the front of the bar. Double-tap to look around.")
+        case .google(let photo):
+            GooglePhotoPage(photo: photo, load: loadImage)
+        }
+    }
+
+    private var dots: some View {
+        HStack(spacing: 6) {
+            ForEach(pages) { item in
+                Circle()
+                    .fill(item.id == (page ?? pages.first?.id) ? Color.foam : Color.foam.opacity(0.4))
+                    .frame(width: 6, height: 6)
+            }
+        }
+        .padding(.horizontal, Spacing.xs)
+        .padding(.vertical, 5)
+        .background(.black.opacity(0.35), in: Capsule())
+        .padding(.bottom, Spacing.xs)
+        .accessibilityHidden(true)
+        .animation(Motion.quick, value: page)
+    }
+}
+
+/// One Google photo, fetched when the page appears, with the credit Google requires.
+private struct GooglePhotoPage: View {
+    let photo: BarPhoto
+    let load: (BarPhoto) async -> UIImage?
+
+    @State private var image: UIImage?
+    @State private var failed = false
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Color.surfaceRaised
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .transition(.opacity)
+                } else if failed {
+                    Image(systemName: "photo")
+                        .font(.title)
+                        .foregroundStyle(.foamFaint)
+                } else {
+                    ProgressView().tint(.foamMuted)
+                }
+            }
+            .clipped()
+            .overlay(alignment: .bottomLeading) { credit }
+            .task {
+                guard image == nil else { return }
+                let loaded = await load(photo)
+                withAnimation(Motion.quick) {
+                    image = loaded
+                    failed = loaded == nil
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(photo.author.map { "Photo of the bar by \($0), from Google Maps" } ?? "Photo of the bar, from Google Maps")
+    }
+
+    /// "Google Maps · Author"; the author links to their profile, as Google asks.
+    private var credit: some View {
+        Button {
+            if let uri = photo.authorURI { openURL(uri) }
+        } label: {
+            Text(photo.author.map { "Google Maps · \($0)" } ?? "Google Maps")
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(.black.opacity(0.45), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(photo.authorURI == nil)
+        .padding(Spacing.xs)
     }
 }
 
@@ -110,7 +237,10 @@ struct BarFeaturesCard: View {
 #Preview {
     ScrollView {
         VStack(spacing: Spacing.m) {
-            BarPhotoCard(state: .loading, hasPlace: true) {}
+            BarPhotoCard(
+                state: .none, googlePhotos: BarPhoto.samples, isLoadingGoogle: false, hasPlace: true,
+                loadImage: { MockPhotoService.placeholder(seed: $0.name, wide: true) }, onShowPlace: {}
+            )
             BarFeaturesCard(bar: Bar.samples[0], saving: nil) { _, _ in }
             BarFeaturesCard(bar: Bar.samples[1], saving: .football) { _, _ in }
         }
