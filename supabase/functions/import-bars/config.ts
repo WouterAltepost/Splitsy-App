@@ -23,8 +23,8 @@ export const ALLOWED_COUNTRIES = [
 /** The kinds of places imported as candidates. */
 export const OSM_AMENITIES = ["pub", "bar", "biergarten"];
 
-/** Cells imported per run, one after the other (Overpass allows two parallel queries per IP). */
-export const CELLS_PER_RUN = 2;
+/** Cells imported per run. One: a busy Overpass server can take most of a minute for a dense cell. */
+export const CELLS_PER_RUN = 1;
 
 /** Public Overpass servers, tried in order. They are often busy: a failed cell is retried with backoff. */
 export const OVERPASS_URLS = [
@@ -33,10 +33,12 @@ export const OVERPASS_URLS = [
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ];
 export const OVERPASS_USER_AGENT = "Splitsy bar import (GSPOT; contact via app store listing)";
-/** Per-server timeout for one cell. */
-export const OVERPASS_TIMEOUT_MS = 30_000;
-/** A run stops starting new fetches after this long, so it ends inside the function's time limit. */
-export const RUN_TIME_BUDGET_MS = 100_000;
+/** Per-server timeout for one cell (measured 2026-11-11: a dense Dublin cell took 46 s on a busy day). */
+export const OVERPASS_TIMEOUT_MS = 55_000;
+/** The query's own time limit on the server, in seconds. */
+export const OVERPASS_QUERY_TIMEOUT_S = 50;
+/** A run stops starting new fetches after this long, so it ends inside the function's 150 s limit. */
+export const RUN_TIME_BUDGET_MS = 125_000;
 
 // --- Free signals ---
 

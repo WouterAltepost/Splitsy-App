@@ -663,7 +663,7 @@ Enable RLS on every table.
 ### `import-bars` (POST, worker secret; phase 08)
 
 Not for clients. Called by `pg_cron` every minute while there's work, and right away when `request_bar_cells` queues a new cell.
-- `{ "action": "import_cells" }`: imports up to 2 queued cells from Overpass (section 4.2) and stores them with `store_cell_import`.
+- `{ "action": "import_cells" }`: imports one queued cell from Overpass (section 4.2) and stores them with `store_cell_import`.
 - `{ "action": "research_cells" }`: researches one cell with Claude Haiku 5.5 under the monthly cap (section 4.2). Does nothing while `PAID_RESEARCH_ENABLED` is off.
 
 ### `delete-account` (POST, authenticated)

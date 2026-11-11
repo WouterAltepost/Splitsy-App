@@ -1,7 +1,7 @@
 // Pure logic for importing a map cell from OpenStreetMap: the Overpass query, parsing, the area's
 // country and name, and the free verdicts. No I/O, so it's unit-tested in import_test.ts.
 
-import { ALLOWED_COUNTRIES, OSM_AMENITIES, PRIOR_COUNTRIES, PRIOR_EXCLUDED_OPERATORS } from "./config.ts";
+import { ALLOWED_COUNTRIES, OSM_AMENITIES, OVERPASS_QUERY_TIMEOUT_S, PRIOR_COUNTRIES, PRIOR_EXCLUDED_OPERATORS } from "./config.ts";
 
 export interface Cell {
   id: string;
@@ -56,7 +56,7 @@ export function cellQuery(cell: Cell): string {
   const box = `${round(cell.min_lat)},${round(cell.min_lng)},${round(cell.max_lat)},${round(cell.max_lng)}`;
   const centerLat = round((cell.min_lat + cell.max_lat) / 2);
   const centerLng = round((cell.min_lng + cell.max_lng) / 2);
-  return `[out:json][timeout:25];
+  return `[out:json][timeout:${OVERPASS_QUERY_TIMEOUT_S}];
 nwr["amenity"~"^(${OSM_AMENITIES.join("|")})$"]["name"](${box});
 out tags center;
 is_in(${centerLat},${centerLng})->.a;
