@@ -75,9 +75,9 @@ What the iOS app can read, write and call. Written in phase 01, updated in phase
 - **Read:** your own rows only. Everyone sees the aggregates on `bars`.
 - **Write:** RPCs only (`rate_bar`, `clear_bar_rating`).
 
-### `bar_candidates`
+### `bar_candidates`, `bar_cells`, `bar_cell_requests`, `paid_usage`
 
-Internal to the import pipeline (OpenStreetMap places and their research verdicts). No client access at all.
+Internal to the import pipeline (phase 08: OpenStreetMap places by map cell, their verdicts, who asked for which cell, and paid spend per month). No client access at all; the app only calls `request_bar_cells`.
 
 ### `scans`
 
@@ -218,6 +218,14 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 - Bars inside the visible region.
 - Confirmed bars come first, then newest. Capped at 500.
 - No anti-meridian handling (not needed for the MVP).
+
+#### `request_bar_cells(min_lat, min_lng, max_lat, max_lng) → { cells, pending, done, failed, outside, limited, too_wide }` (phase 08)
+
+- Call when the map settles. Queues the 0.05° cells in view that nobody has imported (or that are due for a 90-day refresh) and wakes `import-bars` right away. Safe to call again: the app polls it every 4 s while `pending > 0`, then reloads `bars_in_bounds`.
+- `too_wide = true` when the view spans more than 12 cells: nothing is queued.
+- `outside`: cells outside the region (Europe for now: a rough box here, the exact country list in `import-bars/config.ts`). `limited`: new cells skipped by the daily limits (40 per user, 300 in total).
+- Tunables are in `bar_cell_settings()` in migration `20261111120000_bar_cells.sql`.
+- Errors: `profile_required`, `invalid_bounds`.
 
 #### `nearest_bars(lat, lng, radius_m = 150, max_results = 5) → [bar columns + distance_m]`
 
@@ -431,12 +439,14 @@ The app calls it from Settings > Delete account (typed `DELETE` confirmation), t
 
 ## 5b. Edge function `import-bars` (not for clients)
 
-Puts the bars that pour the stout on the map (SPEC 4.2). Every request needs the `x-worker-secret` header, which equals the `IMPORT_WORKER_SECRET` function secret; Vault holds the same value (`import_worker_secret`) plus the function URL (`import_bars_url`) for `pg_cron`.
+Puts the bars that pour the stout on the map, cell by cell (SPEC 4.2, phase 08). Every request needs the `x-worker-secret` header, which equals the `IMPORT_WORKER_SECRET` function secret; Vault holds the same value (`import_worker_secret`) plus the function URL (`import_bars_url`) for `pg_cron` and `kick_bar_import`.
 
-- `{ "action": "import", "area": "amsterdam" }` → `{ area, found, pending }`. Fetches the area's pubs, bars and beer gardens from Overpass (servers in `config.ts`, with retries) and adds new candidates as `pending`. Start it from SQL: `select public.request_bar_import('amsterdam');`.
-- `{ "action": "research" }` → `{ researched: [{ ref, verdict }] }`. Claims up to 5 candidates. OSM stout tags and Irish pubs get a free verdict; non-pubs are marked `unknown` ("not researched"); pubs are researched by Claude Haiku 5.5 with one basic web search. The verdict is stored through `finish_bar_candidate`. The run is skipped once the recorded total cost reaches `RESEARCH_BUDGET_USD` ($16). `yes`/`likely` bars are inserted (or linked to a user-added bar with the same name within 30 m). Errors go back to `pending` until the third attempt. Respects `MAX_RESEARCH_PER_DAY`.
-- The `import-bars-research` cron job calls `research` every minute while candidates are pending. Pause it with `select cron.alter_job((select jobid from cron.job where jobname = 'import-bars-research'), active := false);`.
-- Cost per candidate is in `bar_candidates.usage.cost_usd` (list prices).
+- `{ "action": "import_cells" }` → `{ imported: [{ cell, status, country, candidates, bars }] }`. Claims up to 2 cells (`claim_bar_cells`), fetches each from Overpass (one try per server, 30 s each), works out the free verdicts and stores them with `store_cell_import`. A failed fetch goes back to the queue (`fail_bar_cell`: 1, 2, 4, 8 minutes, then a day). Cells whose country isn't in `ALLOWED_COUNTRIES` become `out_of_region`.
+- `{ "action": "research_cells" }` → `{ cell, outcome, found, matched, cost_usd }` or `{ skipped: "disabled" | "no_work" | "budget_cap" }`. Claims the busiest unresearched cell (`claim_research_cell`), reserves `RESEARCH_RESERVE_USD` with `reserve_paid_spend('cell_research', amount, MONTHLY_RESEARCH_CAP_USD)`, calls Claude Haiku 5.5 (up to 2 web searches), settles the real cost (`settle_paid_spend`) and stores `yes`/`likely` matches through `finish_bar_candidate`. Ends with `finish_cell_research`. Off while `PAID_RESEARCH_ENABLED = false`.
+- Cron jobs, every minute while there's work: `import-bars-cells` and `import-bars-cell-research`. Pause one with `select cron.alter_job((select jobid from cron.job where jobname = 'import-bars-cells'), active := false);`. The phase 03b job `import-bars-research` and `request_bar_import(area)` were removed.
+- Fill an area ahead of time from the SQL editor: `select public.queue_bar_cells(min_lat, min_lng, max_lat, max_lng);` (at most 400 cells, region only).
+- Spend this month: `select * from paid_usage order by month desc;`. Per cell: `bar_cells.research_note`.
+- Service-role-only RPCs: `claim_bar_cells`, `fail_bar_cell`, `store_cell_import`, `claim_research_cell`, `finish_cell_research`, `reserve_paid_spend`, `settle_paid_spend`, `queue_bar_cells`, `finish_bar_candidate` (and the internal `place_candidate_bar`, `kick_bar_import`, `bar_cell_settings`).
 - Secrets: `ANTHROPIC_API_KEY` (shared with `score-scan`), `IMPORT_WORKER_SECRET`.
 
 ## 6. Realtime
@@ -500,6 +510,15 @@ After every refetch the app re-syncs the local reminders (`EventReminders.sync`)
 |---|---|
 | Extra RPC `group_past_competitions` | Past competitions with their winners in one call, instead of one `competition_standings` call per competition. |
 | Competitions can start later (optional start time in the create sheet) | Editing is only allowed before `starts_at`; with "start now" only, nobody could ever edit. |
+
+### Phase 08 deviations
+
+| Change | Why |
+|---|---|
+| Europe only, not worldwide | Wouter's call on 11 Nov 2026 ("we are Europe based for now"). |
+| Per-pub research replaced by one research call per cell | Per-pub research cost about $10 for Amsterdam and left most pubs unknown. |
+| `{action: "import", area}`, `{action: "research"}`, `request_bar_import(area)` and the `AREAS` list removed | Replaced by cells; `queue_bar_cells` covers the admin case. |
+| `finish_bar_candidate` now uses `place_candidate_bar`, which never lowers an existing bar's `stout_confidence` | A later `likely` shouldn't downgrade a bar checked by hand. |
 
 ### Phase 07 deviations
 

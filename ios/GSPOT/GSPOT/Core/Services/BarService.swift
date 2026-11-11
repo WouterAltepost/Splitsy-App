@@ -103,6 +103,9 @@ nonisolated enum AddBarResult: Equatable, Sendable {
 protocol BarService: AnyObject {
     /// Bars inside `bounds`: confirmed first, then newest, at most 500.
     func barsInBounds(_ bounds: MapBounds) async throws(BarServiceError) -> [Bar]
+    /// Asks the server to look up the map cells in view that nobody has imported yet, and says how far along
+    /// they are (`request_bar_cells`). Safe to call again while cells are pending.
+    func requestBarCells(_ bounds: MapBounds) async throws(BarServiceError) -> BarCellSummary
     /// Bars within `radiusM` of the point, nearest first.
     func nearestBars(lat: Double, lng: Double, radiusM: Double, maxResults: Int) async throws(BarServiceError) -> [NearbyBar]
     /// Inserts an unconfirmed bar, or returns the existing one when it's a duplicate.
@@ -153,6 +156,17 @@ final class LiveBarService: BarService {
         do {
             return try await client
                 .rpc("bars_in_bounds", params: BoundsParams(bounds))
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func requestBarCells(_ bounds: MapBounds) async throws(BarServiceError) -> BarCellSummary {
+        do {
+            return try await client
+                .rpc("request_bar_cells", params: BoundsParams(bounds))
                 .execute()
                 .value
         } catch {
@@ -490,6 +504,12 @@ final class MockBarService: BarService {
     var myRatings: [UUID: Int]
     var latency: Duration
     var failure: BarServiceError?
+    /// How many `requestBarCells` calls report the view as pending before it's done. `Int.max` stays pending.
+    var cellLookups: Int
+    /// Bars that "arrive" when the pending lookup finishes.
+    var importedBars: [Bar]
+    /// Report every cell as outside the region.
+    var outsideRegion: Bool
 
     init(
         bars: [Bar] = Bar.samples,
@@ -497,8 +517,14 @@ final class MockBarService: BarService {
         places: [PlaceResult] = PlaceResult.samples,
         myRatings: [UUID: Int] = [:],
         latency: Duration = .milliseconds(400),
-        failure: BarServiceError? = nil
+        failure: BarServiceError? = nil,
+        cellLookups: Int = 0,
+        importedBars: [Bar] = [],
+        outsideRegion: Bool = false
     ) {
+        self.cellLookups = cellLookups
+        self.importedBars = importedBars
+        self.outsideRegion = outsideRegion
         self.bars = bars
         self.highlights = highlights
         self.places = places
@@ -510,6 +536,17 @@ final class MockBarService: BarService {
     func barsInBounds(_ bounds: MapBounds) async throws(BarServiceError) -> [Bar] {
         try await simulate()
         return bars.filter { bounds.contains($0.coordinate) }
+    }
+
+    func requestBarCells(_ bounds: MapBounds) async throws(BarServiceError) -> BarCellSummary {
+        try await simulate()
+        if outsideRegion { return BarCellSummary(cells: 1, outside: 1) }
+        if cellLookups > 0 {
+            cellLookups -= 1
+            if cellLookups == 0 { bars += importedBars }
+            return BarCellSummary(cells: 1, pending: 1)
+        }
+        return BarCellSummary(cells: 1, done: 1)
     }
 
     func nearestBars(lat: Double, lng: Double, radiusM: Double, maxResults: Int) async throws(BarServiceError) -> [NearbyBar] {

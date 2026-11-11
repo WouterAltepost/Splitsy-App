@@ -12,7 +12,8 @@ import SwiftUI
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
 /// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `crewInfo`, `crewPlans`, `createCrew`, `joinCode`, `crewSettings`, `leaderboard`, `memberScans`, `winner`,
 /// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`,
-/// `profileInsights`, `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster).
+/// `profileInsights`, `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster),
+/// `mapImporting` (a new area: "Looking for stout bars here…", then bars arrive), `mapOutside` (outside Europe).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
@@ -26,6 +27,7 @@ enum DebugLaunchScreen: String {
     case groups, groupsEmpty, groupDetail, groupDetailQuiet, crewInfo, crewPlans, createCrew, joinCode, crewSettings, leaderboard, memberScans, winner
     case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
     case profileInsights, settings, editProfile, about, deleteAccount, houseRules, mapClustered
+    case mapImporting, mapOutside
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -130,6 +132,17 @@ private struct DebugLaunchScreenHost: View {
                 ))
                 return model
             }())
+        case .mapImporting:
+            // Pending for about 20 seconds (5 lookups, 4 s apart), then the sample bars arrive.
+            MapScreen(model: MapModel(
+                barService: MockBarService(bars: [], cellLookups: 5, importedBars: Bar.samples),
+                location: MockLocationService(permission: .allowed)
+            ))
+        case .mapOutside:
+            MapScreen(model: MapModel(
+                barService: MockBarService(bars: [], outsideRegion: true),
+                location: MockLocationService(permission: .allowed)
+            ))
         case .mapDenied:
             MapScreen(model: MapModel(barService: MockBarService(), location: MockLocationService(permission: .denied)))
         case .barSheet, .barSheetEmpty:

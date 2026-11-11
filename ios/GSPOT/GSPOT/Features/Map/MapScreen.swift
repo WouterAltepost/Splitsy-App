@@ -24,9 +24,22 @@ final class MapModel {
         case failed(String)
     }
 
+    /// The server-side lookup of the map cells in view (phase 08).
+    enum CellState: Equatable {
+        /// Nothing to show: the cells are imported, or the view is too wide to import.
+        case idle
+        /// A cell in view is being looked up for the first time.
+        case looking
+        /// The lookup failed or took too long; the server keeps trying in the background.
+        case failed
+        /// The view is outside the region where bars appear by themselves (Europe for now).
+        case outside
+    }
+
     /// Everything fetched so far. Merged, never replaced, so pins don't flicker while panning.
     private(set) var barsById: [UUID: Bar] = [:]
     private(set) var loadState: LoadState = .idle
+    private(set) var cellState: CellState = .idle
     private(set) var userLocation: CLLocation?
     private(set) var visibleRegion: MKCoordinateRegion?
     private(set) var toast: Toast?
@@ -51,6 +64,7 @@ final class MapModel {
     /// What the last successful fetch covered. `nil` forces the next settle to fetch.
     private var loadedBounds: MapBounds?
     private var loadTask: Task<Void, Never>?
+    private var cellTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
     private var hasCenteredOnUser = false
 
@@ -60,6 +74,12 @@ final class MapModel {
     private static let boundsPadding = 0.5
     /// `bars_in_bounds` returns at most this many rows. A full page means there may be more.
     private static let pageLimit = 500
+    /// Ask about the cells in view once the camera has been still this long.
+    private static let cellDebounce: Duration = .milliseconds(700)
+    /// While a cell is being looked up, check again this often...
+    private static let cellPollInterval: Duration = .seconds(4)
+    /// ...for at most this many times (about two minutes).
+    private static let cellPollLimit = 30
     /// The span the map uses when it centers on the user or a bar.
     private static let focusMeters: CLLocationDistance = 1800
     /// Camera height that shows about `focusMeters` across on a phone.
@@ -131,7 +151,10 @@ final class MapModel {
         // Bars may have changed since the map was last visible.
         loadedBounds = nil
         Task { await loadCrowns() }
-        if let visibleRegion { scheduleLoad(for: visibleRegion, debounce: false) }
+        if let visibleRegion {
+            scheduleLoad(for: visibleRegion, debounce: false)
+            scheduleCellCheck(for: visibleRegion)
+        }
 
         for await fix in location.locationUpdates() {
             userLocation = fix
@@ -148,12 +171,20 @@ final class MapModel {
         visibleRegion = region
         recluster()
         scheduleLoad(for: region, debounce: true)
+        scheduleCellCheck(for: region)
     }
 
     func retry() {
         guard let visibleRegion else { return }
         loadedBounds = nil
         scheduleLoad(for: visibleRegion, debounce: false)
+    }
+
+    /// "Try again" after a failed lookup.
+    func retryCells() {
+        guard let visibleRegion else { return }
+        cellState = .idle
+        scheduleCellCheck(for: visibleRegion, debounce: false)
     }
 
     private func scheduleLoad(for region: MKCoordinateRegion, debounce: Bool) {
@@ -170,8 +201,9 @@ final class MapModel {
         }
     }
 
-    private func load(_ bounds: MapBounds) async {
-        loadState = .loading
+    /// `quiet` refreshes without the "Loading bars…" pill, for bars arriving while a cell is looked up.
+    private func load(_ bounds: MapBounds, quiet: Bool = false) async {
+        if !quiet { loadState = .loading }
         do {
             let fetched = try await barService.barsInBounds(bounds)
             guard !Task.isCancelled else { return }
@@ -181,8 +213,62 @@ final class MapModel {
             loadState = .loaded
         } catch {
             guard !Task.isCancelled else { return }
-            loadState = .failed(error.errorDescription ?? "Couldn't load bars.")
+            if !quiet { loadState = .failed(error.errorDescription ?? "Couldn't load bars.") }
         }
+    }
+
+    // MARK: Cells
+
+    /// Asks the server about the cells in view. A cell nobody has looked at yet is fetched from OpenStreetMap
+    /// once; this keeps checking until it's done and pulls in its bars as they arrive.
+    private func scheduleCellCheck(for region: MKCoordinateRegion, debounce: Bool = true) {
+        let visible = MapBounds(region: region)
+        cellTask?.cancel()
+        cellTask = Task {
+            if debounce {
+                try? await Task.sleep(for: Self.cellDebounce)
+                guard !Task.isCancelled else { return }
+            }
+            await checkCells(visible)
+        }
+    }
+
+    private func checkCells(_ visible: MapBounds) async {
+        var wasLooking = false
+        for poll in 0..<Self.cellPollLimit {
+            if poll > 0 {
+                try? await Task.sleep(for: Self.cellPollInterval)
+                guard !Task.isCancelled else { return }
+            }
+            let summary: BarCellSummary
+            do {
+                summary = try await barService.requestBarCells(visible)
+            } catch {
+                // The bars already on the map still work; the lookup is a background nicety.
+                guard !Task.isCancelled else { return }
+                cellState = wasLooking ? .failed : .idle
+                return
+            }
+            guard !Task.isCancelled else { return }
+
+            if summary.pending > 0 {
+                cellState = .looking
+                if wasLooking { await load(visible.padded(by: Self.boundsPadding), quiet: true) }
+                wasLooking = true
+                continue
+            }
+            if wasLooking { await load(visible.padded(by: Self.boundsPadding), quiet: true) }
+            guard !Task.isCancelled else { return }
+            if summary.isOutsideRegion {
+                cellState = .outside
+            } else if summary.failed > 0 {
+                cellState = .failed
+            } else {
+                cellState = .idle
+            }
+            return
+        }
+        cellState = .failed
     }
 
     // MARK: Camera
@@ -419,6 +505,7 @@ struct MapScreen: View {
         }
         .overlay(alignment: .bottomTrailing) { controls }
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.loadState)
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.cellState)
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.toast)
     }
 
@@ -449,8 +536,14 @@ struct MapScreen: View {
                     .background(.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
             } else if model.loadState == .loading {
                 StatusPill(text: "Loading bars…", showsSpinner: true)
+            } else if model.cellState == .looking {
+                StatusPill(text: "Looking for stout bars here…", showsSpinner: true)
+            } else if model.cellState == .failed {
+                Chip("Couldn't look for bars here. Try again", systemImage: "arrow.clockwise", style: .glass, action: model.retryCells)
             } else if model.filtersHideEverything {
                 Chip("No matching bars here. Clear filters", systemImage: "xmark", style: .glass, action: model.clearFilters)
+            } else if model.isVisibleAreaEmpty && model.cellState == .outside {
+                Chip("Europe only for now. Add a bar here", systemImage: "plus", style: .glass, action: model.showAddBar)
             } else if model.isVisibleAreaEmpty {
                 Chip("No bars here yet. Add one", systemImage: "plus", style: .glass, action: model.showAddBar)
             }
@@ -527,6 +620,24 @@ private struct StatusPill: View {
 
 #Preview("Map") {
     MapScreen(model: MapModel(barService: MockBarService(), location: MockLocationService(permission: .allowed)))
+        .previewEnvironment()
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Looking for bars") {
+    MapScreen(model: MapModel(
+        barService: MockBarService(bars: [], cellLookups: .max),
+        location: MockLocationService(permission: .allowed)
+    ))
+        .previewEnvironment()
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Outside Europe") {
+    MapScreen(model: MapModel(
+        barService: MockBarService(bars: [], outsideRegion: true),
+        location: MockLocationService(permission: .allowed)
+    ))
         .previewEnvironment()
         .preferredColorScheme(.dark)
 }

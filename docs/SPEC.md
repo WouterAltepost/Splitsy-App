@@ -93,13 +93,14 @@ The app is **dark mode only** for the MVP.
 
 **Confirmation:** a bar becomes confirmed automatically on its first scored scan with `at_bar = true`. On 2 Nov 2026 Wouter checked every bar then on the map by hand, and all of them were confirmed (migration `20261102120000_confirm_all_bars.sql`). Bars added or imported after that start unconfirmed as usual.
 
-**Where bars come from (phase 03b):** users aren't expected to fill the map by hand.
-- The `import-bars` edge function imports every pub, bar and beer garden of an area from OpenStreetMap (Overpass API) as a *candidate*.
-- Free first: OSM tags that list the stout give `yes`, recognisably Irish pubs give `likely`.
-- A background worker (`pg_cron` every minute) has Claude research the remaining **pubs** on the web (budget mode: Claude Haiku 5.5, one search each, hard total cap in `import-bars/config.ts`) and give a verdict: `yes` (a source shows the stout on draught), `likely` (an Irish pub or strong indirect evidence), `no` or `unknown`, with an evidence link.
-- Only `yes` and `likely` bars go on the map, as unconfirmed bars with `source = 'osm'`. Scans confirm them as usual.
-- "Add a bar" stays as a fallback for bars the import missed.
-- Areas are imported by name (first: Amsterdam). Automatic import of the area the user is in is planned, not built.
+**Where bars come from (phase 08, replacing the per-area import of phase 03b):** users aren't expected to fill the map by hand.
+- **Europe only for now** (Wouter, 11 Nov 2026). Elsewhere the map shows only bars users add, and an empty view says "Europe only for now. Add a bar here". "+ Add a bar" works everywhere.
+- **On-demand import by map cell.** The world is split into fixed 0.05° × 0.05° cells (about 5.5 × 3.5 km in Western Europe). When the map settles over at most 12 cells, the app calls `request_bar_cells`. Cells nobody has imported are queued and the `import-bars` function fetches each one once from OpenStreetMap (Overpass API): its named pubs, bars and beer gardens, plus the country and town around it. While that runs the map shows "Looking for stout bars here…" and checks again every 4 s; new bars appear as they arrive. The next visitor gets them instantly. Cells are imported again after 90 days. Limits: 40 new cells per user and 300 in total per day (Overpass fair use).
+- The public Overpass servers are often busy. A failed fetch is retried after 1, 2, 4 and 8 minutes, then once a day; meanwhile the map says "Couldn't look for bars here. Try again".
+- **Free signals first** (no AI): the stout in any OSM tag → `yes`; an Irish pub (name, `cuisine`, `theme=irish`, `pub=irish`) → `likely`; and the **country prior**: every `amenity=pub` in Ireland and the UK → `likely`, except Samuel Smith's pubs (they pour only their own beer) and micropubs (real ale only). Wouter approved the prior on 11 Nov 2026; there is no prior anywhere else.
+- **Paid research per cell**, under a **hard monthly cap** (`MONTHLY_RESEARCH_CAP_USD = 10` in `import-bars/config.ts`, switch `PAID_RESEARCH_ENABLED`). Only cells users opened, busiest first, outside Ireland and the UK, with unknown pubs or bars left. One Claude Haiku 5.5 call with up to two web searches gets the area name and a numbered list of its unknown places, and reports which pour the stout on draught (`yes`/`likely` with an evidence link). Reports are matched by list number, or by name among the cell's places; bars that aren't in OpenStreetMap are dropped. About $0.02–0.04 per cell; at most 3 tries per cell. Each call reserves its worst-case cost in `paid_usage` first, so the month's total can't pass the cap.
+- Only `yes` and `likely` bars go on the map, as unconfirmed bars with `source = 'osm'`. Scans confirm them as usual. An imported bar's terrace is seeded from OSM `outdoor_seating`.
+- A candidate is linked to an existing bar with the same OSM ref, or a user-added bar with the same name within 30 m. Earlier research saying `no` is kept.
 - The brand name appears only in the research prompt and stored evidence, never in the UI.
 - Imported bars show "Bar data © OpenStreetMap contributors" (ODbL attribution).
 
@@ -488,9 +489,18 @@ bars
   rating_avg          numeric(3,1)
 
 bar_candidates   (phase 03b; internal, no client access)
-  osm_ref pk, area, name, address, lat, lng, tags jsonb,
+  osm_ref pk, area, cell (phase 08), name, address, lat, lng, tags jsonb,
   status (pending|researching|yes|likely|no|unknown|error), attempts, claimed_at, researched_at,
   evidence_url, evidence_note, model, usage jsonb, error, bar_id
+
+bar_cells   (phase 08; internal, no client access)
+  id pk ("<lat_index>:<lng_index>" of a 0.05° grid), min_lat, min_lng, max_lat, max_lng,
+  status (queued|importing|done|failed|out_of_region), attempts, next_attempt_at, imported_at,
+  country, label, candidate_count, bar_count, last_error,
+  research_status (none|researching|done|skipped), research_attempts, researched_at, research_note, created_by
+
+bar_cell_requests   (phase 08; internal)  cell_id, user_id, first_requested_at, last_requested_at
+paid_usage          (phase 08; internal)  month, kind ('cell_research'), calls, cost_usd: hard monthly caps
 
 bar_ratings   (phase 03b)
   bar_id   uuid references bars on delete cascade
@@ -597,7 +607,7 @@ Enable RLS on every table.
 | `profiles` | Any authenticated user (needed for usernames and avatars) | Update own row only; insert own row only |
 | `bars` | Any authenticated user | Insert only via `add_bar`; no client updates or deletes. Imports and rating aggregates are written server-side. |
 | `bar_ratings` | Own rows only | Through `rate_bar` / `clear_bar_rating` |
-| `bar_candidates` | No client access | Service role and the import worker only |
+| `bar_candidates`, `bar_cells`, `bar_cell_requests`, `paid_usage` | No client access | Service role and the import worker only (cells are queued through `request_bar_cells`) |
 | `scans` | Own scans, plus scans of users you `shares_group` with | **No client inserts or updates.** Only the edge function with the service role writes. |
 | `groups`, `group_members`, `competitions`, `events` | Members of the group only | Through RPCs, or member-checked policies |
 | `event_rsvps` | Members of the event's group | Own row only, and only if a member of the event's group |
@@ -649,6 +659,12 @@ Enable RLS on every table.
 - `{ "bar_id": uuid }` returns up to 6 Google Places photos `{ name, width, height, author, author_uri }`. The first time, it finds the bar's place ID with an IDs-only Text Search near the bar (within 150 m) and stores it on `bars.google_place_id` (`''`: no match). Then one Place Details call for the photo names.
 - `{ "photo_name": "places/…/photos/…" }` returns `{ uri }`, a short-lived image URL without the key.
 - Every Google call is counted per month in `google_places_usage` (`claim_google_call`), with hard caps in `bar-photos/config.ts` (900 photos, 900 details, 500 searches). Past a cap, or without the `GOOGLE_PLACES_API_KEY` secret, it returns no photos.
+
+### `import-bars` (POST, worker secret; phase 08)
+
+Not for clients. Called by `pg_cron` every minute while there's work, and right away when `request_bar_cells` queues a new cell.
+- `{ "action": "import_cells" }`: imports up to 2 queued cells from Overpass (section 4.2) and stores them with `store_cell_import`.
+- `{ "action": "research_cells" }`: researches one cell with Claude Haiku 5.5 under the monthly cap (section 4.2). Does nothing while `PAID_RESEARCH_ENABLED` is off.
 
 ### `delete-account` (POST, authenticated)
 
