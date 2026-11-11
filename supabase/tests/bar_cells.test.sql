@@ -1,7 +1,7 @@
 -- Phase 08: on-demand import by map cell, store_cell_import, and the hard monthly cap on paid research.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(34);
 
 insert into auth.users (id, email) values
   ('c0000000-0000-0000-0000-00000000000a', 'cells-a@example.com'),
@@ -194,6 +194,20 @@ select public.settle_paid_spend('cell_research', date_trunc('month', now() at ti
 select is(
   (select cost_usd::text || '/' || calls from public.paid_usage where kind = 'cell_research'),
   '0.2700/3', 'Settling replaces the reservation with the real cost; refused calls are not counted'
+);
+
+-- ---------------------------------------------------------------------------
+-- Claim order: a cell left "importing" by a dead run doesn't wait behind cells that keep failing
+-- ---------------------------------------------------------------------------
+update public.bar_cells set status = 'done' where status in ('queued', 'importing', 'failed');
+insert into public.bar_cells (id, min_lat, min_lng, max_lat, max_lng, status, attempts, claimed_at, next_attempt_at) values
+  ('901:1', 45, 0, 45.05, 0.05, 'queued', 3, now() - interval '1 minute', now() - interval '1 minute'),
+  ('901:2', 45, 0, 45.05, 0.05, 'importing', 1, now() - interval '10 minutes', now() - interval '1 hour');
+select is(
+  (select id from public.claim_bar_cells(1)), '901:2', 'A stuck cell with fewer tries goes before a cell that keeps failing'
+);
+select is(
+  (select id from public.claim_bar_cells(1)), '901:1', 'and the failing cell comes next'
 );
 
 select * from finish();
