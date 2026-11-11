@@ -50,8 +50,8 @@ export const PRIOR_EXCLUDED_OPERATORS = /samuel smith/i;
 
 // --- Paid research per cell ---
 
-/** Off until Wouter says yes. With it off, cells are imported for free and never researched. */
-export const PAID_RESEARCH_ENABLED = false;
+/** Switched on by Wouter on 2026-11-11, under the cap below. With it off, cells are imported for free and never researched. */
+export const PAID_RESEARCH_ENABLED = true;
 
 /** Hard cap on paid research per UTC month, in US dollars (Wouter, 2026-11-11: $10, about €9). */
 export const MONTHLY_RESEARCH_CAP_USD = 10;
