@@ -96,7 +96,7 @@ Wherever a user opens the map, anywhere in the world, the bars that pour stout s
 Plan approved by Wouter on 11 Nov 2026, with these decisions:
 - **Europe only for now.** The US and the rest of the world are out.
 - **Country prior for Ireland and the UK.**
-- **Paid research capped at $10 a month**, shipped switched off.
+- **Paid research capped at $10 a month**. Switched on the same day, after Wouter's explicit yes at deploy time.
 
 Full description: SPEC 4.2 "Where bars come from" and API.md §5b.
 
@@ -144,3 +144,5 @@ Outside Ireland and the UK the map needs the paid research per cell.
   - pgTAP: `reserve_paid_spend` refuses past the cap;
   - Deno: no Claude call without a reservation.
 - SPEC 4.2, API.md and this file describe what was built.
+
+Pushed and deployed to gspot on 11 Nov 2026: migration `20261111120000_bar_cells.sql` and `import-bars`.
