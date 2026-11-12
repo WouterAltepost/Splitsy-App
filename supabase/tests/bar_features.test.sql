@@ -1,7 +1,8 @@
--- Bar features (feedback round 1): terrace and football, set or corrected by any signed-in user.
+-- Bar features: terrace and football (feedback round 1), food and live music (2026-11-12), set or corrected
+-- by any signed-in user; OSM seeds for imported bars.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(7);
+select plan(13);
 
 insert into auth.users (id, email) values
   ('a0000000-0000-0000-0000-00000000000a', 'alice@test.local');
@@ -36,14 +37,32 @@ select is(
   (public.set_bar_feature('b1000000-0000-0000-0000-000000000001', 'football', null)).shows_football, null,
   'Null sets it back to unknown'
 );
+select is(
+  (public.set_bar_feature('b1000000-0000-0000-0000-000000000001', 'food', true)).serves_food, true,
+  'A user marks that the bar serves food'
+);
+select results_eq(
+  $$select (public.set_bar_feature('b1000000-0000-0000-0000-000000000001', 'live_music', false)).has_live_music,
+           serves_food, has_terrace
+    from public.bars where id = 'b1000000-0000-0000-0000-000000000001'$$,
+  $$values (false, true, false)$$,
+  'and that it has no live music, leaving the others'
+);
 select throws_ok(
   $$select public.set_bar_feature('b1000000-0000-0000-0000-000000000001', 'darts', true)$$,
-  'P0001', 'invalid_feature', 'Only terrace and football'
+  'P0001', 'invalid_feature', 'Only terrace, football, food and live music'
 );
 select throws_ok(
   $$select public.set_bar_feature(gen_random_uuid(), 'terrace', true)$$,
   'P0001', 'bar_not_found', 'An unknown bar is an error'
 );
+
+reset role;
+
+select is(public.osm_serves_food('{"food":"yes"}'), true, 'OSM food=yes seeds food');
+select is(public.osm_serves_food('{"cuisine":"irish"}'), true, 'so does any cuisine');
+select is(public.osm_serves_food('{"food":"no","cuisine":"irish"}'), false, 'food=no wins');
+select is(public.osm_has_live_music('{"live_music":"yes"}'), true, 'OSM live_music=yes seeds live music');
 
 select * from finish();
 rollback;

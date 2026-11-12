@@ -6,6 +6,8 @@ import SwiftUI
 /// The full-screen scanner. One view per `ScanModel.Phase`; the camera or the photo sits behind all of them.
 struct ScanFlowView: View {
     @State private var model: ScanModel
+    /// Only runs while the camera is live.
+    @State private var level = DeviceLevel()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -24,7 +26,13 @@ struct ScanFlowView: View {
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.phase)
         .sensoryFeedback(Haptics.shutter, trigger: model.shutterCount)
         .task { await model.start() }
-        .onDisappear { model.stop() }
+        .onDisappear {
+            model.stop()
+            level.stop()
+        }
+        .onChange(of: [.idle, .capturing].contains(model.phase), initial: true) { _, isLive in
+            if isLive { level.start() } else { level.stop() }
+        }
         .sheet(isPresented: $model.isBarPickerPresented) {
             BarPickerSheet(
                 model: BarPickerModel(barService: model.barService, location: model.lastLocation),
@@ -59,7 +67,7 @@ struct ScanFlowView: View {
         if model.phase.showsPlainPhoto, let photo = model.photo {
             ScanPhotoStage(image: photo, dimmed: model.phase != .preview)
         } else if [.idle, .capturing].contains(model.phase), !model.cameraUnavailable {
-            ScanViewfinder { CameraPreview(session: model.camera.session) }
+            ScanViewfinder(level: level) { CameraPreview(session: model.camera.session) }
         }
     }
 
@@ -168,12 +176,29 @@ struct ScanPhotoStage<Overlay: View>: View {
 
 /// The live camera, framed exactly where `ScanPhotoStage` will show the photo: the same 3:4 shape as the
 /// capture (portrait 4:3 sensor), the same padding and corners. What you frame is what gets scored, and
-/// nothing jumps when the shutter fires. A glass-shaped guide asks for a pint that fills the frame.
+/// nothing jumps when the shutter fires.
+///
+/// The guide makes every photo the same: a glass outline to fill (sets the distance), a plain "G" with gold
+/// ticks where the G sits on a real pint (sets the height), and a level that turns green when the phone is
+/// upright (sets the angle). A generic letter in our own type, never the logo artwork.
 struct ScanViewfinder<Feed: View>: View {
+    /// Nil when there's no motion sensor (Simulator): the level is hidden and the hint stays generic.
+    var level: DeviceLevel?
     @ViewBuilder var feed: Feed
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Width over height of a portrait photo from the back camera.
     static var photoAspectRatio: CGFloat { 3.0 / 4.0 }
+    /// The glass outline's height as a share of the frame, and how far it sits below the middle.
+    static var glassHeightShare: CGFloat { 0.8 }
+    static var glassOffsetShare: CGFloat { 0.03 }
+    /// Where the G's middle sits on a real tulip pint, from the rim (0) to the base (1), and its height.
+    /// Measured on scored photos: rim 0.13, base 0.88, G 0.418 to 0.462 of the image height.
+    static var gCenterInGlass: CGFloat { 0.4 }
+    static var gHeightInGlass: CGFloat { 0.06 }
+
+    private var isLevel: Bool { level?.isLevel ?? false }
 
     var body: some View {
         Color.clear
@@ -184,30 +209,109 @@ struct ScanViewfinder<Feed: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
             .padding(.horizontal, Spacing.xs)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(Motion.respecting(reduceMotion, Motion.quick), value: isLevel)
+            .sensoryFeedback(Haptics.selection, trigger: isLevel) { _, new in new }
     }
+
+    private var guideColor: Color { isLevel ? .scanFrame : Color.foam.opacity(0.55) }
 
     private var guide: some View {
         GeometryReader { proxy in
-            let height = proxy.size.height * 0.8
-            TulipGlass()
-                .stroke(Color.foam.opacity(0.5), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [8, 6]))
-                .frame(width: height * TulipGlass.aspectRatio, height: height)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .offset(y: proxy.size.height * 0.03)
+            let frameHeight = proxy.size.height
+            let glassHeight = frameHeight * Self.glassHeightShare
+            let glassWidth = glassHeight * TulipGlass.aspectRatio
+            let glassTop = (frameHeight - glassHeight) / 2 + frameHeight * Self.glassOffsetShare
+            let gY = glassTop + glassHeight * Self.gCenterInGlass
+            let gCapHeight = glassHeight * Self.gHeightInGlass
+            // Half the glass's width at the G's height: the outline is near its widest there.
+            let halfWidthAtG = glassWidth * TulipGlass.bellyHalf * 0.97
+            let tick: CGFloat = 16
+
+            ZStack {
+                TulipGlass()
+                    .stroke(guideColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: isLevel ? [] : [8, 6]))
+                    .frame(width: glassWidth, height: glassHeight)
+                    .position(x: proxy.size.width / 2, y: glassTop + glassHeight / 2)
+
+                // A ghost letter to lay over the G on the glass. Cap height ≈ 0.7 of the font size.
+                Text("G")
+                    .font(.system(size: gCapHeight / 0.7, weight: .bold, design: .serif))
+                    .foregroundStyle(Color.foam.opacity(0.6))
+                    .shadow(color: .black.opacity(0.35), radius: 3)
+                    .position(x: proxy.size.width / 2, y: gY)
+
+                // Gold ticks just outside the glass, at the G's middle: the height to line up.
+                ForEach([-1.0, 1.0], id: \.self) { side in
+                    Capsule()
+                        .fill(Color.gold)
+                        .frame(width: tick, height: 3)
+                        .position(x: proxy.size.width / 2 + side * (halfWidthAtG + Spacing.xs + tick / 2), y: gY)
+                }
+            }
         }
         .accessibilityHidden(true)
     }
 
+    private var hintText: String {
+        isLevel ? "Good. Now line up the G" : "Hold your phone upright, level with the G"
+    }
+
+    /// The level sits in the hint itself, so nothing covers the glass.
     private var hint: some View {
-        Text("Fill the frame with the whole glass and the G")
-            .textStyle(.callout)
-            .foregroundStyle(.foam)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, Spacing.s)
-            .padding(.vertical, Spacing.xs)
-            .glassEffect(.regular, in: Capsule())
-            .padding(.top, Spacing.s)
-            .padding(.horizontal, Spacing.s)
+        HStack(spacing: Spacing.xs) {
+            if let reading = level?.reading {
+                LevelBubble(reading: reading, isLevel: isLevel)
+            } else {
+                Image(systemName: "iphone")
+                    .symbolRenderingMode(.hierarchical)
+                    .accessibilityHidden(true)
+            }
+            Text(hintText)
+                .contentTransition(.opacity)
+        }
+        .textStyle(.callout)
+        .foregroundStyle(.foam)
+        .multilineTextAlignment(.leading)
+        .padding(.leading, level?.reading == nil ? Spacing.s : Spacing.xs)
+        .padding(.trailing, Spacing.s)
+        .padding(.vertical, Spacing.xs)
+        .glassEffect(.regular, in: Capsule())
+        .padding(.top, Spacing.s)
+        .padding(.horizontal, Spacing.s)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(level?.reading == nil
+            ? "Hold your phone upright at the height of the G on your glass, with the whole glass in the outline"
+            : "\(isLevel ? "Phone is upright." : "Phone is tilted.") \(hintText)")
+    }
+}
+
+/// A small bubble level: the dot shows where the camera points. Centre it and it turns green.
+private struct LevelBubble: View {
+    let reading: DeviceLevel.Reading
+    let isLevel: Bool
+
+    private static let ring: CGFloat = 30
+    private static let dot: CGFloat = 9
+    /// Full deflection at about 15° of tilt.
+    private static let range = sin(15 * Double.pi / 180)
+
+    var body: some View {
+        let reach = (Self.ring - Self.dot) / 2
+        let dx = CGFloat(max(-1, min(1, reading.roll / Self.range))) * reach
+        let dy = CGFloat(max(-1, min(1, reading.pitch / Self.range))) * reach
+        ZStack {
+            Circle()
+                .strokeBorder(isLevel ? Color.scanFrame : Color.foam.opacity(0.7), lineWidth: 1.5)
+            Circle()
+                .fill(Color.foam.opacity(0.35))
+                .frame(width: 2, height: 2)
+            Circle()
+                .fill(isLevel ? Color.scanFrame : Color.foam)
+                .frame(width: Self.dot, height: Self.dot)
+                .offset(x: dx, y: dy)
+        }
+        .frame(width: Self.ring, height: Self.ring)
+        .accessibilityHidden(true)
     }
 }
 

@@ -53,7 +53,7 @@ final class BarDetailModel {
 
     private(set) var crown: CrownState = .loading
 
-    // Terrace and football
+    // Bar features (terrace, football, food, live music)
     private(set) var savingFeature: BarFeature?
     var featureError: String?
 
@@ -269,7 +269,7 @@ final class BarDetailModel {
     }
 }
 
-/// Name, address and status of a bar, a street-level photo, terrace and football, the crew's best splits there,
+/// Name, address and status of a bar, a street-level photo, its features (terrace, football, food, live music), the crew's best splits there,
 /// Directions and Plan here.
 struct BarDetailSheet: View {
     @State private var model: BarDetailModel

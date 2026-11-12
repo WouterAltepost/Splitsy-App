@@ -33,9 +33,13 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
     /// Nil means nobody knows yet. Seeded from OpenStreetMap, set and corrected by users (`set_bar_feature`).
     var hasTerrace: Bool? = nil
     var showsFootball: Bool? = nil
+    var servesFood: Bool? = nil
+    var hasLiveMusic: Bool? = nil
 
     /// Pins show the rating once a bar has at least this many, so one opinion doesn't label a bar.
     static let ratingsForBadge = 3
+    /// The "Top rated" map filter: a pin rating (see `badgeRating`) of at least this, out of 10.
+    static let topRatedThreshold = 8.0
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -52,12 +56,16 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
         case ratingAvg = "rating_avg"
         case hasTerrace = "has_terrace"
         case showsFootball = "shows_football"
+        case servesFood = "serves_food"
+        case hasLiveMusic = "has_live_music"
     }
 
     func value(of feature: BarFeature) -> Bool? {
         switch feature {
         case .terrace: hasTerrace
         case .football: showsFootball
+        case .food: servesFood
+        case .liveMusic: hasLiveMusic
         }
     }
 
@@ -70,18 +78,24 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
         guard let ratingAvg, (ratingCount ?? 0) >= Self.ratingsForBadge else { return nil }
         return ratingAvg
     }
+
+    var isTopRated: Bool { (badgeRating ?? 0) >= Self.topRatedThreshold }
 }
 
 /// What the map can filter on. The raw value is what `set_bar_feature` takes.
 nonisolated enum BarFeature: String, CaseIterable, Hashable, Sendable {
     case terrace
     case football
+    case food
+    case liveMusic = "live_music"
 
-    /// The filter chip and the bar sheet row.
+    /// The filter row and the bar sheet row.
     var label: String {
         switch self {
         case .terrace: "Terrace"
         case .football: "Football"
+        case .food: "Serves food"
+        case .liveMusic: "Live music"
         }
     }
 
@@ -89,6 +103,18 @@ nonisolated enum BarFeature: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .terrace: "sun.max"
         case .football: "soccerball"
+        case .food: "fork.knife"
+        case .liveMusic: "music.note"
+        }
+    }
+
+    /// The line under the filter row.
+    var filterDetail: String {
+        switch self {
+        case .terrace: "Somewhere to sit outside"
+        case .football: "Matches on the screen"
+        case .food: "A kitchen, not just crisps"
+        case .liveMusic: "Bands or sessions, some nights"
         }
     }
 
@@ -97,6 +123,8 @@ nonisolated enum BarFeature: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .terrace: "Has a terrace?"
         case .football: "Shows football?"
+        case .food: "Serves food?"
+        case .liveMusic: "Has live music?"
         }
     }
 }
@@ -247,7 +275,8 @@ extension Bar {
             address: "Rusland 2, Amsterdam",
             lat: 52.3699, lng: 4.8971,
             status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now,
-            source: .osm, ratingCount: 14, ratingAvg: 8.6, hasTerrace: true, showsFootball: true
+            source: .osm, ratingCount: 14, ratingAvg: 8.6, hasTerrace: true, showsFootball: true,
+            servesFood: true, hasLiveMusic: true
         ),
         Bar(
             id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A02")!,

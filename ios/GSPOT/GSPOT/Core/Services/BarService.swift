@@ -647,6 +647,8 @@ final class MockBarService: BarService {
         switch feature {
         case .terrace: bars[index].hasTerrace = value
         case .football: bars[index].showsFootball = value
+        case .food: bars[index].servesFood = value
+        case .liveMusic: bars[index].hasLiveMusic = value
         }
         return bars[index]
     }

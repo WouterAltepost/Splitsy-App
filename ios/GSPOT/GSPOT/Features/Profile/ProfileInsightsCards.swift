@@ -1,4 +1,3 @@
-import Charts
 import MapKit
 import SwiftUI
 
@@ -39,7 +38,7 @@ struct ProfileInsightsSection: View {
         switch model.state {
         case .loading:
             VStack(spacing: Spacing.s) {
-                SkeletonBlock(height: 240, cornerRadius: Radius.card)
+                SkeletonBlock(height: 210, cornerRadius: Radius.card)
                 SkeletonBlock(height: 180, cornerRadius: Radius.card)
             }
             .accessibilityElement()
@@ -50,7 +49,7 @@ struct ProfileInsightsSection: View {
             EmptyView()
         case .loaded(let insights):
             VStack(spacing: Spacing.s) {
-                SplitTrendCard(history: insights.history)
+                RecentSplitsCard(history: insights.history)
                 TierBreakdownCard(history: insights.history)
                 YourBarsCard(bars: insights.bars)
             }
@@ -58,129 +57,120 @@ struct ProfileInsightsSection: View {
     }
 }
 
-// MARK: Trend
+// MARK: Recent form
 
-/// Every split as a dot, a line through the rolling average of the last five, and your all-time average.
-struct SplitTrendCard: View {
+/// Your last ten splits as plain bars, newest on the right, and one sentence on whether you're getting better.
+/// Built to read at a glance: no axes, no dates, each bar carries its own score.
+struct RecentSplitsCard: View {
     let history: [SplitPoint]
 
-    enum Range: String, CaseIterable, Identifiable {
-        case month = "30 days"
-        case all = "All"
-        var id: String { rawValue }
-    }
+    /// How many splits the card shows. Matches the skill level, which also looks at the last ten.
+    static let shownCount = 10
+    /// The form sentence compares the average of the last this-many splits with the ones before.
+    static let formWindow = 5
+    /// A change smaller than this many points reads as "steady".
+    static let steadyMargin = 3.0
 
-    @State private var range: Range = .all
-    @State private var selected: Date?
+    @State private var hasAppeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var shown: [SplitPoint] {
-        guard range == .month else { return history }
-        let start = Date.now.addingTimeInterval(-30 * 86_400)
-        return history.filter { $0.createdAt >= start }
-    }
-
-    /// The rolling average of the last five splits, at each split.
-    private var trend: [(date: Date, value: Double)] {
-        let points = shown
-        return points.indices.map { index in
-            let window = points[max(0, index - 4)...index]
-            return (points[index].createdAt, Double(window.map(\.score).reduce(0, +)) / Double(window.count))
-        }
-    }
-
-    private var average: Double? {
-        guard !shown.isEmpty else { return nil }
-        return Double(shown.map(\.score).reduce(0, +)) / Double(shown.count)
-    }
-
-    private var selectedPoint: SplitPoint? {
-        guard let selected else { return nil }
-        return shown.min { abs($0.createdAt.timeIntervalSince(selected)) < abs($1.createdAt.timeIntervalSince(selected)) }
+    private var recent: [SplitPoint] {
+        Array(history.sorted { $0.createdAt < $1.createdAt }.suffix(Self.shownCount))
     }
 
     var body: some View {
+        let recent = recent
         Card {
-            VStack(alignment: .leading, spacing: Spacing.s) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Your splits")
-                            .textStyle(.headline)
-                            .foregroundStyle(.foam)
-                        Text(caption)
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(recent.count == 1 ? "Your last split" : "Your last \(recent.count) splits")
+                        .textStyle(.headline)
+                        .foregroundStyle(.foam)
+                    if let form = Self.form(for: history) {
+                        Label(form.text, systemImage: form.systemImage)
                             .textStyle(.callout)
-                            .foregroundStyle(.foamMuted)
-                            .contentTransition(.opacity)
+                            .foregroundStyle(form.isUp ? Color.gold : Color.foamMuted)
                     }
-                    Spacer(minLength: Spacing.xs)
-                    Picker("Range", selection: $range) {
-                        ForEach(Range.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
                 }
-
-                if shown.isEmpty {
-                    Text("No splits in the last 30 days.")
-                        .textStyle(.callout)
-                        .foregroundStyle(.foamMuted)
-                        .frame(maxWidth: .infinity, minHeight: 160)
-                } else {
-                    chart
-                        .frame(height: 180)
-                        .animation(Motion.respecting(reduceMotion, Motion.standard), value: range)
+                bars(recent)
+                HStack {
+                    Text("Older")
+                    Spacer()
+                    Text("Latest")
                 }
+                .textStyle(.caption)
+                .foregroundStyle(.foamFaint)
+                .accessibilityHidden(true)
             }
         }
-        .sensoryFeedback(Haptics.selection, trigger: range)
+        .onAppear {
+            withAnimation(Motion.respecting(reduceMotion, Motion.standard).delay(reduceMotion ? 0 : 0.1)) { hasAppeared = true }
+        }
     }
 
-    private var caption: String {
-        if let point = selectedPoint {
-            return "\(point.score) · \(point.createdAt.formatted(.dateTime.day().month(.abbreviated)))"
+    private func bars(_ recent: [SplitPoint]) -> some View {
+        HStack(alignment: .bottom, spacing: Spacing.xs) {
+            ForEach(Array(recent.enumerated()), id: \.element.id) { index, point in
+                let isLatest = index == recent.count - 1
+                VStack(spacing: Spacing.xxs) {
+                    Text("\(point.score)")
+                        .textStyle(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(isLatest || point.score == 100 ? Color.foam : Color.foamMuted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    GeometryReader { proxy in
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill((point.tier ?? .decent).color)
+                                .frame(height: barHeight(point.score, max: proxy.size.height))
+                        }
+                    }
+                }
+                .frame(maxWidth: 34)
+                .frame(maxWidth: .infinity)
+            }
+            // Keep the bars the same width while you have fewer than ten splits.
+            ForEach(recent.count..<Self.shownCount, id: \.self) { _ in
+                Color.clear.frame(maxWidth: 34).frame(maxWidth: .infinity)
+            }
         }
-        let count = shown.count == 1 ? "1 split" : "\(shown.count) splits"
-        return "\(count) · average \(CompetitionCopy.average(average))"
+        .frame(height: 120)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Your last \(recent.count) splits, oldest first")
+        .accessibilityValue(recent.map { "\($0.score)" }.joined(separator: ", "))
     }
 
-    private var chart: some View {
-        Chart {
-            if let average {
-                RuleMark(y: .value("Average", average))
-                    .foregroundStyle(Color.gold.opacity(0.5))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            }
-            ForEach(shown) { point in
-                PointMark(x: .value("Date", point.createdAt), y: .value("Score", point.score))
-                    .foregroundStyle((point.tier ?? .decent).color)
-                    .symbolSize(point.scanId == selectedPoint?.scanId ? 110 : 40)
-            }
-            ForEach(trend, id: \.date) { entry in
-                LineMark(x: .value("Date", entry.date), y: .value("Trend", entry.value))
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(Color.foam.opacity(0.85))
-                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
-            }
-            if let point = selectedPoint {
-                RuleMark(x: .value("Selected", point.createdAt))
-                    .foregroundStyle(Color.foamFaint)
-            }
+    /// Never fully flat, so a missed G still shows as a sliver.
+    private func barHeight(_ score: Int, max height: CGFloat) -> CGFloat {
+        guard hasAppeared else { return 4 }
+        return Swift.max(4, height * CGFloat(score) / 100)
+    }
+
+    struct Form: Equatable {
+        let text: String
+        let systemImage: String
+        let isUp: Bool
+    }
+
+    /// Compares your last five splits with the five before them. Nil until there's something to compare.
+    static func form(for history: [SplitPoint]) -> Form? {
+        let sorted = history.sorted { $0.createdAt < $1.createdAt }
+        guard sorted.count > formWindow else { return nil }
+        let latest = sorted.suffix(formWindow)
+        let before = sorted.dropLast(formWindow).suffix(formWindow)
+        let latestAverage = Double(latest.map(\.score).reduce(0, +)) / Double(latest.count)
+        let beforeAverage = Double(before.map(\.score).reduce(0, +)) / Double(before.count)
+        let change = latestAverage - beforeAverage
+        let points = Int(abs(change).rounded())
+        if change >= steadyMargin {
+            return Form(text: "Getting better: up \(points) on your \(formWindow) before", systemImage: "arrow.up.right", isUp: true)
         }
-        .chartYScale(domain: 0...100)
-        .chartYAxis {
-            AxisMarks(position: .leading, values: [0, 50, 100]) { _ in
-                AxisGridLine().foregroundStyle(Color.hairline)
-                AxisValueLabel().foregroundStyle(Color.foamMuted)
-            }
+        if change <= -steadyMargin {
+            return Form(text: "A bit off: down \(points) on your \(formWindow) before", systemImage: "arrow.down.right", isUp: false)
         }
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(Color.foamMuted)
-            }
-        }
-        .chartXSelection(value: $selected)
-        .accessibilityLabel("Your splits over time")
-        .accessibilityValue(caption)
+        return Form(text: "Steady: about the same as your \(formWindow) before", systemImage: "arrow.right", isUp: false)
     }
 }
 

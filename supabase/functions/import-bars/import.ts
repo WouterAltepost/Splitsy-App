@@ -35,6 +35,8 @@ export interface CellArea {
 const KEPT_TAGS = [
   "amenity", "brewery", "beer", "drink:stout", "cuisine", "theme", "pub", "micropub", "operator", "brand",
   "website", "contact:website", "opening_hours", "outdoor_seating", "addr:street",
+  // Seeds for the food and live music map filters (place_candidate_bar).
+  "food", "kitchen", "live_music",
 ];
 
 interface OverpassElement {

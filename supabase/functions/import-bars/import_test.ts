@@ -10,7 +10,7 @@ const overpass = {
   remark: undefined,
   elements: [
     { type: "node", id: 1, lat: 52.37, lon: 4.89, tags: { amenity: "pub", name: "The  Tara ", "addr:street": "Rusland", "addr:housenumber": "2", "addr:city": "Amsterdam", brewery: "Guinness;Heineken", phone: "+31" } },
-    { type: "way", id: 2, center: { lat: 52.36, lon: 4.86 }, tags: { amenity: "bar", name: "Corner Bar", outdoor_seating: "yes" } },
+    { type: "way", id: 2, center: { lat: 52.36, lon: 4.86 }, tags: { amenity: "bar", name: "Corner Bar", outdoor_seating: "yes", food: "yes", live_music: "yes", fixme: "x" } },
     { type: "node", id: 3, lat: 52.35, lon: 4.88, tags: { amenity: "bar" } },
     { type: "node", id: 1, lat: 52.37, lon: 4.89, tags: { amenity: "pub", name: "The Tara" } },
     { type: "way", id: 5, tags: { amenity: "pub", name: "No Position" } },
@@ -43,6 +43,9 @@ Deno.test("parses named, positioned bars inside the cell once each", () => {
     note: "OpenStreetMap lists the stout at this bar.",
   });
   assertEquals(candidates[1].tags.outdoor_seating, "yes", "keeps the terrace tag");
+  assertEquals(candidates[1].tags.food, "yes", "keeps the food tag");
+  assertEquals(candidates[1].tags.live_music, "yes", "keeps the live music tag");
+  assertEquals(candidates[1].tags.fixme, undefined, "drops tags nobody uses");
   assertEquals(candidates[1].verdict, "unknown");
 });
 

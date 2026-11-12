@@ -75,13 +75,13 @@ The app is **dark mode only** for the MVP.
 - Pin styles:
   - **Confirmed** ("Serves stout"): someone has scored a scan there, or the bar was checked by hand.
   - **Unconfirmed**: added but not yet verified.
-- **Filters** (feedback round 1): chips over the map for **Terrace** and **Football**. With a filter on, only bars known to have it are shown (a bar nobody has tagged yet is hidden); the open bar always stays. When the filters hide every bar in view, a chip offers to clear them.
+- **Filters** (feedback round 1, reworked 2026-11-12): one labelled **Filters** button at the top of the map opens a filter sheet; the button shows how many filters are on, with a **Clear** pill next to it. Filters: **Top rated** (pin rating 8 or more, from at least 3 ratings) and the bar features **Terrace**, **Football**, **Serves food** and **Live music**. Filters combine (a bar must pass all). With a feature filter on, only bars known to have it are shown (a bar nobody has tagged yet is hidden); the open bar always stays. Changes apply to the map live; the sheet's button reads "Show N bars" (bars in view that pass). When the filters hide every bar in view, a chip offers to clear them.
 - **Clustering** (phase 07): pins that would overlap on screen merge into a count bubble when zoomed out; tapping it zooms in to its bars. At street level every bar has its own pin, and the selected bar never joins a cluster.
 
 **Bar detail sheet** (detents medium and large):
 - Name, address and status badge
 - **Photos** (feedback rounds 1 and 2): a swipeable gallery. First Apple's street-level Look Around view of the bar's front (tap for full screen), then up to 6 **Google Places photos**, which usually show the inside too. Each Google photo is fetched only when its page comes into view and carries the credit Google requires ("Google Maps · author"). The `bar-photos` function keeps the API key server-side and caps paid calls per month (section 8), so it stays inside Google's free allowance; past a cap, or without a key, the gallery shows the street view alone. Below it, "Photos and details in Apple Maps" opens Apple Maps' place card inside the app (the bar is matched to the Apple place with the same name closest to the pin, within 120 m). Google's terms allow storing only the place ID (`bars.google_place_id`), so photos are never stored. "At least one photo inside and one outside" is likely for most bars but can't be guaranteed: Google doesn't label photos as inside or outside.
-- **Terrace and football** (feedback round 1): "Has a terrace?" and "Shows football?" with Yes / No / Not sure. Anyone can answer or correct (RPC `set_bar_feature`); last answer wins. Terraces are seeded from OpenStreetMap's `outdoor_seating` tag; OSM has no football data, so that one comes from users.
+- **Bar features** (feedback round 1; food and live music added 2026-11-12): "Has a terrace?", "Shows football?", "Serves food?" and "Has live music?" with Yes / No / Not sure. Anyone can answer or correct (RPC `set_bar_feature`); last answer wins. Seeded from OpenStreetMap for imported bars: terrace from `outdoor_seating`, food from `food`/`kitchen` or any `cuisine` tag, live music from `live_music`. OSM has no football data, so that one comes from users.
 - "Your crew's best here": the top 3 scans at this bar by people who share a group with you (RPC `bar_crew_highlights`), each with avatar, score and date
 - **Plan here**: creates an event with the bar prefilled (pick a group if the user has several)
 - **Directions**: opens Apple Maps
@@ -99,7 +99,7 @@ The app is **dark mode only** for the MVP.
 - The public Overpass servers are often busy. A failed fetch is retried after 1, 2, 4 and 8 minutes, then once a day; meanwhile the map says "Couldn't look for bars here. Try again".
 - **Free signals first** (no AI): the stout in any OSM tag → `yes`; an Irish pub (name, `cuisine`, `theme=irish`, `pub=irish`) → `likely`; and the **country prior**: every `amenity=pub` in Ireland and the UK → `likely`, except Samuel Smith's pubs (they pour only their own beer) and micropubs (real ale only). Wouter approved the prior on 11 Nov 2026; there is no prior anywhere else.
 - **Paid research per cell**, under a **hard monthly cap** (`MONTHLY_RESEARCH_CAP_USD = 10` in `import-bars/config.ts`, switch `PAID_RESEARCH_ENABLED`). Only cells users opened, busiest first, outside Ireland and the UK, with unknown pubs or bars left. One Claude Haiku 5.5 call with up to two web searches gets the area name and a numbered list of its unknown places, and reports which pour the stout on draught (`yes`/`likely` with an evidence link). Reports are matched by list number, or by name among the cell's places; bars that aren't in OpenStreetMap are dropped. About $0.02–0.04 per cell; at most 3 tries per cell. Each call reserves its worst-case cost in `paid_usage` first, so the month's total can't pass the cap.
-- Only `yes` and `likely` bars go on the map, as unconfirmed bars with `source = 'osm'`. Scans confirm them as usual. An imported bar's terrace is seeded from OSM `outdoor_seating`.
+- Only `yes` and `likely` bars go on the map, as unconfirmed bars with `source = 'osm'`. Scans confirm them as usual. An imported bar's terrace, food and live music are seeded from OSM tags (see Bar features).
 - A candidate is linked to an existing bar with the same OSM ref, or a user-added bar with the same name within 30 m. Earlier research saying `no` is kept.
 - The brand name appears only in the research prompt and stored evidence, never in the UI.
 - Imported bars show "Bar data © OpenStreetMap contributors" (ODbL attribution).
@@ -115,7 +115,7 @@ The app is **dark mode only** for the MVP.
 
 **Camera:**
 - Back camera, full screen.
-- Overlay: a subtle pint-glass outline guide and the hint "Get the whole glass and the G in frame".
+- Overlay (alignment guide, reworked 2026-11-12), so every photo is taken the same way: a dashed tulip-glass outline to fill (sets the distance); a plain serif "G" in our own type with two gold ticks at the height where the G sits on a real pint (about 40% down from the rim; sets the camera height); and a bubble level in the hint pill, from the motion sensor (CoreMotion device motion, no permission prompt). Within about 4° of upright the level and the outline turn green, a light haptic plays and the hint changes from "Hold your phone upright, level with the G" to "Good. Now line up the G". The shutter always works; the level only guides. Never the brand's logo artwork. Without a motion sensor (Simulator) the level is hidden.
 - Shutter button, then a preview with **Use** / **Retake**.
 
 **Glass type:** detected automatically by the server.
@@ -254,7 +254,7 @@ Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody 
 - number of perfect splits
 - number of bars split at
 
-**Charts** (Swift Charts): your splits over time (each split a dot in its tier colour, a rolling average of the last five, your average as a dashed line; 30 days or all), and "How your splits land" (share per tier).
+**Charts**: "Your last 10 splits" (simplified 2026-11-12, replacing the line chart): one bar per split in its tier colour with its score above, oldest left, newest right, no axes or dates; one sentence compares the average of your last 5 with the 5 before ("Getting better: up N", "Steady" within 3 points, "A bit off: down N"), shown from 6 splits. And "How your splits land" (share per tier).
 
 **Your bars:** every bar where you split a G at the bar, on a small map and as a list with your best score there, the number of splits and whether you hold the crown.
 

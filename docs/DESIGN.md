@@ -33,7 +33,7 @@ Define these in `DesignSystem/Colors.swift` as `Color` extensions, backed by an 
 | `goldGlow` | `#E8C877` | Highlights in gold gradients and shimmer |
 | `ruby` | `#C8553D` | Destructive actions, errors |
 | `moss` | `#7FA06A` | "Going" RSVP, success states |
-| `scanFrame` | `#5FBF76` | Scanner only: corner brackets around the pint while analysing |
+| `scanFrame` | `#5FBF76` | Scanner only: corner brackets around the pint while analysing; the glass outline and level once the phone is upright |
 | `scanLine` | `#B6F2A4` | Scanner only: the sweeping scan line |
 
 **Tier colors:**
@@ -98,7 +98,8 @@ Build these in `DesignSystem/Components/`, each with a preview. Also add a **Com
 | `ScoreBadge` | Rounded score pill colored by tier. A perfect score gets a subtle animated gold shimmer, unless Reduce Motion is on. |
 | `TierLabel` | Text label for a tier. |
 | `NoGBadge` | Small outlined chip reading "No-G". |
-| `Chip` | Selectable or tappable pill (bar chip, filters). |
+| `Chip` | Selectable or tappable pill (bar chip, map status chips). |
+| `FiltersButton` | The map's labelled Filters pill; glass when no filters are on, filled foam with a count badge when some are. Opens `MapFiltersSheet`. |
 | `CountdownText` | Live countdown (`TimelineView`) with the numeric text transition. |
 | `EmptyState` | SF Symbol, title, one line of body text, optional action button. |
 | `SkeletonBlock` | Shimmer placeholder used while loading. |

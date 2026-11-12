@@ -171,7 +171,7 @@ private struct GooglePhotoPage: View {
     }
 }
 
-/// Terrace and football: what's known, and a way for anyone to answer or correct it. The map filters on these.
+/// Terrace, football, food and live music: what's known, and a way for anyone to answer or correct it. The map filters on these.
 struct BarFeaturesCard: View {
     let bar: Bar
     /// The feature being saved, for a spinner on its row.

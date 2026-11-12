@@ -7,12 +7,14 @@ final class MapModel {
         case bar(UUID)
         case addBar
         case bestPours
+        case filters
 
         var id: String {
             switch self {
             case .bar(let id): "bar-\(id)"
             case .addBar: "add-bar"
             case .bestPours: "best-pours"
+            case .filters: "filters"
             }
         }
     }
@@ -55,6 +57,8 @@ final class MapModel {
     private(set) var crowns: [UUID: CrownPin] = [:]
     /// Map filters: only bars known to have every selected feature are shown.
     private(set) var filters: Set<BarFeature> = []
+    /// Only bars with a pin rating of 8 or more (`Bar.isTopRated`).
+    private(set) var topRatedOnly = false
 
     let barService: any BarService
     /// For "Plan here" in the bar sheet; `nil` in previews.
@@ -97,20 +101,46 @@ final class MapModel {
 
     /// The bars that pass the filters. The open bar always stays, so its pin doesn't vanish under the sheet.
     var shownBars: [Bar] {
-        guard !filters.isEmpty else { return bars }
-        return bars.filter { bar in
-            bar.id == selectedBarId || filters.allSatisfy { bar.value(of: $0) == true }
-        }
+        guard hasFilters else { return bars }
+        return bars.filter { bar in bar.id == selectedBarId || passesFilters(bar) }
     }
+
+    private func passesFilters(_ bar: Bar) -> Bool {
+        (!topRatedOnly || bar.isTopRated) && filters.allSatisfy { bar.value(of: $0) == true }
+    }
+
+    var hasFilters: Bool { !filters.isEmpty || topRatedOnly }
+
+    /// For the badge on the Filters button.
+    var activeFilterCount: Int { filters.count + (topRatedOnly ? 1 : 0) }
+
+    /// Bars in view that pass the filters, for "Show N bars" in the filter sheet.
+    var matchingBarsInView: Int {
+        guard let visibleRegion else { return 0 }
+        let visible = MapBounds(region: visibleRegion)
+        return bars.filter { visible.contains($0.coordinate) && passesFilters($0) }.count
+    }
+
+    func isOn(_ feature: BarFeature) -> Bool { filters.contains(feature) }
 
     func toggle(_ feature: BarFeature) {
         if filters.contains(feature) { filters.remove(feature) } else { filters.insert(feature) }
         recluster()
     }
 
+    func toggleTopRated() {
+        topRatedOnly.toggle()
+        recluster()
+    }
+
     func clearFilters() {
         filters = []
+        topRatedOnly = false
         recluster()
+    }
+
+    func showFilters() {
+        sheet = .filters
     }
 
     var selectedBarId: UUID? {
@@ -134,7 +164,7 @@ final class MapModel {
 
     /// True when there are bars in view, but none pass the filters.
     var filtersHideEverything: Bool {
-        guard !filters.isEmpty, loadState == .loaded, let visibleRegion else { return false }
+        guard hasFilters, loadState == .loaded, let visibleRegion else { return false }
         let visible = MapBounds(region: visibleRegion)
         return !shownBars.contains { visible.contains($0.coordinate) }
     }
@@ -445,6 +475,8 @@ struct MapScreen: View {
                         bar: bar, barService: model.barService, planner: model.planner, onBarUpdated: model.updateBar
                     ))
                 }
+            case .filters:
+                MapFiltersSheet(model: model)
             case .bestPours:
                 BestPoursSheet(
                     model: BestPoursModel(barService: model.barService, center: model.mapCenter),
@@ -509,20 +541,27 @@ struct MapScreen: View {
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.toast)
     }
 
-    /// Terrace and Football. Bars nobody has tagged yet don't show while a filter is on.
+    /// One clear Filters button; the filters themselves live in a sheet. Shows how many are on.
     private var filterBar: some View {
         HStack(spacing: Spacing.xs) {
-            ForEach(BarFeature.allCases, id: \.self) { feature in
-                Chip(feature.label, systemImage: feature.systemImage, isSelected: model.filters.contains(feature), style: .glass) {
-                    model.toggle(feature)
-                }
-                .accessibilityHint("Shows only bars with \(feature == .terrace ? "a terrace" : "football on TV")")
+            FiltersButton(activeCount: model.activeFilterCount, action: model.showFilters)
+            if model.hasFilters {
+                Button("Clear", action: model.clearFilters)
+                    .textStyle(.callout)
+                    .foregroundStyle(.foam)
+                    .padding(.horizontal, Spacing.s)
+                    .frame(minHeight: Spacing.minTouchTarget - 8)
+                    .glassEffect(.regular.interactive(), in: Capsule())
+                    .frame(minHeight: Spacing.minTouchTarget)
+                    .accessibilityLabel("Clear filters")
+                    .transition(Motion.transition(reduceMotion, .opacity.combined(with: .scale(scale: 0.9))))
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Spacing.screen)
         .padding(.top, Spacing.xs)
-        .sensoryFeedback(Haptics.selection, trigger: model.filters)
+        .animation(Motion.respecting(reduceMotion, Motion.quick), value: model.hasFilters)
+        .sensoryFeedback(Haptics.selection, trigger: model.activeFilterCount)
     }
 
     @ViewBuilder

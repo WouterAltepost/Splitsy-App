@@ -7,17 +7,17 @@ import SwiftUI
 ///
 ///     xcrun simctl launch booted com.altepost.GSPOT.dev -GSPOTScreen gallery
 ///
-/// Values: `gallery`, `debug`, `scan`, `scanViewfinder` (the camera frame, with a sample photo as the feed), `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
+/// Values: `gallery`, `debug`, `scan`, `scanViewfinder` (the camera frame, with a sample photo as the feed), `scanViewfinderTilted`, `scanViewfinderLevel` (the same with a fixed level reading), `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
 /// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `crewInfo`, `crewPlans`, `createCrew`, `joinCode`, `crewSettings`, `leaderboard`, `memberScans`, `winner`,
 /// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`,
 /// `profileInsights`, `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster),
-/// `mapImporting` (a new area: "Looking for stout bars here…", then bars arrive), `mapOutside` (outside Europe).
+/// `mapImporting` (a new area: "Looking for stout bars here…", then bars arrive), `mapOutside` (outside Europe), `mapFilters` (the filter sheet), `mapFiltered` (two filters on).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
-    case gallery, debug, scan, scanViewfinder
+    case gallery, debug, scan, scanViewfinder, scanViewfinderTilted, scanViewfinderLevel
     case launch, launchFailed
     case welcome, age, blocked, email, code
     case profileSetup, location, invite, profile, inviteSheet
@@ -27,7 +27,7 @@ enum DebugLaunchScreen: String {
     case groups, groupsEmpty, groupDetail, groupDetailQuiet, crewInfo, crewPlans, createCrew, joinCode, crewSettings, leaderboard, memberScans, winner
     case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
     case profileInsights, settings, editProfile, about, deleteAccount, houseRules, mapClustered
-    case mapImporting, mapOutside
+    case mapImporting, mapOutside, mapFilters, mapFiltered
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -72,10 +72,14 @@ private struct DebugLaunchScreenHost: View {
             NavigationStack { DebugSettingsView(model: DebugSettingsModel(health: liveEnvironment.health)) }
         case .scan:
             ScanFlowView(model: ScanModel(scans: mock.scans, bars: mock.bars, location: MockLocationService(permission: .allowed), store: mock.store, userId: Profile.sample.id))
-        case .scanViewfinder:
+        case .scanViewfinder, .scanViewfinderTilted, .scanViewfinderLevel:
             ZStack {
                 Color.black.ignoresSafeArea()
-                ScanViewfinder { Image(uiImage: SamplePintImage.uiImage).resizable().scaledToFill() }
+                ScanViewfinder(level: screen == .scanViewfinder ? nil : DeviceLevel(
+                    fixed: screen == .scanViewfinderLevel ? .init(roll: 0.01, pitch: -0.02) : .init(roll: 0.05, pitch: 0.17)
+                )) {
+                    Image(uiImage: SamplePintImage.uiImage).resizable().scaledToFill()
+                }
             }
         case .launch:
             LaunchView()
@@ -130,6 +134,15 @@ private struct DebugLaunchScreenHost: View {
                 model.cameraPosition = .region(MKCoordinateRegion(
                     center: Bar.defaultCenter, span: MKCoordinateSpan(latitudeDelta: 0.12, longitudeDelta: 0.12)
                 ))
+                return model
+            }())
+        case .mapFilters, .mapFiltered:
+            // The filter sheet open, or the map with two filters on (Football + Top rated).
+            MapScreen(model: {
+                let model = MapModel(barService: MockBarService(), location: MockLocationService(permission: .allowed))
+                model.toggle(.football)
+                model.toggleTopRated()
+                if screen == .mapFilters { model.sheet = .filters }
                 return model
             }())
         case .mapImporting:

@@ -66,6 +66,7 @@ What the iOS app can read, write and call. Written in phase 01, updated in phase
 - **Write:** none for the client. Use `add_bar` and the rating RPCs. Confirmation is done by `score-scan`; imports by `import-bars`; `rating_count`/`rating_avg` by a trigger on `bar_ratings`.
 - `google_place_id` (feedback round 2, migration `20261104120000_bar_photos.sql`): set by `bar-photos`; `''` means Google has no match.
 - `has_terrace` / `shows_football` (feedback round 1, migration `20261103180000_bar_features.sql`): seeded from OSM `outdoor_seating` for imported bars; set by any user with `set_bar_feature`.
+- `serves_food` / `has_live_music` (2026-11-12, migration `20261112120000_bar_food_and_music.sql`): seeded from OSM (`food`/`kitchen`/`cuisine`, `live_music`) by `place_candidate_bar` via `osm_serves_food` / `osm_has_live_music`; set by any user with `set_bar_feature`.
 - `nearest_bars` returns only the original columns (plus `distance_m`); `bars_in_bounds`, `add_bar` and the rating RPCs return all of them.
 
 ### `bar_ratings`
@@ -258,7 +259,7 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 
 #### `set_bar_feature(bar_id uuid, feature text, value boolean) → bars` (one object)
 
-- `feature` is `'terrace'` or `'football'`; `value` null means "not sure". Any signed-in user with a profile; records `features_updated_by/at`.
+- `feature` is `'terrace'`, `'football'`, `'food'` or `'live_music'` (the last two since 2026-11-12); `value` null means "not sure". Any signed-in user with a profile; records `features_updated_by/at`.
 - Errors: `profile_required`, `invalid_feature`, `bar_not_found`.
 
 #### `best_bars_nearby(lat, lng, radius_m = 3000, max_results = 20) → [bars columns + distance_m, weighted_rating]`
