@@ -104,7 +104,7 @@ Every scan calls the Anthropic API, and the limits today are only per user.
 2. **Countries:**
    - Recommendation: the EU, UK, Ireland, Norway and Switzerland, matching the Europe-only bar data and an 18+ drinking age.
    - Leave the US out (drinking age 21, and no bars there anyway).
-3. **How the reviewer tries a scan without a pint:** pick one of these.
+3. **How the reviewer tries a scan without a pint:** decided 12 Nov 2026: the photo library is available in every build (Wouter), so the reviewer can pick any pint photo; mention this in the review notes. The options below are kept for context only.
    - (a) Allow picking from the photo library in Release too. Scans from the library would then never count for competitions; this changes the DEBUG-only rule in `CLAUDE.md`.
    - (b) Attach a sample pint photo in the review notes for the reviewer to photograph on another screen. Check first that scoring accepts a photo of a screen.
    - (c) Rely on the review notes alone.

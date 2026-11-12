@@ -71,7 +71,7 @@ The app is **dark mode only** for the MVP.
 
 **Map view:**
 - SwiftUI `Map` centered on the user, with a recenter button.
-- Bars come from the database for the visible region (RPC `bars_in_bounds`), refreshed when the camera settles. Debounce this.
+- **Bars load all at once (12 Nov 2026):** the map shows the copy saved on the phone (`BarCache`) the moment it opens, then fetches every bar from the `bars` table in the background (paged, about 120 KB for 1,700 bars) and saves it for the next launch. Zoomed out, every city's cluster is there at once. Until that first full load, the visible region loads through RPC `bars_in_bounds` when the camera settles (debounced; max 500 rows). Bars from newly imported cells arrive through quiet in-view refreshes. When the bar count grows far beyond ~20,000, switch to region-based syncing.
 - Pin styles:
   - **Confirmed** ("Serves stout"): someone has scored a scan there, or the bar was checked by hand.
   - **Unconfirmed**: added but not yet verified.
@@ -155,7 +155,7 @@ The app is **dark mode only** for the MVP.
 **Not at a bar:** the scan is still scored and saved, with `at_bar = false`. It does **not** count for competitions. The UI says so before upload.
 
 **DEBUG builds only:**
-- A "Pick from library" button, so scoring can be tested in the Simulator.
+- A library button next to the shutter (every build since 12 Nov 2026, Wouter's call): pick a photo of your pint instead of taking one. It's scored like a camera photo; a poor photo simply scores lower, and the at-the-bar check uses the phone's location at upload, as for camera scans.
 - A "Show measurements" toggle that draws every returned coordinate on the photo and shows the raw JSON.
 
 ### 4.4 Groups

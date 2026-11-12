@@ -1,6 +1,4 @@
-#if DEBUG
 import PhotosUI
-#endif
 import SwiftUI
 
 /// The full-screen scanner. One view per `ScanModel.Phase`; the camera or the photo sits behind all of them.
@@ -325,9 +323,7 @@ extension ScanPhotoStage where Overlay == EmptyView {
 
 private struct CaptureOverlay: View {
     let model: ScanModel
-    #if DEBUG
     @State private var pickedItem: PhotosPickerItem?
-    #endif
 
     var body: some View {
         VStack(spacing: Spacing.m) {
@@ -358,16 +354,12 @@ private struct CaptureOverlay: View {
     }
 
     private var libraryHint: String {
-        #if DEBUG
-        "Pick a photo of a pint from the library to test scoring."
-        #else
-        "Scanning needs a device with a camera."
-        #endif
+        "Pick a photo of your pint from your library."
     }
 
-    @ViewBuilder
+    /// A photo from the library, in every build (Wouter, 12 Nov 2026). A blurry or odd photo just scores
+    /// lower; that's the user's call.
     private var libraryButton: some View {
-        #if DEBUG
         PhotosPicker(selection: $pickedItem, matching: .images) {
             Image(systemName: "photo.on.rectangle")
                 .font(.title3)
@@ -376,19 +368,16 @@ private struct CaptureOverlay: View {
                 .contentShape(Circle())
                 .glassEffect(.regular.interactive(), in: Circle())
         }
-        .accessibilityLabel("Pick from library (debug)")
+        .accessibilityLabel("Choose a photo from your library")
         .onChange(of: pickedItem) { _, item in
             guard let item else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                if let image = await PickedPhoto.image(from: item) {
                     model.usePickedPhoto(image)
                 }
                 pickedItem = nil
             }
         }
-        #else
-        Color.clear.frame(width: 52, height: 52)
-        #endif
     }
 }
 

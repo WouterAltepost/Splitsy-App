@@ -20,7 +20,7 @@ The MVP is for Wouter and his friends via TestFlight. If it works, an App Store 
 ## Stack
 
 - **iOS app**: Swift, SwiftUI, deployment target **iOS 26**, Xcode 26 or newer. Use Observation (`@Observable`) and Swift concurrency (async/await). Use UIKit only where SwiftUI can't do it (the camera preview via AVFoundation wrapped in `UIViewRepresentable` is fine).
-- **Apple frameworks**: MapKit (SwiftUI `Map`), CoreLocation, AVFoundation, UserNotifications (local notifications only for now), PhotosUI (the scanner's library picker is DEBUG only; profile and crew photos use it in every build, approved in feedback round 2), CoreMotion (the scanner's level, device motion only, no permission prompt). Swift Charts is allowed but unused since the profile chart was simplified on 2026-11-12.
+- **Apple frameworks**: MapKit (SwiftUI `Map`), CoreLocation, AVFoundation, UserNotifications (local notifications only for now), PhotosUI (photo library in every build: the scanner's library picker since 12 Nov 2026, profile and crew photos since feedback round 2), CoreMotion (the scanner's level, device motion only, no permission prompt). Swift Charts is allowed but unused since the profile chart was simplified on 2026-11-12.
 - **Backend**: Supabase. Postgres, Auth (email OTP code), Storage, Realtime, Edge Functions (TypeScript on Deno).
 - **iOS client SDK**: `supabase-swift` via Swift Package Manager (`https://github.com/supabase/supabase-swift`, product `Supabase`).
 - **Scoring**: the Supabase Edge Function `score-scan` sends the photo to the Anthropic Messages API, gets structured measurements back via forced tool use, and computes the score deterministically in code. The model never decides the score.

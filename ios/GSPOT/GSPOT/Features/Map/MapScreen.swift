@@ -67,6 +67,9 @@ final class MapModel {
 
     /// What the last successful fetch covered. `nil` forces the next settle to fetch.
     private var loadedBounds: MapBounds?
+    /// True once every bar was loaded this session (`allBars`); panning then needs no loads, only the cell
+    /// lookups refresh their area quietly.
+    private var hasAllBars = false
     private var loadTask: Task<Void, Never>?
     private var cellTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
@@ -186,6 +189,9 @@ final class MapModel {
         // Bars may have changed since the map was last visible.
         loadedBounds = nil
         Task { await loadCrowns() }
+        // The saved copy shows right away; the full refresh runs in the background.
+        if barsById.isEmpty { await showSavedBars() }
+        Task { await loadAllBars() }
         if let visibleRegion {
             scheduleLoad(for: visibleRegion, debounce: false)
             scheduleCellCheck(for: visibleRegion)
@@ -222,7 +228,30 @@ final class MapModel {
         scheduleCellCheck(for: visibleRegion, debounce: false)
     }
 
+    /// Pins from the last visit, before the network answers.
+    private func showSavedBars() async {
+        let saved = await Task.detached(priority: .userInitiated) { BarCache.load() }.value
+        guard barsById.isEmpty, !saved.isEmpty else { return }
+        for bar in saved { barsById[bar.id] = bar }
+        loadState = .loaded
+        recluster()
+    }
+
+    /// Every bar in one go (a few thousand), so zoomed-out cities show their clusters at once. Replaces the
+    /// map's set, so removed bars disappear, and saves it for the next launch.
+    private func loadAllBars() async {
+        guard let all = try? await barService.allBars() else { return }  // in-view loads still work
+        var next: [UUID: Bar] = [:]
+        for bar in all { next[bar.id] = bar }
+        barsById = next
+        hasAllBars = true
+        loadState = .loaded
+        recluster()
+        Task.detached(priority: .utility) { BarCache.save(all) }
+    }
+
     private func scheduleLoad(for region: MKCoordinateRegion, debounce: Bool) {
+        if hasAllBars { return }
         let visible = MapBounds(region: region)
         if let loadedBounds, loadedBounds.contains(visible) { return }
 

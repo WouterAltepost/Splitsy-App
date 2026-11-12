@@ -198,7 +198,7 @@ final class ScanModel {
         }
     }
 
-    /// DEBUG builds: a library photo stands in for the camera, so it doesn't need camera access.
+    /// A photo from the library instead of the camera (every build). Works without camera access.
     func usePickedPhoto(_ image: UIImage) {
         guard [.idle, .primer, .cameraDenied].contains(phase) else { return }
         attempt = Attempt(image: image)

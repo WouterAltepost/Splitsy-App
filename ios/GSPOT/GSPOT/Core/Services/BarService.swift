@@ -103,6 +103,8 @@ nonisolated enum AddBarResult: Equatable, Sendable {
 protocol BarService: AnyObject {
     /// Bars inside `bounds`: confirmed first, then newest, at most 500.
     func barsInBounds(_ bounds: MapBounds) async throws(BarServiceError) -> [Bar]
+    /// Every bar, for the map's local copy (`BarCache`). Paged, 1,000 rows at a time.
+    func allBars() async throws(BarServiceError) -> [Bar]
     /// Asks the server to look up the map cells in view that nobody has imported yet, and says how far along
     /// they are (`request_bar_cells`). Safe to call again while cells are pending.
     func requestBarCells(_ bounds: MapBounds) async throws(BarServiceError) -> BarCellSummary
@@ -158,6 +160,31 @@ final class LiveBarService: BarService {
                 .rpc("bars_in_bounds", params: BoundsParams(bounds))
                 .execute()
                 .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// The columns `Bar` decodes, so the map's full copy stays small.
+    private static let barColumns = "id,name,address,lat,lng,status,confirmed_at,created_by,created_at,source,"
+        + "rating_count,rating_avg,has_terrace,shows_football,serves_food,has_live_music"
+    /// PostgREST's max rows per request on Supabase.
+    private static let barPageSize = 1000
+
+    func allBars() async throws(BarServiceError) -> [Bar] {
+        var all: [Bar] = []
+        do {
+            while true {
+                let page: [Bar] = try await client
+                    .from("bars")
+                    .select(Self.barColumns)
+                    .order("id")
+                    .range(from: all.count, to: all.count + Self.barPageSize - 1)
+                    .execute()
+                    .value
+                all += page
+                if page.count < Self.barPageSize { return all }
+            }
         } catch {
             throw Self.map(error)
         }
@@ -536,6 +563,11 @@ final class MockBarService: BarService {
     func barsInBounds(_ bounds: MapBounds) async throws(BarServiceError) -> [Bar] {
         try await simulate()
         return bars.filter { bounds.contains($0.coordinate) }
+    }
+
+    func allBars() async throws(BarServiceError) -> [Bar] {
+        try await simulate()
+        return bars
     }
 
     func requestBarCells(_ bounds: MapBounds) async throws(BarServiceError) -> BarCellSummary {
