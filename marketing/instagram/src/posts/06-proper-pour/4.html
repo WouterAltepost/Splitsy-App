@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../styles.css">
+<script src="../../vendor/d3.min.js"></script>
+<script src="../../vendor/topojson-client.min.js"></script>
+<script src="../../data/countries-50m.js"></script>
+<script src="../../data/bars.js"></script>
+<style>
+  #map { position: absolute; inset: 0; z-index: 1; }
+  .top { z-index: 3; }
+  .top .display { font-size: 100px; }
+  .stat { position: absolute; left: var(--pad); bottom: 150px; z-index: 3; }
+  .fade-top { height: 470px; }
+  .top .body { max-width: 760px; }
+</style></head>
+<body>
+  <div class="bg" style="--gy: 60%"></div>
+  <canvas id="map" width="1080" height="1350"></canvas>
+  <div class="fade-top"></div>
+  <div class="top">
+    <div class="row"><span class="kicker">And growing</span><span class="slide-no">4 / 4</span></div>
+    <h1 class="display">From Dublin<br>to <span class="gold-text">Madrid.</span></h1>
+    <p class="body s">2,000+ stout bars so far, and growing wherever you open the map.</p>
+  </div>
+  <div class="foot"><div class="brand"><span class="wordmark">Splitsy</span></div><span>@splitsy.app</span></div>
+<script>
+  document.fonts.load("600 26px SF").then(draw);
+  function draw() {
+  // Land as a dot grid; bars grouped into city glows sized by how many bars each city has.
+  // Data: Natural Earth (world-atlas) + Splitsy's bar list (coordinates only).
+  const W = 1080, H = 1350, c = document.getElementById("map"), ctx = c.getContext("2d");
+  const land = topojson.feature(WORLD, WORLD.objects.countries);
+  const projection = d3.geoConicConformal().parallels([40, 58]).rotate([-3, 0])
+    .fitExtent([[40, 440], [W - 20, H - 150]], { type: "MultiPoint", coordinates: [[-10.5, 38.5], [15, 57], [-10.5, 57], [15, 38.5]] });
+  const off = document.createElement("canvas"); off.width = W; off.height = H;
+  const o = off.getContext("2d"); o.fillStyle = "#fff"; o.beginPath(); d3.geoPath(projection, o)(land); o.fill();
+  const px = o.getImageData(0, 0, W, H).data, step = 12;
+  ctx.fillStyle = "rgba(168,159,146,0.42)";
+  for (let y = step / 2; y < H; y += step) for (let x = step / 2; x < W; x += step) {
+    if (px[(Math.round(y) * W + Math.round(x)) * 4 + 3] > 128) { ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 7); ctx.fill(); }
+  }
+  // Group bars within ~0.7° into clusters.
+  const clusters = [];
+  for (const [lat, lng] of BARS) {
+    let k = clusters.find(c => Math.abs(c.lat - lat) < 0.7 && Math.abs(c.lng - lng) < 1.0);
+    if (!k) clusters.push(k = { lat, lng, n: 0, sl: 0, sg: 0 });
+    k.n++; k.sl += lat; k.sg += lng;
+  }
+  const CITIES = [["London", 51.51, -0.13], ["Dublin", 53.35, -6.26], ["Amsterdam", 52.37, 4.9], ["Paris", 48.86, 2.35],
+    ["Madrid", 40.42, -3.7], ["Barcelona", 41.39, 2.17], ["Antwerp", 51.22, 4.4], ["Berlin", 52.52, 13.4], ["Brussels", 50.85, 4.35]];
+  const labels = [];
+  for (const k of clusters) {
+    const [x, y] = projection([k.sg / k.n, k.sl / k.n]);
+    const r = 16 + Math.sqrt(k.n) * 2.2;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(232,200,119,0.75)"); g.addColorStop(0.25, "rgba(201,162,75,0.35)"); g.addColorStop(1, "rgba(201,162,75,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.fillStyle = "#F3E9D7"; ctx.beginPath(); ctx.arc(x, y, Math.min(7, 3 + Math.sqrt(k.n) * .12), 0, 7); ctx.fill();
+    const city = CITIES.reduce((a, b) => Math.hypot(b[1] - k.sl / k.n, b[2] - k.sg / k.n) < Math.hypot(a[1] - k.sl / k.n, a[2] - k.sg / k.n) ? b : a);
+    if (k.n >= 5) labels.push([city[0], x, y]);
+  }
+  ctx.font = "600 26px SF"; ctx.fillStyle = "#F3E9D7"; ctx.textBaseline = "middle";
+  const left = new Set(["Dublin", "Madrid", "London"]);
+  for (const [name, x, y] of labels) {
+    ctx.textAlign = left.has(name) ? "right" : "left";
+    ctx.fillText(name, left.has(name) ? x - 22 : x + 22, name === "Antwerp" ? y + 18 : name === "Amsterdam" ? y - 10 : y);
+  }
+  }
+</script>
+</body></html>

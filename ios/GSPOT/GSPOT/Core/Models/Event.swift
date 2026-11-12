@@ -268,7 +268,7 @@ extension CrewEvent {
         id: UUID(uuidString: "E0E0E0E0-0000-4000-8000-000000000002")!,
         groupId: Crew.sample.id,
         createdBy: Profile.crewSamples[1].id,
-        title: "Birthday pints",
+        title: MarketingMode.pick("Birthday pints", marketing: "Sam's birthday"),
         locationText: "Sam's place, then the corner pub",
         startsAt: .now.addingTimeInterval(86_400 * 3),
         rsvps: [EventRSVP(userId: Profile.crewSamples[1].id, status: .going, updatedAt: .now.addingTimeInterval(-600))]

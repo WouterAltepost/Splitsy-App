@@ -222,7 +222,7 @@ extension Crew {
         inviteCode: "XK7P2Q",
         createdBy: Profile.sample.id,
         createdAt: .now.addingTimeInterval(-86_400 * 30),
-        prizeText: "Loser buys the first round",
+        prizeText: MarketingMode.pick("Loser buys the first round", marketing: "Loser picks the next bar"),
         roundLength: .month,
         members: Profile.crewSamples.enumerated().map { index, profile in
             CrewMember(

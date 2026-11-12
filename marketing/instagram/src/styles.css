@@ -1,0 +1,181 @@
+/* Splitsy Instagram: shared styles. Tokens mirror docs/DESIGN.md. Rendered by render.sh with headless Chrome. */
+
+/* System fonts straight from macOS (same faces the app uses). */
+@font-face { font-family: "NY"; src: url("file:///System/Library/Fonts/NewYork.ttf"); font-weight: 100 1000; }
+@font-face { font-family: "NY"; src: url("file:///System/Library/Fonts/NewYorkItalic.ttf"); font-weight: 100 1000; font-style: italic; }
+@font-face { font-family: "SF"; src: url("file:///System/Library/Fonts/SFNS.ttf"); font-weight: 1 1000; }
+@font-face { font-family: "SFR"; src: url("file:///System/Library/Fonts/SFNSRounded.ttf"); font-weight: 1 1000; }
+
+:root {
+  --stout: #0E0C0A;
+  --surface: #1A1714;
+  --surface-raised: #24201C;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --foam: #F3E9D7;
+  --foam-muted: #A89F92;
+  --foam-faint: #6E665C;
+  --gold: #C9A24B;
+  --gold-glow: #E8C877;
+  --good: #D6C7A8;
+  --moss: #7FA06A;
+
+  --serif: "NY", ui-serif, Georgia, serif;
+  --sans: "SF", -apple-system, "Helvetica Neue", sans-serif;
+  --rounded: "SFR", "SF", -apple-system, sans-serif;
+
+  /* Instagram's profile grid shows 4:5 posts as a 3:4 crop: keep key content inside the middle ~1010 px. */
+  --pad: 88px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--stout); }
+body {
+  width: 1080px; height: 1350px; overflow: hidden; position: relative;
+  color: var(--foam); font-family: var(--sans);
+  -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
+}
+body.story { height: 1920px; }
+
+/* Background: deep warm black with the icon's soft amber glow. */
+.bg {
+  position: absolute; inset: 0; z-index: 0;
+  background:
+    radial-gradient(60% 45% at var(--gx, 50%) var(--gy, 58%), rgba(201, 132, 60, 0.20), rgba(201, 132, 60, 0) 70%),
+    radial-gradient(120% 80% at 50% 100%, #15110D 0%, var(--stout) 60%);
+}
+.bg.cool { --gx: 50%; --gy: 40%; }
+.grain::after { /* a whisper of texture so large dark areas don't band */
+  content: ""; position: absolute; inset: 0; opacity: .07; mix-blend-mode: overlay; pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+.layer { position: absolute; inset: 0; z-index: 1; }
+
+/* ---------- Type ---------- */
+.kicker {
+  font: 600 27px/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--foam-muted);
+}
+.kicker.gold { color: var(--gold); }
+.display {
+  font-family: var(--serif); font-weight: 700; color: var(--foam);
+  font-size: 92px; line-height: 1.02; letter-spacing: -0.012em;
+}
+.display.xl { font-size: 116px; }
+.display.l { font-size: 100px; }
+.display.m { font-size: 76px; line-height: 1.06; }
+.display.s { font-size: 60px; line-height: 1.08; }
+.display em { font-style: italic; font-weight: 600; }
+.title { font: 600 44px/1.15 var(--serif); }
+.body { font: 400 36px/1.36 var(--sans); color: var(--foam-muted); }
+.body.s { font-size: 32px; }
+.body strong { color: var(--foam); font-weight: 600; }
+.gold { color: var(--gold); }
+.muted { color: var(--foam-muted); }
+.score {
+  font-family: var(--rounded); font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: .9;
+}
+.gold-text {
+  background: linear-gradient(180deg, var(--gold-glow) 0%, var(--gold) 70%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* The split line: the brand's one motif (the thin gold line where cream meets stout). */
+.split {
+  height: 3px; width: 120px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(201,162,75,0), var(--gold) 18%, var(--gold-glow) 50%, var(--gold) 82%, rgba(201,162,75,0));
+}
+.split.left { background: linear-gradient(90deg, var(--gold), var(--gold-glow) 50%, rgba(201,162,75,0)); }
+
+/* ---------- Brand bits ---------- */
+.wordmark { font: 600 30px/1 var(--serif); letter-spacing: 2px; color: var(--foam); }
+.foot {
+  position: absolute; left: var(--pad); right: var(--pad); bottom: 64px; z-index: 3;
+  display: flex; align-items: center; justify-content: space-between;
+  font: 500 25px/1 var(--sans); letter-spacing: .04em; color: var(--foam-faint);
+}
+.foot .brand { display: flex; align-items: center; gap: 14px; }
+.foot .brand img { width: 40px; height: 40px; border-radius: 10px; }
+.foot .brand .wordmark { font-size: 29px; color: var(--foam-muted); }
+.pill {
+  display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px; border-radius: 24px;
+  border: 1.5px solid var(--hairline); background: rgba(26, 23, 20, .7);
+  font: 600 21px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--foam-muted);
+}
+.age { /* 18+ chip */
+  display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 12px; border-radius: 10px;
+  border: 1.5px solid rgba(168,159,146,.45); font: 700 22px/1 var(--sans); letter-spacing: .06em; color: var(--foam-muted);
+}
+.slide-no { font: 600 24px/1 var(--sans); letter-spacing: .18em; color: var(--foam-faint); }
+
+/* ---------- Phone frame ----------
+   <div class="phone" style="--w: 520px"><img src="…screens/x.png"></div>
+   Screens are Simulator captures (1206 × 2622) or Wouter's iPhone screenshots (1179 × 2556), used as taken.
+   The frame is drawn, not an Apple asset. A full phone is about 2.1 × its --w tall. */
+.phone {
+  --w: 520px; --b: calc(var(--w) * .032);
+  position: absolute; z-index: 2; width: var(--w); padding: var(--b);
+  border-radius: calc(var(--w) * .17);
+  background: linear-gradient(145deg, #3A352F 0%, #1C1916 30%, #12100E 65%, #2C2823 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255,255,255,.10),
+    inset 0 0 0 calc(var(--b) * .45) #0A0908,
+    0 0 0 1px rgba(0,0,0,.6),
+    0 30px 80px rgba(0,0,0,.45);
+}
+.phone > img, .phone > .screen {
+  display: block; width: 100%; aspect-ratio: 1206 / 2622; object-fit: cover;
+  border-radius: calc(var(--w) * .138);
+}
+.phone::after { /* Dynamic Island */
+  content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+  top: calc(var(--b) + (var(--w) - 2 * var(--b)) * .028);
+  width: calc((var(--w) - 2 * var(--b)) * .31); height: calc((var(--w) - 2 * var(--b)) * .092);
+  border-radius: 999px; background: #000;
+}
+.phone.tilt-l { transform: rotate(-4deg); }
+.phone.tilt-r { transform: rotate(4deg); }
+
+/* A fade at the bottom for phones that bleed off the canvas. */
+.fade-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 360px; z-index: 2;
+  background: linear-gradient(180deg, rgba(14,12,10,0), var(--stout) 85%); }
+.fade-top { position: absolute; left: 0; right: 0; top: 0; height: 420px; z-index: 2;
+  background: linear-gradient(0deg, rgba(14,12,10,0), rgba(14,12,10,.92) 60%); }
+
+/* Real pint photo (brand print removed, see tools/retouch), full-bleed and darkened into the page. */
+.photo { position: absolute; z-index: 1; overflow: hidden; inset: 0; }
+.photo img { position: absolute; }
+.photo::after { content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 38%, rgba(14,12,10,0) 45%, rgba(14,12,10,.55) 80%, rgba(14,12,10,.9) 100%),
+    linear-gradient(180deg, rgba(14,12,10,.35) 0%, rgba(14,12,10,0) 18%, rgba(14,12,10,0) var(--fade-from, 52%), rgba(14,12,10,.94) var(--fade-to, 82%), #0E0C0A 100%); }
+
+/* Icon artwork, floating: the pint without its square, feathered into the background. */
+.pint-art { position: absolute; z-index: 1;
+  -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent 100%);
+          mask-image: radial-gradient(closest-side, #000 72%, transparent 100%); }
+
+/* Cards (match the app's surface cards) */
+.card { background: var(--surface); border: 1.5px solid var(--hairline); border-radius: 30px; }
+
+/* Space reserved for an Instagram sticker in stories (shown dashed only in review renders). */
+.sticker-slot { position: absolute; z-index: 3; border-radius: 28px; }
+body.review .sticker-slot { border: 3px dashed rgba(243,233,215,.35); }
+body.review .sticker-slot::after {
+  content: attr(data-label); position: absolute; inset: 0; display: grid; place-items: center;
+  font: 600 22px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: rgba(243,233,215,.45);
+}
+/* Instagram covers the top ~250 px and bottom ~340 px of a story with its own UI. */
+
+/* ---------- Step slide: text on top, phone rising from the bottom edge ---------- */
+.top { position: absolute; left: var(--pad); right: var(--pad); top: 92px; z-index: 3; }
+.top .row { display: flex; justify-content: space-between; align-items: center; }
+.top .display { margin-top: 30px; }
+.top .body { margin-top: 22px; max-width: 860px; }
+.phone.rise { left: 50%; transform: translateX(-50%); top: var(--top, 560px); }
+
+/* Highlight ring on a point of a screenshot, placed inside a .phone: --x / --y are fractions of the screen. */
+.phone .ring { position: absolute; z-index: 3; width: 92px; height: 92px; border-radius: 50%;
+  left: calc(var(--b) + (var(--w) - 2 * var(--b)) * var(--x) - 46px);
+  top: calc(var(--b) + (var(--w) - 2 * var(--b)) / .4613 * var(--y) - 46px);
+  border: 4px solid var(--gold); box-shadow: 0 0 0 6px rgba(201,162,75,.18), 0 0 40px rgba(201,162,75,.45); }
+.glow { position: absolute; z-index: 1; border-radius: 50%; background: radial-gradient(closest-side, rgba(201,162,75,.20), rgba(201,162,75,0)); }

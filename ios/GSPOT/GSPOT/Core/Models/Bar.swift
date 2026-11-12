@@ -271,8 +271,8 @@ extension Bar {
     static let samples: [Bar] = [
         Bar(
             id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A01")!,
-            name: "The Tara",
-            address: "Rusland 2, Amsterdam",
+            name: MarketingMode.pick("The Tara", marketing: "The Copper Tap"),
+            address: MarketingMode.pick("Rusland 2, Amsterdam", marketing: "Nieuwmarkt, Amsterdam"),
             lat: 52.3699, lng: 4.8971,
             status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now,
             source: .osm, ratingCount: 14, ratingAvg: 8.6, hasTerrace: true, showsFootball: true,
@@ -280,24 +280,24 @@ extension Bar {
         ),
         Bar(
             id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A02")!,
-            name: "Mulligans",
-            address: "Amstel 100, Amsterdam",
+            name: MarketingMode.pick("Mulligans", marketing: "The Long Room"),
+            address: MarketingMode.pick("Amstel 100, Amsterdam", marketing: "Amstel, Amsterdam"),
             lat: 52.3664, lng: 4.8979,
             status: .confirmed, confirmedAt: .now, createdBy: nil, createdAt: .now,
             source: .osm, ratingCount: 5, ratingAvg: 7.9
         ),
         Bar(
             id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A03")!,
-            name: "O'Reilly's",
-            address: "Paleisstraat 103, Amsterdam",
+            name: MarketingMode.pick("O'Reilly's", marketing: "The Lantern"),
+            address: MarketingMode.pick("Paleisstraat 103, Amsterdam", marketing: "Jordaan, Amsterdam"),
             lat: 52.3730, lng: 4.8905,
             status: .unconfirmed, confirmedAt: nil, createdBy: nil, createdAt: .now,
             source: .osm, ratingCount: 1, ratingAvg: 10
         ),
         Bar(
             id: UUID(uuidString: "0B9F4E61-1D2A-4C5B-8E3F-7A6D5C4B3A04")!,
-            name: "The Dubliner",
-            address: "Dusartstraat 51, Amsterdam",
+            name: MarketingMode.pick("The Dubliner", marketing: "Harbour House"),
+            address: MarketingMode.pick("Dusartstraat 51, Amsterdam", marketing: "De Pijp, Amsterdam"),
             lat: 52.3537, lng: 4.8929,
             status: .unconfirmed, confirmedAt: nil, createdBy: nil, createdAt: .now
         ),
@@ -311,7 +311,7 @@ extension CrewHighlight {
             score: 100, tier: .perfect, mode: "branded", photoPath: "", createdAt: .now.addingTimeInterval(-86_400 * 2)
         ),
         CrewHighlight(
-            scanId: UUID(), userId: Profile.sample.id, username: "wouter", displayName: "Wouter Altepost", avatarColor: .clay,
+            scanId: UUID(), userId: Profile.sample.id, username: Profile.sample.username, displayName: Profile.sample.displayName, avatarColor: .clay,
             score: 91, tier: .excellent, mode: "branded", photoPath: "", createdAt: .now.addingTimeInterval(-86_400 * 5)
         ),
         CrewHighlight(

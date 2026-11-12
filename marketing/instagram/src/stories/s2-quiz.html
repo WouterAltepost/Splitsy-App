@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../styles.css">
+<style>
+  .head { position: absolute; left: var(--pad); right: var(--pad); top: 270px; z-index: 3; text-align: center; }
+  .head .display { font-size: 104px; margin-top: 26px; }
+  .shot { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); top: 500px; width: 600px; height: 750px; overflow: hidden;
+    border-radius: 48px; border: 1.5px solid var(--hairline); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .shot img { position: absolute; width: 771px; left: -87px; top: -262px; }   /* scan-score.png at 0.654: the photo card from y 400, below the close button */
+  .key { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); top: 1296px; display: flex; gap: 36px;
+    font: 500 26px/1 var(--sans); color: var(--foam-muted); }
+  .key i { display: inline-block; width: 40px; height: 0; vertical-align: middle; margin-right: 12px; }
+  .key .t i { border-top: 4px dashed var(--gold); }
+  .key .m i { border-top: 4px solid var(--foam); }
+  .sticker-slot { left: 140px; right: 140px; top: 1360px; height: 220px; }
+</style></head>
+<body class="story">
+  <script>if (location.search.includes("review")) document.body.classList.add("review")</script>
+  <div class="bg grain" style="--gy: 50%"></div>
+  <div class="head">
+    <span class="kicker">Quiz</span>
+    <h1 class="display">Guess the score.</h1>
+  </div>
+  <div class="shot"><img src="../../screens-device/scan-score.png" alt=""></div>
+  <div class="key"><span class="t"><i></i>Middle of the G</span><span class="m"><i></i>Where the line sits</span></div>
+  <div class="sticker-slot" data-label="Quiz sticker: 78 · 93 · 100"></div>
+</body></html>

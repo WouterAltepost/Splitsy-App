@@ -1,0 +1,252 @@
+# Splitsy on Instagram: batch 1
+
+Handle **@splitsy.app**. English. Premium, a little cheeky, never pushy about drinking.
+Images are in `export/posts/<post>/` (carousel slides numbered in order) and `export/stories/`: PNG, exactly 1080 × 1350 (posts) and 1080 × 1920 (stories), rendered at 2× and downscaled, so Instagram doesn't resample them. Upload the files as they are; don't send them through WhatsApp or anything else that recompresses.
+
+**Content rules (apply to every caption, comment reply and story):**
+- Never write the brand name of the famous Irish stout, never tag its accounts or use its hashtags, and never put its harp or G artwork in our own graphics. Real phone screenshots show the glass as scanned (print included); that's Wouter's call (12 Nov 2026).
+- Don't push drinking more, faster or more often. Talk about the quality of the split.
+- Mention 18+ where it fits.
+
+---
+
+## Posting order and schedule
+
+Post in this order. Instagram puts the newest post top-left, so after post 9 the grid reads:
+
+| | | |
+|---|---|---|
+| 09 Coming soon | 08 Hold the crown | 07 Skill, measured |
+| 06 Find a proper pour | 05 Your crew | 04 So close |
+| 03 The map | 02 How it works | 01 Split the G |
+
+| When (CET) | Feed | Story |
+|---|---|---|
+| **Mon 16 Nov**, 18:30 | 01, then 02, then 03 (about 10 minutes apart, so the first grid row is complete on day one) | S1 poll |
+| Wed 18 Nov, 18:30 | 04 So close | S2 quiz (post the answer as a story the next day) |
+| Fri 20 Nov, 17:00 | 05 Your crew | |
+| Sun 22 Nov, 12:00 | 06 Find a proper pour | |
+| Tue 24 Nov, 18:30 | 07 Skill, measured | |
+| Thu 26 Nov, 18:30 | 08 Hold the crown | S3 who's on top |
+| Sat 28 Nov, 12:00 | 09 Coming soon | Repost 09 to your story |
+
+Early evening on weekdays and midday at the weekend are good defaults. Move posts around once Insights shows when your followers are actually online.
+
+---
+
+## Photos and phone screenshots
+
+Most posts use Wouter's own iPhone screenshots exactly as taken (`screens-device/`): the scan, the score, the Europe and Amsterdam maps, the filters and the bar page. The bar page is shown without its Google Maps photo (it shows strangers): that slide is cropped, not edited. The crew leaderboards (posts 05, 09 and S3) are Simulator captures with made-up names, because the real crew screenshot shows faces and real names. Only the pint photo on posts 01 and S1 (`photos/pint-1.jpg`) has the glass print removed (`tools/retouch/clean_pint.py`).
+
+---
+
+## Instagram settings (alcohol-related content)
+
+Splitsy isn't an alcohol brand, but every post is about pints, and the app is 18+. Set the account up as an adults-only account:
+
+1. **Switch to a professional account.** Settings and activity → Account type and tools → Switch to professional account. Choose **Creator** or **Business**, category "App page".
+2. **Set a minimum age of 18.** Settings and activity → For professionals (or Business tools and controls) → **Minimum age** → Default **18+**. Instagram also lets you set an age per country, which overrides the default for that country. For Europe, 18 everywhere matches the app. If you ever target the US, add **United States: 21**. Under-age and logged-out visitors then can't see the profile or posts. That costs some reach, and it's the right trade for an 18+ app.
+3. **Paid promotion.** If you ever boost a post, target **18+** at minimum and only countries where promoting alcohol-related content is allowed. Meta requires alcohol ads to target 18+ at least, with higher ages or bans in some countries.
+4. **Branded content.** Don't tag breweries or pubs as paid partners. If you ever do a real partnership, set the branded-content minimum age when posting. It can't be added afterwards: you'd have to delete the post and post it again.
+5. **Bio:** "Split the G. Get a score. Stout, crews and the perfect pour. 18+ · Coming soon to iPhone"
+6. **Alt text:** when posting, go to Advanced settings → Accessibility → Write alt text, and paste the alt text below. Each carousel slide gets its own.
+
+The menu names above are as of late 2026 and Instagram moves them around. Search Settings for "Minimum age" if the path differs.
+
+---
+
+## Hashtags
+
+Use the base set on every post and add the post's own tags. That keeps each post at about 8 to 10 hashtags.
+
+**Base:** `#splittheg #stout #pubculture #perfectpour #newapp #iphoneapp`
+
+Avoid brand hashtags, and anything about volume or speed (`#pintoftheday`, `#drinkup`, `#chug…`).
+
+---
+
+## 01 · Split the G (single)
+
+**Caption**
+> One sip. One line. One score.
+>
+> After the first sip, the line between the stout and the head should sit right in the middle of the G. Splitsy is the app that tells you how close you got: snap your pint, and it measures the line and gives your split a score from 0 to 100.
+>
+> Coming soon to iPhone. 18+.
+
+**Extra tags:** `#pubnight #irishpub`
+
+**Alt text:** A pint of stout on a dark wooden bar, with an iPhone in front showing Splitsy's score screen: 93, "So close". Text: "Split the G. Snap your pint after the first sip. Get a score."
+
+---
+
+## 02 · How it works (carousel, 5 slides)
+
+**Caption**
+> How to split the G, in three steps.
+>
+> 1. Take your first sip, then snap the pint in the Splitsy scanner. It tags the bar you're at.
+> 2. Splitsy finds the G and the line between the stout and the head.
+> 3. You get a score from 0 to 100, plus exactly how far off you were.
+>
+> Same rules for every pint, no arguing at the table. Take your time: Splitsy scores the split, never the speed. 18+.
+
+**Extra tags:** `#howto #pubgames`
+
+**Alt text**
+1. Three iPhones side by side: a photo of a pint ready to use, the scanner finding the G with green corner brackets and a green scan line, and a score of 93. Labels: "1 Sip, then snap", "2 We measure", "3 You score". Title: "Split. Scan. Score."
+2. The Splitsy scanner showing a photo of a pint on a wooden bar, tagged "At: Café Vrijdag", with Retake and Use photo buttons. Title: "Sip, then snap."
+3. The scanner measuring the pint: green corner brackets around the glass, a green scan line and "Finding the G…". Title: "We measure the line."
+4. A score screen showing 93, "So close", with the measured line drawn just above the gold dashed target and "Not there yet: the line is 15% of a G above the split". Title: "Get your score."
+5. Text: "Quality, not quantity. One good pint, poured right and split clean, beats a table full of rushed ones. Splitsy scores the split, never the count. 18+, for adults of legal drinking age."
+
+---
+
+## 03 · The map (single)
+
+**Caption**
+> 2,000+ stout bars on the map so far, from Dublin and London to Amsterdam, Paris, Barcelona and Madrid.
+>
+> Zoom out and see Europe by city. Zoom in and every stout bar around you shows up.
+>
+> Which city should we fill in next?
+
+**Extra tags:** `#pubs #europe #citybreak`
+
+**Alt text:** Two iPhones with the Splitsy map. Left: Europe with bar counts per city, 374 in Dublin, 1,535 in London, 75 in the Low Countries, 54 in Paris, 59 in Madrid, 45 in Barcelona and 18 in Berlin. Right: Amsterdam with stout bars as pins. Text: "The map. 2,000+ stout bars. Zoom out for Europe. Find the best-rated stouts in your city."
+
+Note: the bar count comes from the live map on 12 Nov 2026 (2,148 bars). "2,000+" stays true as it grows.
+
+---
+
+## 04 · So close (carousel, 2 slides)
+
+**Caption**
+> 93. So close.
+>
+> A real split, straight from the app: the line sat 15% of a G above the middle. Respectable. Not dead centre.
+>
+> Five ways a split can go: 100 Perfect split · 85–99 So close · 65–84 Solid · 40–64 Not bad · 0–39 Missed the G.
+>
+> Where do your splits usually land? Drop your tier below 👇
+
+**Extra tags:** `#pubquiz #goals`
+
+**Alt text**
+1. A big "93" and "So close" next to a tilted iPhone showing the same score for a scanned pint. Text: "A real split. The line sat just above the middle of the G. Dead centre is 100, and it turns gold."
+2. A list of Splitsy's score tiers: 100 Perfect split (dead centre of the G) in gold, 85 to 99 So close, 65 to 84 Solid, 40 to 64 Not bad, and 0 to 39 Missed the G. Title: "Where do you land?"
+
+---
+
+## 05 · Your crew (carousel, 3 slides)
+
+**Caption**
+> Splitsy is better with your crew.
+>
+> Start a private crew with your friends and you're in a round straight away: a live leaderboard, a deadline, and a winner at the end. Your score is your average over your best nights, so it's about splitting well, not going out more.
+>
+> Set a prize if you like (ours: loser picks the next bar), or challenge a mate to a duel.
+
+**Extra tags:** `#friends #pubgames`
+
+**Alt text**
+1. Two iPhones. Left: a round leaderboard with a podium, Sam first on 88.5, you second on 84, Noor third on 79.3, ending in 2 days 3 hours. Right: the crew page of Thursday Club with its leaderboard. Title: "One crew. One leaderboard. One winner."
+2. A crew leaderboard: Sam de Vries 88.5, Daan Visser 84, Noor Bakker 79.3, Joris Jansen 91 with one more night to qualify, Eva Smit no splits yet. Title: "Every split counts."
+3. A winner screen: Noor won September Showdown with an 86.2 average, wearing a gold crown. Title: "Someone gets the crown."
+
+---
+
+## 06 · Find a proper pour (carousel, 4 slides)
+
+**Caption**
+> Find a proper pour.
+>
+> Every stout bar on the map has a pour rating (rate the pour, not the pub). Filter for a terrace, football, food or live music, get directions, or plan a night there with your crew.
+>
+> 2,000+ bars so far, and Splitsy goes looking for more wherever you open the map in Europe.
+
+**Extra tags:** `#pubs #amsterdam #citybreak`
+
+**Alt text**
+1. Two iPhones. Left: the Splitsy map of Amsterdam with stout bars as pins, one rated 9.3 and one wearing a crown. Right: the filter sheet with Terrace and Serves food switched on. Title: "Find a proper pour."
+2. A bar page for Dopey's Elixer in Amsterdam: pour rating 9.3 out of 10 from 3 ratings, Directions and Plan here buttons, and "Crown: 100 to beat". Title: "Rate the pour."
+3. An iPhone with the map's filter sheet: Top rated, Terrace, Football, Serves food and Live music, and a "Show 2 bars" button. Title: "Terrace? Food? Sorted."
+4. A dotted map of western Europe with glowing gold clusters at Dublin, London, Amsterdam, Brussels, Paris, Berlin, Barcelona and Madrid. Title: "From Dublin to Madrid. 2,000+ stout bars so far, and growing wherever you open the map."
+
+---
+
+## 07 · Skill, measured (carousel, 3 slides)
+
+**Caption**
+> Your level is the average of your last 10 splits. Nothing else.
+>
+> Rookie → Regular → Steady hand → Sharp eye → Master of the split → Legend.
+>
+> Plus five badges to earn: Clean split, Perfect split, Hat-trick, Five bars and Crowned. All about how well you split, never how many pints you've had.
+
+**Extra tags:** `#levelup`
+
+**Alt text**
+1. Two iPhones: the scanner finding the G on a pint, and the score screen showing 93. Title: "Skill, measured. Every scan counts. Your level is the average of your last 10 splits."
+2. The six skill levels with progress pips: Rookie 0+, Regular 40+, Steady hand 60+, Sharp eye 75+, Master of the split 85+, Legend 95+ in gold. Title: "Six levels. All skill."
+3. Five badges with their rules: Clean split (85 or more), Perfect split (a perfect 100), Hat-trick (three 85+ splits in a row), Five bars (65+ at five bars) and Crowned (hold a bar's best split ever). Title: "Earned, not handed out."
+
+---
+
+## 08 · Hold the crown (single)
+
+**Caption**
+> Every bar has a best split ever. Hold it, and the crown on the map is yours.
+>
+> Until someone splits it better.
+>
+> Want it more personal? Challenge a crew mate to a duel: 24 hours or a week, best single split wins.
+
+**Extra tags:** `#localpub #challenge`
+
+**Alt text:** An iPhone with the Splitsy map of Amsterdam, a gold ring around Café Vrijdag's pin, which wears a crown. Text: "Bar crowns. Hold the crown. The best split ever at a bar wears the crown on the map. Until someone splits it better."
+
+---
+
+## 09 · Coming soon (single)
+
+**Caption**
+> Splitsy is coming to the App Store.
+>
+> Scan your split, start a crew, find a proper pour across Europe. Follow @splitsy.app and turn on notifications to hear the moment it lands.
+>
+> 18+ only.
+
+**Extra tags:** `#comingsoon #appstore`
+
+**Alt text:** The Splitsy app icon above three iPhones: the map of Europe, a score of 93, and a crew leaderboard. Text: "Splitsy for iPhone. Coming soon. Follow @splitsy.app for the App Store launch. 18+."
+
+---
+
+## Stories
+
+Upload from `export/stories/`. The dashed boxes you saw in review mark where to drop the sticker; the export has no boxes (render with `REVIEW=1` to see them).
+
+**S1 · Poll** (`s1-poll.png`)
+- Poll sticker in the marked space: **"Can you split the G?"**, options **"Every time 😎" / "Working on it"**.
+- Alt text: A pint of stout on a dark wooden bar. Text: "Be honest. Can you split the G?"
+
+**S2 · Quiz** (`s2-quiz.png`)
+- Quiz sticker: **"What did this split score?"**, options **78 / 93 / 100**. The correct answer is **93**.
+- Next day, a plain text story: "It was 93: So close. The line sat 15% of a G above the split."
+- Alt text: A scanned pint with the measured line drawn just above the gold dashed target line. Text: "Quiz. Guess the score."
+
+**S3 · Who's on top?** (`s3-leaderboard.png`)
+- Optional: add a mention sticker for @splitsy.app or a "Follow" prompt.
+- Alt text: An iPhone showing a crew round leaderboard with a podium: Sam first on 88.5, you second on 84, Noor third on 79.3. Text: "With your crew. Who's on top? One round, one leaderboard. Coming soon, @splitsy.app."
+
+---
+
+## Ideas for the next batches
+
+- **Reels** from Simulator screen recordings (`xcrun simctl io booted recordVideo`): the loading pour animation, and the scan reveal with the lines drawing and the score counting up. Motion will likely beat any still post.
+- **City spotlights:** "Stout in Barcelona", "…in Madrid", built from the map data.
+- **"How the score works":** the AI only measures, and plain maths decides the score, so no pint gets a friendly judge.
+- **"Split of the week":** reposts from users, with permission, with unbranded glasses or the G out of shot.
+- **Crew prize ideas** that aren't about drinking: loser picks the next bar, loser books the table, winner names the crew for a month.
+- **More real photos:** a few more pints (ideally a real 100) and a crew night would warm up the grid. See "Photos" below.

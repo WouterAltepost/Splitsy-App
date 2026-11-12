@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../styles.css">
+<style>
+  .top .display { font-size: 96px; }
+  .tiers { position: absolute; left: var(--pad); right: var(--pad); top: 420px; z-index: 3; }
+  .tier { display: grid; grid-template-columns: 300px 1fr; align-items: baseline; padding: 30px 0; border-top: 1.5px solid var(--hairline); }
+  .tier:last-child { border-bottom: 1.5px solid var(--hairline); }
+  .tier .score { font-size: 76px; }
+  .tier .label { font: 600 52px/1 var(--serif); }
+  .tier .what { display: block; margin-top: 10px; font: 400 28px/1.2 var(--sans); color: var(--foam-faint); }
+  .note { position: absolute; left: var(--pad); right: var(--pad); bottom: 150px; z-index: 3; }
+</style></head>
+<body>
+  <div class="bg grain" style="--gy: 30%"></div>
+  <div class="top">
+    <div class="row"><span class="kicker">The score</span><span class="slide-no">2 / 2</span></div>
+    <h1 class="display">Where do<br>you land?</h1>
+  </div>
+  <div class="tiers">
+    <div class="tier"><span class="score gold-text">100</span><span class="label gold">Perfect split<span class="what">Dead centre of the G</span></span></div>
+    <div class="tier"><span class="score" style="color:var(--foam)">85–99</span><span class="label">So close</span></div>
+    <div class="tier"><span class="score" style="color:var(--good)">65–84</span><span class="label" style="color:var(--good)">Solid</span></div>
+    <div class="tier"><span class="score" style="color:var(--foam-muted)">40–64</span><span class="label" style="color:var(--foam-muted)">Not bad</span></div>
+    <div class="tier"><span class="score" style="color:var(--foam-faint)">0–39</span><span class="label" style="color:var(--foam-faint)">Missed the G</span></div>
+  </div>
+  <p class="note body s">The closer the line sits to the middle of the G, the higher you score.</p>
+  <div class="foot"><div class="brand"><span class="wordmark">Splitsy</span></div><span>@splitsy.app</span></div>
+</body></html>

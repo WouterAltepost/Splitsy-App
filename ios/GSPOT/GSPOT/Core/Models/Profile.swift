@@ -148,8 +148,8 @@ nonisolated struct ProfileStats: Decodable, Equatable, Sendable {
 extension Profile {
     static let sample = Profile(
         id: UUID(uuidString: "6F1C2B0E-8C4F-4F4B-9E59-2D3A1B7C9E01")!,
-        username: "wouter",
-        displayName: "Wouter Altepost",
+        username: MarketingMode.pick("wouter", marketing: "daan"),
+        displayName: MarketingMode.pick("Wouter Altepost", marketing: "Daan Visser"),
         avatarColor: .clay,
         ageConfirmedAt: .now,
         createdAt: .now

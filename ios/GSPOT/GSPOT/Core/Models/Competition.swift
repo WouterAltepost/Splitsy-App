@@ -186,7 +186,7 @@ extension Competition {
         id: UUID(uuidString: "C0FFEE00-0000-4000-8000-0000000000C1")!,
         groupId: UUID(uuidString: "C0FFEE00-0000-4000-8000-000000000001")!,
         title: "Round 4",
-        prizeText: "Loser buys the first round",
+        prizeText: MarketingMode.pick("Loser buys the first round", marketing: "Loser picks the next bar"),
         startsAt: .now.addingTimeInterval(-86_400 * 6),
         endsAt: .now.addingTimeInterval(86_400 * 2 + 3_600 * 4),
         topN: 5,

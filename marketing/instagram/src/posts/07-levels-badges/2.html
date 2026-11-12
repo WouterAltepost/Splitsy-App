@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../styles.css">
+<style>
+  .levels { position: absolute; left: var(--pad); right: var(--pad); top: 400px; z-index: 3; }
+  .lv { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 25px 0; border-top: 1.5px solid var(--hairline); }
+  .lv:last-child { border-bottom: 1.5px solid var(--hairline); }
+  .lv .name { font: 600 48px/1 var(--serif); }
+  .lv .pips { display: flex; gap: 8px; margin-top: 16px; }
+  .lv .pips i { width: 54px; height: 8px; border-radius: 4px; background: var(--surface-raised); }
+  .lv .pips i.on { background: var(--foam); }
+  .lv.top-tier .pips i.on { background: linear-gradient(90deg, var(--gold), var(--gold-glow)); }
+  .lv .from { font: 700 36px/1 var(--rounded); color: var(--foam-muted); font-variant-numeric: tabular-nums; }
+</style></head>
+<body>
+  <div class="bg grain" style="--gy: 40%"></div>
+  <div class="top">
+    <div class="row"><span class="kicker">Skill levels</span><span class="slide-no">2 / 3</span></div>
+    <h1 class="display m">Six levels. All skill.</h1>
+    <p class="body s">Your level is the average of your last 10 splits. How many pints you've had doesn't come into it.</p>
+  </div>
+  <div class="levels" id="levels"></div>
+  <div class="foot"><div class="brand"><span class="wordmark">Splitsy</span></div><span>@splitsy.app</span></div>
+<script>
+  const L = [["Rookie","0+"],["Regular","40+"],["Steady hand","60+"],["Sharp eye","75+"],["Master of the split","85+"],["Legend","95+"]];
+  document.getElementById("levels").innerHTML = L.map(([n, f], i) =>
+    '<div class="lv' + (i === 5 ? ' top-tier' : '') + '"><div><div class="name' + (i === 5 ? ' gold' : '') + '">' + n + '</div><div class="pips">' +
+    Array.from({length: 6}, (_, j) => '<i class="' + (j <= i ? 'on' : '') + '"></i>').join('') +
+    '</div></div><span class="from">' + f + '</span></div>').join('');
+</script>
+</body></html>

@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../styles.css">
+<style>
+  .head { position: absolute; left: var(--pad); right: var(--pad); top: 270px; z-index: 3; text-align: center; }
+  .head .display { font-size: 112px; margin-top: 26px; }
+  /* pint-1.jpg at 0.846: glass top ≈ 665, foam line ≈ 1065 */
+  .photo img { width: 1300px; left: -103px; top: 300px; }
+  .photo::after { background:
+    radial-gradient(110% 70% at 50% 55%, rgba(14,12,10,0) 40%, rgba(14,12,10,.6) 80%, rgba(14,12,10,.92) 100%),
+    linear-gradient(180deg, #0E0C0A 0%, #0E0C0A 17%, rgba(14,12,10,0) 34%, rgba(14,12,10,0) 62%, rgba(14,12,10,.8) 78%, #0E0C0A 92%); }
+  .sticker-slot { left: 140px; right: 140px; top: 1330px; height: 220px; }
+  .tag { position: absolute; left: 0; right: 0; top: 1580px; z-index: 3; text-align: center; font: 500 27px/1 var(--sans); letter-spacing: .04em; color: var(--foam-faint); }
+</style></head>
+<body class="story">
+  <script>if (location.search.includes("review")) document.body.classList.add("review")</script>
+  <div class="bg" style="--gy: 45%"></div>
+  <div class="head">
+    <span class="kicker">Be honest</span>
+    <h1 class="display">Can you<br>split the G?</h1>
+  </div>
+  <div class="photo"><img src="../../photos/pint-1.jpg" alt=""></div>
+  <div class="sticker-slot" data-label="Poll sticker"></div>
+  <div class="tag">Splitsy · coming soon to iPhone · 18+</div>
+</body></html>
