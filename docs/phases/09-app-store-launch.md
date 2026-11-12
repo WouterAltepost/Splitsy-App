@@ -18,6 +18,12 @@ Added on 12 Nov 2026. Goal: Splitsy 1.0 submitted for App Store review, in one s
   - Wouter takes care of Supabase and other costs.
 - Normal `CLAUDE.md` rules still apply: build cleanly, commit, report. Wouter has OK'd this phase, so remote pushes and deploys are allowed without asking again. **New paid spend still needs a stated total and a yes.**
 
+- **Email login needs custom SMTP (found 12 Nov 2026 on TestFlight).**
+  - Without it, Supabase's built-in mailer sends about 2 emails an hour, only to organisation members, and the template doesn't contain the 6-digit code.
+  - Wouter was asked to set up Gmail SMTP and the code templates (see the 12 Nov chat).
+  - Check that it works (Auth → SMTP set, "Magic Link" and "Confirm signup" templates contain `{{ .Token }}`, email rate limit raised) before submitting.
+  - Before launch, consider a sender on a Splitsy domain.
+
 ## What Apple will check, and what to build
 
 ### 1. A way for the reviewer to sign in: Sign in with Apple
