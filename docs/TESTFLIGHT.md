@@ -27,6 +27,13 @@ How a build gets from this repo to testers' phones. First done on 12 Nov 2026 (b
 3. Apple processes the build in 10–30 minutes and emails Wouter.
    With automatic distribution on, the "Friends" group gets the build without any further step.
 
+## When the upload fails
+
+- **`errSecInternalComponent` while signing:** the Mac's keychain is locked, for example after sleep. Wouter runs
+  `security unlock-keychain ~/Library/Keychains/login.keychain-db` in Terminal. If a "codesign wants to access key" popup appears, he clicks **Always Allow**.
+- **"App Store Connect access … is required":** Xcode's sign-in expired. Sign in again under Xcode → Settings → Apple Accounts.
+- **`FORBIDDEN_ERROR.ROLE_NOT_VALID`:** Xcode used an Apple ID without upload rights, such as a tester with the Marketing role. On 12 Nov 2026 the cause was Rens's Apple ID, still in Xcode from the free-signing days. Keep only wout.altepost@icloud.com in Xcode's Apple Accounts.
+
 ## Testers
 
 - **Internal testers** (now):
