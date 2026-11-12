@@ -109,7 +109,7 @@ struct ProfileModelTests {
     }
 
     @Test func usernameCheckReportsTakenAndAvailable() async throws {
-        let model = ProfileSetupModel(userId: UUID(), ageConfirmedAt: .now, profiles: MockProfileService(latency: .zero))
+        let model = ProfileSetupModel(userId: UUID(), ageConfirmedAt: .now, profiles: MockProfileService(latency: .zero), photos: MockPhotoService())
         model.updateUsername("Wouter")
         #expect(model.username == "wouter")
         #expect(model.usernameState == .checking)
@@ -127,10 +127,16 @@ struct ProfileModelTests {
     @Test func savingCreatesProfileWithAgeTimestamp() async throws {
         let confirmed = Date(timeIntervalSince1970: 1_800_000_000)
         let profiles = MockProfileService(latency: .zero)
-        let model = ProfileSetupModel(userId: Profile.sample.id, ageConfirmedAt: confirmed, profiles: profiles, avatarColor: .rose)
+        let model = ProfileSetupModel(
+            userId: Profile.sample.id, ageConfirmedAt: confirmed, profiles: profiles, photos: MockPhotoService(), avatarColor: .rose
+        )
         model.updateUsername("new_user")
         model.displayName = "  New User "
         try await waitUntil { model.usernameState == .available }
+        // A new profile needs a photo or the default before Continue.
+        #expect(!model.canSave)
+        model.useInitials()
+        #expect(model.canSave)
 
         let profile = try #require(await model.save())
         #expect(profile.displayName == "New User")

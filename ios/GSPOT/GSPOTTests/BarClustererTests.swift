@@ -39,9 +39,14 @@ struct BarClustererTests {
         #expect(clusters(items).first?.bars.map(\.name).sorted() == ["A", "B", "C"])
     }
 
-    @Test func streetLevelShowsEveryBar() {
-        let items = BarClusterer.items(for: bars, region: region(span: 0.003), mapWidth: 400)
-        #expect(items.count == 4)
+    @Test func streetLevelShowsEveryBarInView() {
+        // Zoomed in on Dam square: A, B and C each get a pin; "Far" (2 km south) is off-screen.
+        let dam = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 52.3731, longitude: 4.8926),
+            span: MKCoordinateSpan(latitudeDelta: 0.003, longitudeDelta: 0.003)
+        )
+        let items = BarClusterer.items(for: bars, region: dam, mapWidth: 400)
+        #expect(items.count == 3)
         #expect(clusters(items).isEmpty)
     }
 
@@ -69,6 +74,30 @@ struct BarClustererTests {
             #expect(abs(bar.lat - region.center.latitude) <= region.span.latitudeDelta / 2)
             #expect(abs(bar.lng - region.center.longitude) <= region.span.longitudeDelta / 2)
         }
+    }
+
+    @Test func barsFarOutsideTheViewAreLeftOut() {
+        let madrid = bar("Madrid", 40.4168, -3.7038)
+        let items = BarClusterer.items(for: bars + [madrid], region: region(span: 0.08), mapWidth: 400)
+        #expect(!items.contains(.bar(madrid)))
+        #expect(items.count == 2)
+    }
+
+    @Test func selectedBarStaysEvenOutsideTheView() {
+        let madrid = bar("Madrid", 40.4168, -3.7038)
+        let items = BarClusterer.items(for: bars + [madrid], region: region(span: 0.08), mapWidth: 400, excluding: madrid.id)
+        #expect(items.contains(.bar(madrid)))
+    }
+
+    @Test func clusterIdStaysShort() {
+        let many = (0..<500).map { bar("Bar \($0)", 52.3731 + Double($0) * 0.000001, 4.8926) }
+        let cluster = clusters(BarClusterer.items(for: many, region: region(span: 0.08), mapWidth: 400))[0]
+        #expect(cluster.bars.count == 500)
+        #expect(cluster.id.count < 64)
+    }
+
+    @Test func withoutARegionNothingIsDrawn() {
+        #expect(BarClusterer.items(for: bars, region: nil, mapWidth: 400).isEmpty)
     }
 
     @Test func withoutAWidthNothingClusters() {

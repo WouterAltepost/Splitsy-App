@@ -155,7 +155,8 @@ final class MapModel {
         if case .bar(let id) = sheet { id } else { nil }
     }
 
-    /// Recomputed only when the zoom, the bars or the selection change; never while the map is moving.
+    /// Recomputed when the camera stops, the bars or the selection change; never while the map is moving.
+    /// Only the bars in and around the view become pins (`BarClusterer`).
     private func recluster() {
         let next = BarClusterer.items(for: shownBars, region: visibleRegion, mapWidth: mapWidth, excluding: selectedBarId)
         if next != items { items = next }
@@ -283,9 +284,15 @@ final class MapModel {
 
     // MARK: Cells
 
+    /// Off since 12 Nov 2026 (Wouter): there are enough bars in the database for now, and the checks on every
+    /// camera stop (plus polling while an area imports) added work while moving the map. Set to true to let
+    /// the map look up new areas again; the server pipeline (`request_bar_cells`, `import-bars`) is unchanged.
+    static let looksUpNewAreas = false
+
     /// Asks the server about the cells in view. A cell nobody has looked at yet is fetched from OpenStreetMap
     /// once; this keeps checking until it's done and pulls in its bars as they arrive.
     private func scheduleCellCheck(for region: MKCoordinateRegion, debounce: Bool = true) {
+        guard Self.looksUpNewAreas else { return }
         let visible = MapBounds(region: region)
         cellTask?.cancel()
         cellTask = Task {
