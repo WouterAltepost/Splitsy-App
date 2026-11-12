@@ -80,10 +80,15 @@ final class MapModel {
     private static let pageLimit = 500
     /// Ask about the cells in view once the camera has been still this long.
     private static let cellDebounce: Duration = .milliseconds(700)
-    /// While a cell is being looked up, check again this often...
+    /// While a cell is being looked up, check again this often for the first `cellFastPolls` checks
+    /// (about two minutes), then every `cellSlowPollInterval`. A city is many cells and the server fetches
+    /// them one at a time, so a big area can take 15 minutes or more on a busy day.
     private static let cellPollInterval: Duration = .seconds(4)
-    /// ...for at most this many times (about two minutes).
-    private static let cellPollLimit = 30
+    private static let cellFastPolls = 30
+    private static let cellSlowPollInterval: Duration = .seconds(15)
+    /// Stop checking after this many checks in total (about 20 minutes). The import carries on on the
+    /// server, so the bars are there on the next visit; this isn't shown as a failure.
+    private static let cellPollLimit = 102
     /// The span the map uses when it centers on the user or a bar.
     private static let focusMeters: CLLocationDistance = 1800
     /// Camera height that shows about `focusMeters` across on a phone.
@@ -267,7 +272,7 @@ final class MapModel {
         var wasLooking = false
         for poll in 0..<Self.cellPollLimit {
             if poll > 0 {
-                try? await Task.sleep(for: Self.cellPollInterval)
+                try? await Task.sleep(for: poll < Self.cellFastPolls ? Self.cellPollInterval : Self.cellSlowPollInterval)
                 guard !Task.isCancelled else { return }
             }
             let summary: BarCellSummary
@@ -298,7 +303,9 @@ final class MapModel {
             }
             return
         }
-        cellState = .failed
+        // Still busy after all that: the server keeps going, so this is no failure. Pull in what's there.
+        await load(visible.padded(by: Self.boundsPadding), quiet: true)
+        if !Task.isCancelled { cellState = .idle }
     }
 
     // MARK: Camera
