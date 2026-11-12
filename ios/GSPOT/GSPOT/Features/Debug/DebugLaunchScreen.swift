@@ -98,7 +98,7 @@ private struct DebugLaunchScreenHost: View {
         case .profileSetup:
             NavigationStack {
                 ProfileSetupView(
-                    model: ProfileSetupModel(userId: UUID(), ageConfirmedAt: .now, profiles: mock.profiles, avatarColor: .teal),
+                    model: ProfileSetupModel(userId: UUID(), ageConfirmedAt: .now, profiles: mock.profiles, photos: mock.photos, avatarColor: .teal),
                     onCreated: { _ in }
                 )
             }

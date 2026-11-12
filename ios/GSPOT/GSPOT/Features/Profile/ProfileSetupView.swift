@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 @Observable @MainActor
@@ -28,6 +29,13 @@ final class ProfileSetupModel {
     }
     var avatarColor: AvatarColor
     private(set) var usernameState: UsernameState = .empty
+
+    /// New profiles: a photo, or the default (initials on a colour picked for them). Asked before Continue.
+    enum PhotoChoice: Equatable { case photo, initials }
+    private(set) var photoChoice: PhotoChoice?
+    private(set) var photo: UIImage?
+    private(set) var isLoadingPhoto = false
+    private(set) var photoError: String?
     private(set) var isSaving = false
     private(set) var saveError: String?
 
@@ -39,11 +47,14 @@ final class ProfileSetupModel {
 
     let mode: Mode
     private let profiles: any ProfileService
+    private let photos: (any PhotoService)?
     private var checkTask: Task<Void, Never>?
 
-    init(userId: UUID, ageConfirmedAt: Date, profiles: any ProfileService, avatarColor: AvatarColor = AvatarColor.allCases.randomElement()!) {
+    init(userId: UUID, ageConfirmedAt: Date, profiles: any ProfileService, photos: any PhotoService,
+         avatarColor: AvatarColor = AvatarColor.allCases.randomElement()!) {
         self.mode = .create(userId: userId, ageConfirmedAt: ageConfirmedAt)
         self.profiles = profiles
+        self.photos = photos
         self.avatarColor = avatarColor
     }
 
@@ -51,6 +62,7 @@ final class ProfileSetupModel {
     init(editing profile: Profile, profiles: any ProfileService) {
         self.mode = .edit(profile)
         self.profiles = profiles
+        self.photos = nil
         self.avatarColor = profile.avatarColor
         self.username = profile.username
         self.displayName = profile.displayName
@@ -63,6 +75,27 @@ final class ProfileSetupModel {
 
     var canSave: Bool {
         usernameState == .available && Validation.isValidDisplayName(displayName) && !isSaving && hasChanges
+            && (isEditing || photoChoice != nil) && !isLoadingPhoto
+    }
+
+    /// Reads the picked photo for the preview; it's uploaded once the profile exists.
+    func usePhoto(from item: PhotosPickerItem) async {
+        isLoadingPhoto = true
+        photoError = nil
+        defer { isLoadingPhoto = false }
+        guard let image = await PickedPhoto.image(from: item) else {
+            photoError = PhotoServiceError.badImage.errorDescription ?? "That photo can't be used. Try another one."
+            return
+        }
+        photo = image
+        photoChoice = .photo
+    }
+
+    /// No photo: the avatar shows the initials on the colour picked for this profile.
+    func useInitials() {
+        photo = nil
+        photoError = nil
+        photoChoice = .initials
     }
 
     /// Only the fields that differ from the current profile; always everything when creating.
@@ -150,13 +183,22 @@ final class ProfileSetupModel {
         do {
             switch mode {
             case .create(let userId, let ageConfirmedAt):
-                return try await profiles.createProfile(NewProfile(
+                let created = try await profiles.createProfile(NewProfile(
                     id: userId,
                     username: username,
                     displayName: Validation.normalizedDisplayName(displayName),
                     avatarColor: avatarColor,
                     ageConfirmedAt: ageConfirmedAt
                 ))
+                guard let photo, let photos else { return created }
+                // The profile exists now; a failed upload doesn't block sign-up; the photo can be added
+                // later from the profile page.
+                do {
+                    let path = try await photos.upload(photo, to: .avatars, folder: userId)
+                    return try await profiles.setAvatar(userId: userId, path: path)
+                } catch {
+                    return created
+                }
             case .edit(let profile):
                 return try await profiles.updateProfile(id: profile.id, update)
             }
@@ -177,6 +219,8 @@ struct ProfileSetupView: View {
     let onCreated: (Profile) -> Void
 
     @State private var model: ProfileSetupModel
+    @State private var isPhotoPickerPresented = false
+    @State private var pickedPhoto: PhotosPickerItem?
     @FocusState private var focusedField: Field?
 
     private enum Field { case username, displayName }
@@ -198,10 +242,14 @@ struct ProfileSetupView: View {
                         .foregroundStyle(.foamMuted)
                 }
 
-                Avatar(name: model.previewName.isEmpty ? "?" : model.previewName, color: model.avatarColor, size: .l)
-                    .frame(maxWidth: .infinity)
-                    .animation(Motion.quick, value: model.avatarColor)
-                    .contentTransition(.opacity)
+                if model.isEditing {
+                    Avatar(name: model.previewName.isEmpty ? "?" : model.previewName, color: model.avatarColor, size: .l)
+                        .frame(maxWidth: .infinity)
+                        .animation(Motion.quick, value: model.avatarColor)
+                        .contentTransition(.opacity)
+                } else {
+                    photoStep
+                }
 
                 VStack(spacing: Spacing.s) {
                     FormField("Username", status: usernameStatus) {
@@ -226,12 +274,14 @@ struct ProfileSetupView: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: Spacing.s) {
-                    Text("Avatar color")
-                        .textStyle(.caption)
-                        .foregroundStyle(.foamMuted)
-                        .textCase(.uppercase)
-                    ColorPickerRow(selection: $model.avatarColor)
+                if model.isEditing {
+                    VStack(alignment: .leading, spacing: Spacing.s) {
+                        Text("Avatar color")
+                            .textStyle(.caption)
+                            .foregroundStyle(.foamMuted)
+                            .textCase(.uppercase)
+                        ColorPickerRow(selection: $model.avatarColor)
+                    }
                 }
 
                 if let saveError = model.saveError {
@@ -253,12 +303,80 @@ struct ProfileSetupView: View {
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(!model.isEditing)
-        .onAppear { if !model.isEditing { focusedField = .username } }
+        .photosPicker(isPresented: $isPhotoPickerPresented, selection: $pickedPhoto, matching: .images)
+        .onChange(of: pickedPhoto) { _, item in
+            guard let item else { return }
+            pickedPhoto = nil
+            Task { await model.usePhoto(from: item) }
+        }
+        .animation(Motion.quick, value: model.photoChoice)
         .animation(Motion.quick, value: model.usernameState)
         // Once per error, not again while typing through invalid characters.
         .sensoryFeedback(trigger: model.usernameState) { old, new in
             new.isError && !old.isError ? Haptics.error : nil
         }
+    }
+
+    /// New profiles: add a photo, or use the default (initials on a colour).
+    private var photoStep: some View {
+        VStack(spacing: Spacing.s) {
+            Button { isPhotoPickerPresented = true } label: {
+                ZStack {
+                    if let photo = model.photo {
+                        Image(uiImage: photo)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: Avatar.Size.xl.rawValue, height: Avatar.Size.xl.rawValue)
+                            .clipShape(Circle())
+                            .transition(.opacity)
+                    } else {
+                        Avatar(name: model.previewName.isEmpty ? "?" : model.previewName, color: model.avatarColor, size: .xl)
+                            .opacity(model.photoChoice == .initials ? 1 : 0.55)
+                    }
+                    if model.isLoadingPhoto {
+                        ProgressView().tint(.foam)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "camera.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.stout)
+                        .frame(width: 32, height: 32)
+                        .background(Color.foam, in: Circle())
+                        .overlay { Circle().strokeBorder(Color.stout, lineWidth: 2) }
+                }
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.photo == nil ? "Add a profile photo" : "Change your profile photo")
+
+            Text("Add a photo so your crew knows it's you.")
+                .textStyle(.callout)
+                .foregroundStyle(.foamMuted)
+                .multilineTextAlignment(.center)
+
+            SecondaryButton(model.photo == nil ? "Add a photo" : "Choose another photo", systemImage: "photo") {
+                isPhotoPickerPresented = true
+            }
+
+            Button(action: model.useInitials) {
+                Label(
+                    model.photoChoice == .initials ? "Using the default" : "No photo, use the default",
+                    systemImage: model.photoChoice == .initials ? "checkmark.circle.fill" : "person.crop.circle"
+                )
+                .textStyle(.callout)
+                .foregroundStyle(model.photoChoice == .initials ? Color.foam : Color.foamMuted)
+                .frame(maxWidth: .infinity, minHeight: Spacing.minTouchTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(model.photoChoice == .initials ? .isSelected : [])
+
+            if let photoError = model.photoError {
+                ErrorBanner(message: photoError) { isPhotoPickerPresented = true }
+            }
+        }
+        .sensoryFeedback(Haptics.selection, trigger: model.photoChoice)
     }
 
     private var usernameStatus: FieldStatus {
@@ -345,7 +463,10 @@ struct ProfileSetupFlowView: View {
             } else if let ageConfirmedAt {
                 NavigationStack {
                     ProfileSetupView(
-                        model: ProfileSetupModel(userId: authSession.userId, ageConfirmedAt: ageConfirmedAt, profiles: environment.profiles),
+                        model: ProfileSetupModel(
+                            userId: authSession.userId, ageConfirmedAt: ageConfirmedAt,
+                            profiles: environment.profiles, photos: environment.photos
+                        ),
                         onCreated: session.profileCreated
                     )
                 }
@@ -387,7 +508,7 @@ struct ProfileSetupFlowView: View {
 #Preview {
     NavigationStack {
         ProfileSetupView(
-            model: ProfileSetupModel(userId: Profile.sample.id, ageConfirmedAt: .now, profiles: MockProfileService()),
+            model: ProfileSetupModel(userId: Profile.sample.id, ageConfirmedAt: .now, profiles: MockProfileService(), photos: MockPhotoService()),
             onCreated: { _ in }
         )
     }
