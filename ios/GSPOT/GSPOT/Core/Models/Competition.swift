@@ -50,7 +50,9 @@ nonisolated struct Standing: Codable, Hashable, Identifiable, Sendable {
     let avatarColor: AvatarColor
     /// Capped at `top_n` by the server.
     let nightsCounted: Int
-    let average: Double?
+    /// The round score: the sum of the best `top_n` nightly bests. Nil without counted nights.
+    let points: Int?
+    /// Nights ≥ `min_nights`. No longer ranks (2026-11-12): fewer nights already means fewer points.
     let qualified: Bool
     let perfectCount: Int
     let bestScore: Int?
@@ -67,7 +69,7 @@ nonisolated struct Standing: Codable, Hashable, Identifiable, Sendable {
         case displayName = "display_name"
         case avatarColor = "avatar_color"
         case nightsCounted = "nights_counted"
-        case average
+        case points
         case qualified
         case perfectCount = "perfect_count"
         case bestScore = "best_score"
@@ -77,7 +79,7 @@ nonisolated struct Standing: Codable, Hashable, Identifiable, Sendable {
     }
 
     /// Someone with at least one counted night; only they go on the podium.
-    var hasScored: Bool { average != nil }
+    var hasScored: Bool { points != nil }
 }
 
 /// A row of `group_past_competitions`: an ended competition and its rank-1 winners (several on a tie).
@@ -92,7 +94,7 @@ nonisolated struct PastCompetition: Decodable, Hashable, Identifiable, Sendable 
         let username: String
         let displayName: String
         let avatarColor: AvatarColor
-        let average: Double?
+        let points: Int?
         let qualified: Bool
         var avatarPath: String? = nil
 
@@ -103,7 +105,7 @@ nonisolated struct PastCompetition: Decodable, Hashable, Identifiable, Sendable 
             case username
             case displayName = "display_name"
             case avatarColor = "avatar_color"
-            case average
+            case points
             case qualified
             case avatarPath = "avatar_path"
         }
@@ -127,18 +129,21 @@ nonisolated struct PastCompetition: Decodable, Hashable, Identifiable, Sendable 
 
 /// Display helpers shared by the leaderboard, cards and the celebration.
 nonisolated enum CompetitionCopy {
-    /// "84.5", or "–" without counted nights.
-    static func average(_ value: Double?) -> String {
+    /// "352", or "–" without counted nights.
+    static func points(_ value: Int?) -> String {
         guard let value else { return "–" }
-        return value.formatted(.number.precision(.fractionLength(0...1)))
+        return value.formatted()
     }
 
-    /// "2/3 nights" for someone not qualified yet, "3 nights" once they are.
-    static func nights(_ standing: Standing, minNights: Int) -> String {
-        if standing.qualified {
-            return standing.nightsCounted == 1 ? "1 night" : "\(standing.nightsCounted) nights"
-        }
-        return "\(standing.nightsCounted)/\(minNights) nights"
+    /// "352 points", "1 point" or "no points yet", for VoiceOver and subtitles.
+    static func pointsPhrase(_ value: Int?) -> String {
+        guard let value else { return "no points yet" }
+        return value == 1 ? "1 point" : "\(points(value)) points"
+    }
+
+    /// "3 of 5 nights": the nights that count so far, out of the most that can.
+    static func nights(_ standing: Standing, topN: Int) -> String {
+        "\(standing.nightsCounted) of \(topN) nights"
     }
 
     /// "Sam won", "Sam and Noor share the win", or "You won!".
@@ -214,19 +219,19 @@ extension Competition {
 extension Standing {
     static let samples: [Standing] = {
         let p = Profile.crewSamples
-        func row(_ i: Int, nights: Int, average: Double?, qualified: Bool, perfect: Int = 0, best: Int?, splits: Int, rank: Int) -> Standing {
+        func row(_ i: Int, nights: Int, points: Int?, qualified: Bool, perfect: Int = 0, best: Int?, splits: Int, rank: Int) -> Standing {
             Standing(
                 userId: p[i].id, username: p[i].username, displayName: p[i].displayName, avatarColor: p[i].avatarColor,
-                nightsCounted: nights, average: average, qualified: qualified, perfectCount: perfect, bestScore: best, rank: rank,
+                nightsCounted: nights, points: points, qualified: qualified, perfectCount: perfect, bestScore: best, rank: rank,
                 avatarPath: p[i].avatarPath, splitCount: splits
             )
         }
         return [
-            row(1, nights: 4, average: 88.5, qualified: true, perfect: 1, best: 100, splits: 6, rank: 1),
-            row(0, nights: 3, average: 84, qualified: true, best: 93, splits: 5, rank: 2),
-            row(2, nights: 3, average: 79.3, qualified: true, best: 88, splits: 3, rank: 3),
-            row(3, nights: 2, average: 91, qualified: false, best: 96, splits: 2, rank: 4),
-            row(4, nights: 0, average: nil, qualified: false, best: nil, splits: 0, rank: 5),
+            row(1, nights: 4, points: 354, qualified: true, perfect: 1, best: 100, splits: 6, rank: 1),
+            row(0, nights: 3, points: 252, qualified: true, best: 93, splits: 5, rank: 2),
+            row(2, nights: 3, points: 238, qualified: true, best: 88, splits: 3, rank: 3),
+            row(3, nights: 2, points: 182, qualified: false, best: 96, splits: 2, rank: 4),
+            row(4, nights: 0, points: nil, qualified: false, best: nil, splits: 0, rank: 5),
         ]
     }()
 }
@@ -238,7 +243,7 @@ extension PastCompetition {
             winners: [
                 Winner(
                     userId: Profile.crewSamples[2].id, username: "noor", displayName: "Noor Bakker",
-                    avatarColor: .violet, average: 86.2, qualified: true
+                    avatarColor: .violet, points: 431, qualified: true
                 ),
             ]
         ),

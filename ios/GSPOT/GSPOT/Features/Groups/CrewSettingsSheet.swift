@@ -146,8 +146,7 @@ struct RoundSettingsFields: View {
 
     /// The scoring rules that come with the length, so nobody is surprised by them later.
     private var rulesLine: String {
-        let nights = roundLength.minNights == 1 ? "1 night" : "\(roundLength.minNights) nights"
-        return "Your best \(roundLength.topN) nights count. \(nights) at a bar to qualify."
+        "Your best split of each night scores points, over your best \(roundLength.topN) nights at a bar."
     }
 }
 

@@ -388,8 +388,8 @@ struct PastCompetitionRow: View {
     private var winnerLine: String {
         guard !past.winners.isEmpty else { return "No counted splits, no winner" }
         let names = past.winners.map { CompetitionCopy.firstName($0.displayName) }.formatted(.list(type: .and))
-        let average = CompetitionCopy.average(past.winners.first?.average)
-        return past.winners.count == 1 ? "\(names) won · \(average) avg" : "\(names) tied · \(average) avg"
+        let points = CompetitionCopy.pointsPhrase(past.winners.first?.points)
+        return past.winners.count == 1 ? "\(names) won · \(points)" : "\(names) tied · \(points)"
     }
 }
 

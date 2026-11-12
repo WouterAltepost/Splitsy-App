@@ -30,7 +30,7 @@ final class MemberScansModel {
         }
     }
 
-    /// The best scan of each night: the ones the average is built from (up to `top_n` of them).
+    /// The best scan of each night: the ones the points are built from (up to `top_n` of them).
     func isNightlyBest(_ scan: Scan, in scans: [Scan]) -> Bool {
         let best = scans.filter { $0.nightKey == scan.nightKey }.max { ($0.score ?? 0, $1.createdAt) < ($1.score ?? 0, $0.createdAt) }
         return best?.id == scan.id
@@ -80,11 +80,11 @@ struct MemberScansView: View {
                     Text(standing.displayName)
                         .textStyle(.title)
                         .foregroundStyle(.foam)
-                    Text("Place \(standing.rank) · \(CompetitionCopy.nights(standing, minNights: model.competition.minNights))")
+                    Text("Place \(standing.rank) · \(CompetitionCopy.nights(standing, topN: model.competition.topN))")
                         .textStyle(.callout)
                         .foregroundStyle(.foamMuted)
                     statsLayout {
-                        stat("Average", CompetitionCopy.average(standing.average))
+                        stat("Points", CompetitionCopy.points(standing.points), spoken: CompetitionCopy.pointsPhrase(standing.points))
                         stat("Best", standing.bestScore.map(String.init) ?? "–",
                              spoken: standing.bestScore.map { "Best score \($0)" } ?? "Best score, none yet")
                         stat("Perfect", "\(standing.perfectCount)")

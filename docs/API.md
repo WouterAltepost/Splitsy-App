@@ -288,8 +288,9 @@ One row per **current** group member, including members with 0 nights. Ordered b
 |---|---|---|
 | `user_id`, `username`, `display_name`, `avatar_color`, `avatar_path` | | profile |
 | `nights_counted` | int | nights with at least one counted scan, **capped at `top_n`** |
-| `average` | double, nullable | average of the best `top_n` nightly bests, **divided by the nights used** (3 nights with top_n 5 → sum / 3). Rounded to 2 decimals. Null with 0 nights. |
-| `qualified` | bool | total nights ≥ `min_nights` |
+| `average` | double, nullable | average of the best `top_n` nightly bests, **divided by the nights used** (3 nights with top_n 5 → sum / 3). Rounded to 2 decimals. Null with 0 nights. Kept for older builds; not ranked on since 2026-11-12. |
+| `points` | int, nullable | **the round score** (2026-11-12): the sum of the best `top_n` nightly bests. Null with 0 nights. |
+| `qualified` | bool | total nights ≥ `min_nights`. Kept for older builds; not ranked on since 2026-11-12. |
 | `perfect_count` | int | counted scans with score 100 |
 | `best_score` | int, nullable | highest counted score |
 | `split_count` | int | counted scans in the round (feedback round 2). Shown on the crew page, never used for ranking. |
@@ -297,14 +298,14 @@ One row per **current** group member, including members with 0 nights. Ordered b
 
 - **Counted scan:** `status = 'scored'`, `at_bar = true`, `created_at` in `[starts_at, ends_at)`.
 - **Nightly best:** max score per `night_key`.
-- **Ranking:** qualified first → `average` desc → `perfect_count` desc → `best_score` desc.
-- **Display hint:** "2/3 nights" is `nights_counted` / `min_nights`.
+- **Ranking:** `points` desc (nulls last) → `perfect_count` desc → `best_score` desc.
+- **Display hint:** "3 of 5 nights" is `nights_counted` / `top_n`.
 - Errors: `not_a_member` (also when the competition doesn't exist).
 
 #### `group_past_competitions(for_group uuid) → [competitions columns + winners]`
 
 - The group's **ended** rounds (`ends_at <= now()`), newest first, at most 20, each with its `round_number`. For the "Past rounds" list.
-- `winners` is a JSON array of the rank-1 rows of `competition_standings`: `[{ user_id, username, display_name, avatar_color, avatar_path, average, qualified }]`. An exact tie gives several; nobody with a counted night gives `[]`.
+- `winners` is a JSON array of the rank-1 rows of `competition_standings`: `[{ user_id, username, display_name, avatar_color, avatar_path, average, points, qualified }]`. An exact tie gives several; nobody with a counted night gives `[]`.
 - Same rules as the standings, so only **current** members can be winners: if a winner leaves the crew, the best remaining member shows instead.
 - The parameter is `for_group` (not `group_id`, which is an output column).
 - Errors: `not_a_member`.

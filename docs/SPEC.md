@@ -119,7 +119,7 @@ The app is **dark mode only** for the MVP.
 
 **Camera:**
 - Back camera, full screen.
-- Overlay (alignment guide, reworked 2026-11-12), so every photo is taken the same way: a dashed tulip-glass outline to fill (sets the distance); a plain serif "G" in our own type with two gold ticks at the height where the G sits on a real pint (about 40% down from the rim; sets the camera height); and a bubble level in the hint pill, from the motion sensor (CoreMotion device motion, no permission prompt). Within about 4° of upright the level and the outline turn green, a light haptic plays and the hint changes from "Hold your phone upright, level with the G" to "Good. Now line up the G". The shutter always works; the level only guides. Never the brand's logo artwork. Without a motion sensor (Simulator) the level is hidden.
+- Overlay (alignment guide, reworked 2026-11-12), so every photo is taken the same way: a dashed tulip-glass outline to fill (sets the distance); two gold ticks at the height where the G sits on a real pint (about 40% down from the rim; sets the camera height; no letter is drawn on the glass since 12 Nov 2026, the pint's own G shows through); and a bubble level in the hint pill, from the motion sensor (CoreMotion device motion, no permission prompt). Within about 4° of upright the level and the outline turn green, a light haptic plays and the hint changes from "Hold your phone upright, level with the G" to "Good. Now line up the G". The shutter always works; the level only guides. Never the brand's logo artwork. Without a motion sensor (Simulator) the level is hidden.
 - Shutter button, then a preview with **Use** / **Retake**.
 
 **Glass type:** detected automatically by the server.
@@ -208,9 +208,9 @@ Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody 
 | 2 weeks | 4 | 2 |
 | 1 month | 5 | 3 |
 
-**Leaderboard scoring** (see section 5.5): the average of each member's top N nightly bests within the window.
-- Qualified members (enough nights) rank above unqualified ones.
-- Unqualified members are shown dimmed with "2/3 nights".
+**Leaderboard scoring** (see section 5.5; points since 12 Nov 2026, replacing the average): each member's **points** are the sum of their top N nightly bests within the window.
+- Rows show the points and "3 of 5 nights" (nights counted out of `top_n`). Nobody is dimmed.
+- `min_nights` no longer affects the ranking or the UI: fewer nights already means fewer points. The column stays for older builds.
 
 **UI:**
 - Podium for the top 3 (animated in), then a list.
@@ -436,17 +436,17 @@ Add this query as `supabase/sql/calibrate_unbranded.sql`.
 
 **Standing**, for a competition window `[starts_at, ends_at)`:
 - `nights_counted`: number of nights with at least one counted scan, capped at `top_n` for display
-- `average`: the average of the user's top `top_n` nightly bests
-- `qualified`: `nights_counted >= min_nights`
+- `points` (12 Nov 2026): the sum of the user's top `top_n` nightly bests. Each night counts once and at most `top_n` nights count, so more pints in a night or more nights out never add points past that: points reward the quality of the splits, not the quantity.
+- `average`: the average of the user's top `top_n` nightly bests (kept for older builds, not shown)
+- `qualified`: `nights_counted >= min_nights` (kept for older builds, not ranked on)
 - `perfect_count`: counted scans with a score of 100 in the window
 - `best_score`
 
 **Ranking order:**
-1. Qualified members first
-2. `average` descending
-3. `perfect_count` descending
-4. `best_score` descending
-5. Equal on everything: shared rank
+1. `points` descending (members without a counted night last)
+2. `perfect_count` descending
+3. `best_score` descending
+4. Equal on everything: shared rank
 
 **Known trade-off:** going out more nights still gives more chances, but only up to `top_n` nights. Beyond that, extra nights add nothing. Re-evaluate after testing.
 
@@ -598,7 +598,7 @@ event_rsvps
 | `add_bar(name, address, lat, lng)` | Includes dedupe (section 4.2) |
 | `bar_crew_highlights(bar_id)` | Top scans at the bar by people who share a group with the caller |
 | `create_competition(...)` | Enforces one active or upcoming competition per group |
-| `competition_standings(competition_id)` | Returns rows per member: user_id, display_name, avatar_color, nights_counted, average, qualified, perfect_count, best_score, rank |
+| `competition_standings(competition_id)` | Returns rows per member: user_id, display_name, avatar_color, nights_counted, points, average, qualified, perfect_count, best_score, rank |
 | `profile_stats(user_id)` | Self, or someone who shares a group |
 
 ---
@@ -687,7 +687,7 @@ Deletes the user's storage folders (scans and profile photo), then the auth user
 
 1. Are the scoring constants right? Calibrate with real pints.
 2. Should unbranded "No-G" scans count fully, get a multiplier, or be a group setting? Watch whether people turn the glass to avoid the G.
-3. Is "average of top N nightly bests" fun, or should it be a sum with a cap?
+3. ~~Is "average of top N nightly bests" fun, or should it be a sum with a cap?~~ Decided 12 Nov 2026: a sum with a cap (points).
 4. Is 20 minutes the right cooldown?
 5. A "call BS" button so group members can challenge a scan?
 6. ~~The app name~~ Decided 2026-11-03: Splitsy.

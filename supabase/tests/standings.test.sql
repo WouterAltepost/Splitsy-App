@@ -1,5 +1,5 @@
--- competition_standings per docs/SPEC.md section 5.5: nightly bests, average of
--- the top N nights (divided by the nights used), qualification, ranking, ties.
+-- competition_standings per docs/SPEC.md section 5.5: nightly bests, points = the sum of
+-- the top N nightly bests, ranking on points, ties. Average and qualified are still returned.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(5);
@@ -40,13 +40,13 @@ select gen_random_uuid(), ('20000000-0000-0000-0000-' || lpad(v.u::text, 12, '0'
        'scored', 'branded', 'on', 'good', v.score, now() - make_interval(days => v.days_ago)
 from (values
   -- u1: four nights (90, 80, 70, 60) plus a weaker second scan on the first night.
-  --     Top 3 = 90, 80, 70 -> average 80, 3 nights shown, best 90.
+  --     Top 3 = 90, 80, 70 -> 240 points (average 80), 3 nights shown, best 90.
   (1, 90, true, date '2026-10-10', 9),
   (1, 75, true, date '2026-10-10', 9),
   (1, 80, true, date '2026-10-11', 8),
   (1, 70, true, date '2026-10-12', 7),
   (1, 60, true, date '2026-10-13', 6),
-  -- u2: two nights (100, 60) -> average 80 over the 2 nights played, one perfect.
+  -- u2: two nights (100, 60) -> 160 points (average 80), one perfect.
   (2, 100, true, date '2026-10-14', 5),
   (2, 60, true, date '2026-10-15', 4),
   -- u3: same numbers as u1's top 3 -> exact tie with u1.
@@ -70,16 +70,16 @@ set local role authenticated;
 set local request.jwt.claims to '{"sub":"20000000-0000-0000-0000-000000000001","role":"authenticated"}';
 
 select results_eq(
-  $$select user_id, rank, nights_counted, average, qualified, perfect_count, best_score
+  $$select user_id, rank, nights_counted, points, average, qualified, perfect_count, best_score
     from public.competition_standings('c0000000-0000-0000-0000-000000000001')
     order by rank, user_id$$,
   $$values
-    ('20000000-0000-0000-0000-000000000002'::uuid, 1, 2, 80::float8, true, 1, 100),
-    ('20000000-0000-0000-0000-000000000001'::uuid, 2, 3, 80::float8, true, 0, 90),
-    ('20000000-0000-0000-0000-000000000003'::uuid, 2, 3, 80::float8, true, 0, 90),
-    ('20000000-0000-0000-0000-000000000004'::uuid, 4, 1, 100::float8, false, 1, 100),
-    ('20000000-0000-0000-0000-000000000005'::uuid, 5, 0, null::float8, false, 0, null::int)$$,
-  'Ranking: qualified first, then average, perfect count, best score; exact ties share a rank'
+    ('20000000-0000-0000-0000-000000000001'::uuid, 1, 3, 240, 80::float8, true, 0, 90),
+    ('20000000-0000-0000-0000-000000000003'::uuid, 1, 3, 240, 80::float8, true, 0, 90),
+    ('20000000-0000-0000-0000-000000000002'::uuid, 3, 2, 160, 80::float8, true, 1, 100),
+    ('20000000-0000-0000-0000-000000000004'::uuid, 4, 1, 100, 100::float8, false, 1, 100),
+    ('20000000-0000-0000-0000-000000000005'::uuid, 5, 0, null::int, null::float8, false, 0, null::int)$$,
+  'Ranking: points (sum of the top N nightly bests), then perfect count, best score; exact ties share a rank'
 );
 
 select is(
@@ -88,7 +88,7 @@ select is(
 );
 
 select is(
-  (select display_name from public.competition_standings('c0000000-0000-0000-0000-000000000001') where rank = 1),
+  (select display_name from public.competition_standings('c0000000-0000-0000-0000-000000000001') where rank = 3),
   'User 2', 'Rows include profile fields'
 );
 

@@ -47,8 +47,8 @@ struct WinnerCelebrationView: View {
                             .textStyle(.title)
                             .foregroundStyle(.foamMuted)
                             .multilineTextAlignment(.center)
-                        if let average = past.winners.first?.average {
-                            Text("\(CompetitionCopy.average(average)) average")
+                        if let points = past.winners.first?.points {
+                            Text(CompetitionCopy.pointsPhrase(points))
                                 .textStyle(.scoreSmall)
                                 .foregroundStyle(.gold)
                         }

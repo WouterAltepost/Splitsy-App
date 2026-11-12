@@ -159,7 +159,7 @@ struct CrewLeaderboard: View {
                 VStack(spacing: Spacing.xxs) {
                     ForEach(standings) { standing in
                         NavigationLink(value: CrewRoute.memberScans(competition, standing)) {
-                            CrewStandingRow(standing: standing, minNights: competition.minNights, isMe: standing.userId == me)
+                            CrewStandingRow(standing: standing, topN: competition.topN, isMe: standing.userId == me)
                         }
                         .buttonStyle(.plain)
                     }
@@ -212,10 +212,10 @@ struct CrewLeaderboard: View {
     }
 }
 
-/// Rank, avatar, name and splits on the left; the round score on the right. Dimmed until qualified.
+/// Rank, avatar, name and splits on the left; the round's points on the right.
 struct CrewStandingRow: View {
     let standing: Standing
-    let minNights: Int
+    let topN: Int
     let isMe: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -243,10 +243,10 @@ struct CrewStandingRow: View {
             }
             Spacer(minLength: Spacing.xs)
             VStack(alignment: .trailing, spacing: 0) {
-                Text(CompetitionCopy.average(standing.average))
+                Text(CompetitionCopy.points(standing.points))
                     .font(.system(.title2, design: .rounded, weight: .bold).monospacedDigit())
                     .foregroundStyle(standing.hasScored ? Color.foam : Color.foamFaint)
-                    .contentTransition(reduceMotion ? .opacity : .numericText(value: standing.average ?? 0))
+                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(standing.points ?? 0)))
                 Text("points")
                     .textStyle(.caption)
                     .foregroundStyle(.foamMuted)
@@ -255,25 +255,22 @@ struct CrewStandingRow: View {
         .padding(.horizontal, Spacing.s)
         .padding(.vertical, Spacing.xs)
         .background(isMe ? Color.surfaceRaised : Color.clear, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
-        .opacity(standing.qualified || !standing.hasScored ? 1 : 0.7)
         .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(.isButton)
     }
 
-    /// "6 splits", plus how far from qualifying someone still is.
+    /// "6 splits · 3 of 5 nights": the nights that count so far, out of the most that can.
     private var detail: String {
         let splits = standing.splitCount == 1 ? "1 split" : "\(standing.splitCount) splits"
-        guard standing.hasScored, !standing.qualified else { return splits }
-        let missing = max(1, minNights - standing.nightsCounted)
-        return "\(splits) · \(missing) more \(missing == 1 ? "night" : "nights") to qualify"
+        guard standing.hasScored else { return splits }
+        return "\(splits) · \(CompetitionCopy.nights(standing, topN: topN))"
     }
 
     private var accessibilityText: String {
         let place = standing.hasScored ? "Place \(standing.rank), " : ""
-        let points = standing.average == nil ? "no points yet" : "\(CompetitionCopy.average(standing.average)) points"
-        return "\(place)\(standing.displayName), \(points), \(detail)"
+        return "\(place)\(standing.displayName), \(CompetitionCopy.pointsPhrase(standing.points)), \(detail)"
     }
 }
 

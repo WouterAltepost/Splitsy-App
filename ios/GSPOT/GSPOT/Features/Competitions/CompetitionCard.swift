@@ -106,12 +106,11 @@ struct CompetitionCard: View {
                             .foregroundStyle(.foam)
                             .lineLimit(2)
                         Spacer(minLength: 0)
-                        Text(CompetitionCopy.average(standing.average))
+                        Text(CompetitionCopy.points(standing.points))
                             .textStyle(.scoreSmall)
                             .foregroundStyle(.foam)
-                            .accessibilityLabel(standing.average == nil ? "no average yet" : "average \(CompetitionCopy.average(standing.average))")
+                            .accessibilityLabel(CompetitionCopy.pointsPhrase(standing.points))
                     }
-                    .opacity(standing.qualified ? 1 : 0.6)
                 }
             }
         }

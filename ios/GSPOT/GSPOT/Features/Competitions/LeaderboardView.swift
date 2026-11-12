@@ -112,7 +112,7 @@ final class LeaderboardModel {
         let winners = standings.filter { $0.rank == 1 && $0.hasScored }.map {
             PastCompetition.Winner(
                 userId: $0.userId, username: $0.username, displayName: $0.displayName,
-                avatarColor: $0.avatarColor, average: $0.average, qualified: $0.qualified, avatarPath: $0.avatarPath
+                avatarColor: $0.avatarColor, points: $0.points, qualified: $0.qualified, avatarPath: $0.avatarPath
             )
         }
         guard !winners.isEmpty, standings.contains(where: { $0.userId == me }) else { return }
@@ -125,8 +125,7 @@ final class LeaderboardModel {
     }
 }
 
-/// Podium for the top 3, then everyone else. Your row is highlighted, unqualified rows are dimmed,
-/// and rows reorder live as crew mates scan.
+/// Podium for the top 3, then everyone else. Your row is highlighted, and rows reorder live as crew mates scan.
 struct LeaderboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -196,7 +195,7 @@ struct LeaderboardView: View {
                         NavigationLink(value: CrewRoute.memberScans(model.competition, standing)) {
                             StandingRow(
                                 standing: standing,
-                                minNights: model.competition.minNights,
+                                topN: model.competition.topN,
                                 isMe: standing.userId == model.me,
                                 isRising: model.risers.contains(standing.userId)
                             )
@@ -212,7 +211,7 @@ struct LeaderboardView: View {
 
     private var rulesFootnote: some View {
         let c = model.competition
-        return Text("Score: the average of each member's best \(c.topN) nights, using the best split of each night. \(c.minNights == 1 ? "1 night" : "\(c.minNights) nights") to qualify. Only scored scans at a bar count.")
+        return Text("Points: the best split of each night, added up over your best \(c.topN) nights of the round. Only scored scans at a bar count.")
             .textStyle(.caption)
             .foregroundStyle(.foamMuted)
     }
@@ -328,10 +327,10 @@ struct Podium: View {
                 .foregroundStyle(.foam)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-            Text(CompetitionCopy.average(standing.average))
+            Text(CompetitionCopy.points(standing.points))
                 .textStyle(.scoreSmall)
                 .foregroundStyle(isFirst ? .gold : .foam)
-                .contentTransition(reduceMotion ? .opacity : .numericText(value: standing.average ?? 0))
+                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(standing.points ?? 0)))
             RoundedRectangle(cornerRadius: Radius.chip, style: .continuous)
                 .fill(isFirst ? Color.gold.opacity(0.22) : Color.surfaceRaised)
                 .overlay(alignment: .top) {
@@ -347,18 +346,18 @@ struct Podium: View {
                 }
         }
         .frame(maxWidth: .infinity)
-        .opacity(hasAppeared ? (standing.qualified ? 1 : 0.55) : 0)
+        .opacity(hasAppeared ? 1 : 0)
         .offset(y: hasAppeared || reduceMotion ? 0 : 40)
         .animation(Motion.respecting(reduceMotion, Motion.playful).delay(reduceMotion ? 0 : delay), value: hasAppeared)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Place \(standing.rank): \(standing.displayName), average \(CompetitionCopy.average(standing.average))\(standing.qualified ? "" : ", not qualified yet")")
+        .accessibilityLabel("Place \(standing.rank): \(standing.displayName), \(CompetitionCopy.pointsPhrase(standing.points))")
     }
 }
 
-/// Rank, avatar, name, nights and average. Dimmed until qualified; your own row is raised.
+/// Rank, avatar, name, nights and points. Your own row is raised.
 struct StandingRow: View {
     let standing: Standing
-    let minNights: Int
+    let topN: Int
     let isMe: Bool
     var isRising = false
 
@@ -378,14 +377,14 @@ struct StandingRow: View {
                     .textStyle(.headline)
                     .foregroundStyle(.foam)
                     .lineLimit(2)
-                Text(CompetitionCopy.nights(standing, minNights: minNights))
+                Text(CompetitionCopy.nights(standing, topN: topN))
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
-                // At accessibility sizes the average goes under the name, leaving the name the full width.
-                if dynamicTypeSize.isAccessibilitySize { average }
+                // At accessibility sizes the points go under the name, leaving the name the full width.
+                if dynamicTypeSize.isAccessibilitySize { points }
             }
             Spacer(minLength: 0)
-            if !dynamicTypeSize.isAccessibilitySize { average }
+            if !dynamicTypeSize.isAccessibilitySize { points }
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.foamFaint)
@@ -400,18 +399,17 @@ struct StandingRow: View {
         }
         .shadow(color: isRising && !reduceMotion ? Color.gold.opacity(0.45) : .clear, radius: 10)
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: isRising)
-        .opacity(standing.qualified ? 1 : 0.6)
         .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
 
-    private var average: some View {
-        Text(CompetitionCopy.average(standing.average))
+    private var points: some View {
+        Text(CompetitionCopy.points(standing.points))
             .textStyle(.scoreSmall)
             .foregroundStyle(.foam)
-            .contentTransition(reduceMotion ? .opacity : .numericText(value: standing.average ?? 0))
-            .accessibilityLabel(standing.average == nil ? "no average yet" : "average \(CompetitionCopy.average(standing.average))")
+            .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(standing.points ?? 0)))
+            .accessibilityLabel(CompetitionCopy.pointsPhrase(standing.points))
     }
 }
 

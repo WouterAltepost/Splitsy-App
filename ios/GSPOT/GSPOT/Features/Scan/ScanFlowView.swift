@@ -176,9 +176,9 @@ struct ScanPhotoStage<Overlay: View>: View {
 /// capture (portrait 4:3 sensor), the same padding and corners. What you frame is what gets scored, and
 /// nothing jumps when the shutter fires.
 ///
-/// The guide makes every photo the same: a glass outline to fill (sets the distance), a plain "G" with gold
-/// ticks where the G sits on a real pint (sets the height), and a level that turns green when the phone is
-/// upright (sets the angle). A generic letter in our own type, never the logo artwork.
+/// The guide makes every photo the same: a glass outline to fill (sets the distance), gold ticks where the
+/// G sits on a real pint (sets the height), and a level that turns green when the phone is upright (sets
+/// the angle). No letter is drawn on the glass (feedback 2026-11-12): the pint's own G shows through.
 struct ScanViewfinder<Feed: View>: View {
     /// Nil when there's no motion sensor (Simulator): the level is hidden and the hint stays generic.
     var level: DeviceLevel?
@@ -191,10 +191,9 @@ struct ScanViewfinder<Feed: View>: View {
     /// The glass outline's height as a share of the frame, and how far it sits below the middle.
     static var glassHeightShare: CGFloat { 0.8 }
     static var glassOffsetShare: CGFloat { 0.03 }
-    /// Where the G's middle sits on a real tulip pint, from the rim (0) to the base (1), and its height.
+    /// Where the G's middle sits on a real tulip pint, from the rim (0) to the base (1).
     /// Measured on scored photos: rim 0.13, base 0.88, G 0.418 to 0.462 of the image height.
     static var gCenterInGlass: CGFloat { 0.4 }
-    static var gHeightInGlass: CGFloat { 0.06 }
 
     private var isLevel: Bool { level?.isLevel ?? false }
 
@@ -220,7 +219,6 @@ struct ScanViewfinder<Feed: View>: View {
             let glassWidth = glassHeight * TulipGlass.aspectRatio
             let glassTop = (frameHeight - glassHeight) / 2 + frameHeight * Self.glassOffsetShare
             let gY = glassTop + glassHeight * Self.gCenterInGlass
-            let gCapHeight = glassHeight * Self.gHeightInGlass
             // Half the glass's width at the G's height: the outline is near its widest there.
             let halfWidthAtG = glassWidth * TulipGlass.bellyHalf * 0.97
             let tick: CGFloat = 16
@@ -230,13 +228,6 @@ struct ScanViewfinder<Feed: View>: View {
                     .stroke(guideColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: isLevel ? [] : [8, 6]))
                     .frame(width: glassWidth, height: glassHeight)
                     .position(x: proxy.size.width / 2, y: glassTop + glassHeight / 2)
-
-                // A ghost letter to lay over the G on the glass. Cap height ≈ 0.7 of the font size.
-                Text("G")
-                    .font(.system(size: gCapHeight / 0.7, weight: .bold, design: .serif))
-                    .foregroundStyle(Color.foam.opacity(0.6))
-                    .shadow(color: .black.opacity(0.35), radius: 3)
-                    .position(x: proxy.size.width / 2, y: gY)
 
                 // Gold ticks just outside the glass, at the G's middle: the height to line up.
                 ForEach([-1.0, 1.0], id: \.self) { side in
