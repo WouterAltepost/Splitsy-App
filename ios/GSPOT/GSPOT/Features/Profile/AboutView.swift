@@ -2,14 +2,16 @@ import SwiftUI
 
 /// Settings > About: what Splitsy is, the house rules and "Enjoy responsibly" (SPEC 4.7).
 struct AboutView: View {
-    @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 64
+    @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 72
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.l) {
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    PintMark()
-                        .frame(width: markSize * PintMark.aspectRatio, height: markSize)
+                    Image("AppMark")
+                        .resizable()
+                        .frame(width: markSize, height: markSize)
+                        .clipShape(RoundedRectangle(cornerRadius: markSize * 0.2237, style: .continuous))
                         .accessibilityHidden(true)
                     Text("Splitsy")
                         .textStyle(.display)

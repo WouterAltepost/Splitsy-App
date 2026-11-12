@@ -71,6 +71,7 @@ Every scan calls the Anthropic API, and the limits today are only per user.
 - **Link them** from onboarding and from the profile or settings screen.
 
 ### 5. App Store listing, built in code where possible
+- **App icon:** Wouter's artwork (12 Nov 2026), already in the build (`AppIcon`, source `ios/GSPOT/Tools/AppIconSource.png`). Use it on the policy, terms and support pages too (`AppMark.png` as favicon and header).
 - **Text:** name "Splitsy" plus a subtitle, promotional text, description, keywords, category Food & Drink (secondary: Social Networking), and copyright line.
 - **Screenshots:** iPhone 6.9" (1320×2868), 3 to 6 of them, made in the Simulator with mock data through `-GSPOTScreen` DEBUG screens (there's no demo data on live anymore). Map, scan result, crew leaderboard, profile charts and bar sheet are good candidates. Add a short caption on each only if it stays clean.
 - **Age rating:** answer the questionnaire honestly. Alcohol references make it **18+**. No gambling or contests run by the app.

@@ -1,6 +1,5 @@
-// Draws the Splitsy app icon (docs/DESIGN.md): a full stout pint in a tulip glass, a domed cream head over
-// ruby-black stout, and a thin gold line right where the cream meets the stout. No letters, no logos.
-// Also draws `LaunchMark`, the empty glass the system launch screen shows before the pour starts.
+// Draws `LaunchMark`, the empty glass the system launch screen shows before the pour starts.
+// It used to draw the app icon too (a drawn tulip pint); that's now Wouter's artwork, see prepare-app-icon.swift.
 // Run from the repo root:
 //
 //     swift ios/GSPOT/Tools/make-app-icon.swift
@@ -214,10 +213,8 @@ func write(_ image: CGImage, to url: URL) {
     print("Wrote \(url.path)")
 }
 
-let iconSet = assets.appendingPathComponent("AppIcon.appiconset")
-write(icon(.standard), to: iconSet.appendingPathComponent("AppIcon.png"))
-write(icon(.standard), to: iconSet.appendingPathComponent("AppIcon-Dark.png"))
-write(icon(.tinted), to: iconSet.appendingPathComponent("AppIcon-Tinted.png"))
+// Since 12 Nov 2026 the app icon is Wouter's artwork, prepared by `prepare-app-icon.swift`. This script no longer
+// writes AppIcon.appiconset; the drawn icon stays in `icon(_:)` for reference.
 
 let launchSet = assets.appendingPathComponent("LaunchMark.imageset")
 write(launchMark(scale: 1), to: launchSet.appendingPathComponent("LaunchMark.png"))
