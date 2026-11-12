@@ -91,7 +91,7 @@ The app is **dark mode only** for the MVP.
 - The user picks a result and RPC `add_bar` inserts it as unconfirmed.
 - Dedupe: the server rejects a new bar within 30 m of an existing bar with the same case-insensitive name, and returns the existing bar instead.
 
-**Confirmation:** a bar becomes confirmed automatically on its first scored scan with `at_bar = true`. On 2 Nov 2026 Wouter checked every bar then on the map by hand, and all of them were confirmed (migration `20261102120000_confirm_all_bars.sql`). On 12 Nov 2026 Wouter had every bar on the map confirmed again (1,632 more, migration `20261112150000_confirm_all_bars_again.sql`). Bars added or imported after that start unconfirmed as usual.
+**Confirmation:** a bar becomes confirmed automatically on its first scored scan with `at_bar = true`. On 2 Nov 2026 Wouter checked every bar then on the map by hand, and all of them were confirmed (migration `20261102120000_confirm_all_bars.sql`). On 12 Nov 2026 Wouter had every bar on the map confirmed again (1,632 more, migration `20261112150000_confirm_all_bars_again.sql`). Since then, imported bars (any bar with an OSM ref) are confirmed when they're inserted, by trigger `bars_confirm_imported` (migration `20261112170000_confirm_imported_bars.sql`). Bars added with "+ Add a bar" still start unconfirmed until their first scored scan at the bar.
 
 **Where bars come from (phase 08, replacing the per-area import of phase 03b):** users aren't expected to fill the map by hand.
 - **Europe only for now** (Wouter, 11 Nov 2026). Elsewhere the map shows only bars users add, and an empty view says "Europe only for now. Add a bar here". "+ Add a bar" works everywhere.

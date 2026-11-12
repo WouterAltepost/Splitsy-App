@@ -140,7 +140,7 @@ select is(
 select is(
   (select source || '/' || stout_confidence || '/' || status || '/' || coalesce(has_terrace::text, 'null')
    from public.bars where osm_ref = 'node/202'),
-  'osm/likely/unconfirmed/true', 'A new imported bar is unconfirmed, likely, with its terrace from OSM'
+  'osm/likely/confirmed/true', 'A new imported bar is confirmed (since 12 Nov 2026), likely, with its terrace from OSM'
 );
 select is(
   (select status from public.bar_candidates where osm_ref = 'node/203'),
