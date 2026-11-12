@@ -327,7 +327,6 @@ enum DebugScanFlow {
         return model
     }
 }
-#endif
 
 /// The crew info sheet on a loaded mock crew.
 private struct DebugCrewInfo: View {
@@ -381,3 +380,4 @@ private struct DebugProfileInsights: View {
         .task { await model.load() }
     }
 }
+#endif
