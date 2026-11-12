@@ -154,8 +154,9 @@ The app is **dark mode only** for the MVP.
 
 **Not at a bar:** the scan is still scored and saved, with `at_bar = false`. It does **not** count for competitions. The UI says so before upload.
 
+**Photo library:** A library button next to the shutter (every build since 12 Nov 2026, Wouter's call): pick a photo of your pint instead of taking one. It's scored like a camera photo; a poor photo simply scores lower, and the at-the-bar check uses the phone's location at upload, as for camera scans.
+
 **DEBUG builds only:**
-- A library button next to the shutter (every build since 12 Nov 2026, Wouter's call): pick a photo of your pint instead of taking one. It's scored like a camera photo; a poor photo simply scores lower, and the at-the-bar check uses the phone's location at upload, as for camera scans.
 - A "Show measurements" toggle that draws every returned coordinate on the photo and shows the raw JSON.
 
 ### 4.4 Groups
