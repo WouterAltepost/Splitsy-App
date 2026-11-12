@@ -3,6 +3,8 @@ import SwiftUI
 /// Two swipeable pages that explain the game, then "Get started".
 struct WelcomeView: View {
     let onStart: () -> Void
+    /// "I already have an account": straight to log in.
+    var onLogIn: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = 0
@@ -27,6 +29,15 @@ struct WelcomeView: View {
                 }
                 .contentTransition(.opacity)
                 .animation(Motion.quick, value: page)
+                if let onLogIn {
+                    Button("I already have an account", action: onLogIn)
+                        .textStyle(.callout)
+                        .foregroundStyle(.foamMuted)
+                        .frame(maxWidth: .infinity, minHeight: Spacing.minTouchTarget)
+                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .padding(.top, -Spacing.s)
+                }
             }
             .padding(.horizontal, Spacing.screen)
             .padding(.bottom, Spacing.m)

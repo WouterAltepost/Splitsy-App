@@ -19,7 +19,7 @@ import SwiftUI
 enum DebugLaunchScreen: String {
     case gallery, debug, scan, scanViewfinder, scanViewfinderTilted, scanViewfinderLevel
     case launch, launchFailed
-    case welcome, age, blocked, email, code
+    case welcome, age, blocked, email, code, logIn, logInNoAccount
     case profileSetup, location, invite, profile, inviteSheet
     case map, mapDenied, barSheet, barSheetEmpty, addBar
     case barSheetRated, ratePicker, bestPours
@@ -93,6 +93,17 @@ private struct DebugLaunchScreenHost: View {
             AgeBlockedView()
         case .email:
             NavigationStack { EmailView(model: EmailModel(auth: mock.auth)) { _ in } }
+        case .logIn:
+            NavigationStack {
+                EmailView(model: EmailModel(auth: mock.auth, email: "wouter@example.com", createsAccount: false),
+                          purpose: .logIn, onCreateAccount: {}) { _ in }
+            }
+        case .logInNoAccount:
+            // The mock answers "no account" for emails starting with "new": tap Log in to see the error.
+            NavigationStack {
+                EmailView(model: EmailModel(auth: mock.auth, email: "new@example.com", createsAccount: false),
+                          purpose: .logIn, onCreateAccount: {}) { _ in }
+            }
         case .code:
             NavigationStack { CodeEntryView(model: CodeEntryModel(email: "wouter@example.com", auth: mock.auth)) {} }
         case .profileSetup:

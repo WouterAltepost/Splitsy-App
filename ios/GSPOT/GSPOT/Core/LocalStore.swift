@@ -39,6 +39,14 @@ final class LocalStore {
         static let seenCelebrations = "gspot.seenCelebrations"
         static let seenBadges = "gspot.seenBadges"
         static let hasSeenReminderPrimer = "gspot.hasSeenReminderPrimer"
+        static let lastSignInEmail = "gspot.lastSignInEmail"
+    }
+
+    /// The email of the last account that signed in on this phone. Kept on sign out, so the app opens on
+    /// "Welcome back" (log in) instead of the first-time onboarding; cleared when the account is deleted.
+    var lastSignInEmail: String? {
+        get { defaults.string(forKey: Key.lastSignInEmail) }
+        set { defaults.set(newValue, forKey: Key.lastSignInEmail) }
     }
 
     /// The signed-in user's last known profile, so a returning user lands in the app without waiting.

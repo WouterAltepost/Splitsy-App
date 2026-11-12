@@ -128,6 +128,7 @@ final class SessionModel {
         // A token refresh for the same user changes nothing on screen (unless the last load failed: then it retries).
         if newSession.userId == session?.userId, !isLaunchFailed { return }
         session = newSession
+        if let email = newSession.email { store.lastSignInEmail = email }
         loadProfile(for: newSession)
     }
 

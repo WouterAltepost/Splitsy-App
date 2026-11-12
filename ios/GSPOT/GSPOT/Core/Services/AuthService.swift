@@ -13,6 +13,8 @@ nonisolated enum AuthServiceError: LocalizedError, Equatable {
     case wrongOrExpiredCode
     case rateLimited
     case invalidCredentials
+    /// Logging in (not signing up) with an email that has no account.
+    case noAccount
     /// Supabase's built-in mailer only delivers to the project's team members until custom SMTP is set up.
     case emailNotAllowed
     case network
@@ -27,6 +29,7 @@ nonisolated enum AuthServiceError: LocalizedError, Equatable {
         case .wrongOrExpiredCode: "That code is wrong or has expired."
         case .rateLimited: "Too many tries. Wait a minute, then try again."
         case .invalidCredentials: "Wrong email or password."
+        case .noAccount: "There's no Splitsy account with this email. Check it, or create a new account below."
         case .emailNotAllowed: "We can't send a code to this address yet. Try another email."
         case .network: "You're offline. Check your connection and try again."
         case .unknown(let message): message
@@ -36,8 +39,9 @@ nonisolated enum AuthServiceError: LocalizedError, Equatable {
 
 /// Email OTP sign-in, the current session, session changes and account deletion.
 protocol AuthService: AnyObject {
-    /// Emails a 6-digit code. Creates the account if the email is new.
-    func sendCode(to email: String) async throws(AuthServiceError)
+    /// Emails a 6-digit code. With `createAccount` a new email gets an account (sign up); without it a new
+    /// email fails with `.noAccount` (log in).
+    func sendCode(to email: String, createAccount: Bool) async throws(AuthServiceError)
     /// Exchanges the emailed code for a session.
     func verifyCode(_ code: String, email: String) async throws(AuthServiceError)
     /// The stored session, if any. It may be expired; the SDK refreshes it on the next request.
@@ -61,10 +65,15 @@ final class LiveAuthService: AuthService {
         self.client = client
     }
 
-    func sendCode(to email: String) async throws(AuthServiceError) {
+    func sendCode(to email: String, createAccount: Bool) async throws(AuthServiceError) {
         do {
-            try await client.auth.signInWithOTP(email: email, shouldCreateUser: true)
+            try await client.auth.signInWithOTP(email: email, shouldCreateUser: createAccount)
         } catch {
+            // Supabase answers a log in for an unknown email with "Signups not allowed for otp".
+            if !createAccount, let code = (error as? AuthError)?.errorCode.rawValue,
+               ["otp_disabled", "signup_disabled", "user_not_found"].contains(code) {
+                throw .noAccount
+            }
             throw Self.map(error, validationFailure: .invalidEmail)
         }
     }
@@ -159,9 +168,11 @@ final class MockAuthService: AuthService {
         self.latency = latency
     }
 
-    func sendCode(to email: String) async throws(AuthServiceError) {
+    /// Logging in with an email that starts with "new" fails with `.noAccount`, to preview that state.
+    func sendCode(to email: String, createAccount: Bool) async throws(AuthServiceError) {
         try? await Task.sleep(for: latency)
         guard Validation.isValidEmail(email) else { throw .invalidEmail }
+        if !createAccount, email.hasPrefix("new") { throw .noAccount }
     }
 
     func verifyCode(_ code: String, email: String) async throws(AuthServiceError) {

@@ -49,7 +49,7 @@ struct SettingsView: View {
 
             Section {
                 NavigationLink {
-                    DeleteAccountView(model: DeleteAccountModel(auth: environment.auth))
+                    DeleteAccountView(model: DeleteAccountModel(auth: environment.auth, store: environment.store))
                 } label: {
                     Label("Delete account", systemImage: "trash")
                         .foregroundStyle(.ruby)

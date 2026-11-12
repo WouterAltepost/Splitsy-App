@@ -12,9 +12,11 @@ final class DeleteAccountModel {
     private(set) var errorMessage: String?
 
     private let auth: any AuthService
+    private let store: LocalStore?
 
-    init(auth: any AuthService) {
+    init(auth: any AuthService, store: LocalStore? = nil) {
         self.auth = auth
+        self.store = store
     }
 
     var canDelete: Bool {
@@ -26,9 +28,14 @@ final class DeleteAccountModel {
         guard canDelete else { return }
         isDeleting = true
         errorMessage = nil
+        // The account is gone after this, so the phone opens on the first-time onboarding, not "Welcome back".
+        // Cleared before the call because the sign out it causes moves the app on right away.
+        let lastEmail = store?.lastSignInEmail
+        store?.lastSignInEmail = nil
         do {
             try await auth.deleteAccount()
         } catch {
+            store?.lastSignInEmail = lastEmail
             errorMessage = error.errorDescription
             isDeleting = false
         }

@@ -49,7 +49,9 @@ The app is **dark mode only** for the MVP.
 
 ### 4.1 Onboarding and auth
 
-**Flow:**
+**Returning users (12 Nov 2026):** the phone remembers the email of the last account that signed in on it (`LocalStore.lastSignInEmail`, set on every sign-in, kept on sign out, cleared when the account is deleted). When it's there, a signed-out app opens on **"Welcome back"**: the email prefilled, "Log in" sends a code without creating an account (a new email gets "There's no Splitsy account with this email…"), then the code screen. "New to Splitsy? Create an account" goes to the first-time flow below. The welcome screen has "I already have an account" for someone on a new phone. Log in skips the age gate; an account without a profile still gets it in profile setup.
+
+**Flow (first time):**
 1. **Welcome**: 1 to 2 short animated pages explaining the game ("Split the G with your crew").
 2. **Age gate**: "Are you 18 or older?" with a date-of-birth picker.
    - Under 18: block with a friendly message. No account is created.

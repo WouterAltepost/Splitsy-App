@@ -53,7 +53,8 @@ final class CodeEntryModel {
         isResending = true
         defer { isResending = false }
         do {
-            try await auth.sendCode(to: email)
+            // A code already went to this email, so the account exists by now; resending can't create a stray one.
+            try await auth.sendCode(to: email, createAccount: true)
             errorMessage = nil
             didResend = true
             resendAvailableAt = Date.now.addingTimeInterval(Self.resendDelay.timeInterval)
