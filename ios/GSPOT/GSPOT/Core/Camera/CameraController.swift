@@ -16,16 +16,44 @@ nonisolated enum CameraError: LocalizedError, Equatable {
     }
 }
 
-/// The back camera: one session, one photo output. All session work runs on a private serial queue,
-/// as AVFoundation asks; the main actor only awaits the results.
+/// The back camera: one session, one photo output, shared by every visit to the Scan tab (it lives on
+/// `AppEnvironment`). All session work runs on a private serial queue, as AVFoundation asks; the main actor
+/// only awaits the results.
+///
+/// Opening the Scan tab has to feel instant (feedback round 5), so:
+/// - `prepare()` configures the session ahead of time, off the main thread, and attaches the one preview view
+///   then. Attaching a preview to a session that's mid-configuration blocks the main thread on the session's
+///   lock, which is what made the tab bar's glass stutter on the way to Scan.
+/// - `stop(after:)` keeps the session running a few seconds after leaving the tab, so coming straight back
+///   shows the feed with no start-up at all.
 nonisolated final class CameraController: NSObject, @unchecked Sendable {
     let session = AVCaptureSession()
 
+    /// How long the camera keeps running after the scanner goes away.
+    static let stopDelay: Duration = .seconds(4)
+
     private let queue = DispatchQueue(label: "com.altepost.GSPOT.camera")
     private let output = AVCapturePhotoOutput()
+    /// Only touched on `queue`.
     private var isConfigured = false
     /// Only touched on `queue`.
     private var pendingCapture: CheckedContinuation<UIImage, any Error>?
+    /// Bumped by every start and stop, so a delayed stop that's been overtaken does nothing. Only touched on `queue`.
+    private var generation = 0
+
+    /// The live feed. One view for the session's whole life, reused by every scanner; created on the main actor.
+    @MainActor private var preview: CameraPreview.PreviewView?
+
+    @MainActor
+    var previewView: CameraPreview.PreviewView {
+        if let preview { return preview }
+        let view = CameraPreview.PreviewView()
+        view.previewLayer.videoGravity = .resizeAspectFill
+        view.backgroundColor = .black
+        view.previewLayer.session = session
+        preview = view
+        return view
+    }
 
     static var authorization: AVAuthorizationStatus {
         AVCaptureDevice.authorizationStatus(for: .video)
@@ -35,10 +63,22 @@ nonisolated final class CameraController: NSObject, @unchecked Sendable {
         await AVCaptureDevice.requestAccess(for: .video)
     }
 
-    /// Configures the session the first time, then starts it.
+    /// Configures the session (when the camera is allowed) and attaches the preview, without starting it.
+    /// Called once the signed-in app is on screen, so the first visit to Scan only has to start the feed.
+    @MainActor
+    func prepare() async {
+        guard Self.authorization == .authorized else { return }
+        let configured: Bool = await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: (try? self.configureIfNeeded()) != nil) }
+        }
+        if configured { _ = previewView }
+    }
+
+    /// Configures the session the first time, then starts it. Cancels a delayed stop.
     func start() async throws(CameraError) {
         let result: Result<Void, CameraError> = await withCheckedContinuation { continuation in
             queue.async {
+                self.generation += 1
                 do {
                     try self.configureIfNeeded()
                     if !self.session.isRunning { self.session.startRunning() }
@@ -53,9 +93,16 @@ nonisolated final class CameraController: NSObject, @unchecked Sendable {
         try result.get()
     }
 
-    func stop() {
+    /// Stops the feed, by default after `stopDelay`; a `start()` in the meantime keeps it running.
+    func stop(after delay: Duration = CameraController.stopDelay) {
         queue.async {
-            if self.session.isRunning { self.session.stopRunning() }
+            self.generation += 1
+            let stopping = self.generation
+            let seconds = Double(delay.components.seconds) + Double(delay.components.attoseconds) / 1e18
+            self.queue.asyncAfter(deadline: .now() + seconds) {
+                guard self.generation == stopping, self.session.isRunning else { return }
+                self.session.stopRunning()
+            }
         }
     }
 

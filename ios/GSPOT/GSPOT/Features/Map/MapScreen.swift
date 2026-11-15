@@ -173,7 +173,19 @@ final class MapModel {
             .sorted { center.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lng)) < center.distance(from: CLLocation(latitude: $1.lat, longitude: $1.lng)) }
     }
 
-    func showFavorites() {
+    /// The map's heart (feedback round 5): turns the favourites filter on and lists them. Tapped again while
+    /// the filter is on, it turns the filter off. With no favourites yet, only the list opens (its empty state
+    /// explains the heart), so the map doesn't go blank.
+    func tapFavorites() {
+        if favoritesOnly {
+            favoritesOnly = false
+            recluster()
+            return
+        }
+        if !(favorites.hasLoaded && favorites.ids.isEmpty) {
+            favoritesOnly = true
+            recluster()
+        }
         sheet = .favorites
     }
 
@@ -674,7 +686,12 @@ struct MapScreen: View {
         GlassEffectContainer(spacing: Spacing.s) {
             VStack(spacing: Spacing.s) {
                 MapGlassButton(systemImage: "star.fill", accessibilityLabel: "Best pours nearby", action: model.showBestPours)
-                MapGlassButton(systemImage: "heart.fill", accessibilityLabel: "Your favourite bars", action: model.showFavorites)
+                MapGlassButton(
+                    systemImage: "heart.fill",
+                    accessibilityLabel: model.favoritesOnly ? "Show all bars" : "Show your favourite bars",
+                    isOn: model.favoritesOnly,
+                    action: model.tapFavorites
+                )
                 MapGlassButton(systemImage: "location.fill", accessibilityLabel: "Center on my location") {
                     withAnimation(Motion.respecting(reduceMotion, Motion.standard)) { model.recenter() }
                 }
@@ -691,13 +708,16 @@ struct MapScreen: View {
 private struct MapGlassButton: View {
     let systemImage: String
     let accessibilityLabel: String
+    /// A filter that's on: the glyph turns ruby.
+    var isOn = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(.foam)
+                .foregroundStyle(isOn ? Color.ruby : Color.foam)
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: 52, height: 52)
                 // A plain button only takes taps on drawn pixels: without this, only the glyph itself
                 // reacted, so the thin plus and star mostly missed while the glass still wobbled.
@@ -705,7 +725,9 @@ private struct MapGlassButton: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: Circle())
+        .sensoryFeedback(.selection, trigger: isOn)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

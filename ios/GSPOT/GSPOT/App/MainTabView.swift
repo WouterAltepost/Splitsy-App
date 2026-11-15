@@ -17,6 +17,8 @@ final class MainTabModel {
     private(set) var crewsChangedCount = 0
     /// Bumped whenever the scanner closes, so screens that list scans refresh.
     private(set) var scannerClosedCount = 0
+    /// People waiting for your answer, as a badge on the Profile tab.
+    var followRequests = 0
 
     init(selectedTab: AppTab = .map) {
         self.selectedTab = selectedTab
@@ -84,13 +86,23 @@ struct MainTabView: View {
                 )
             }
             Tab("Profile", systemImage: "person.crop.circle", value: AppTab.profile) {
-                ProfileView(profile: profile, refreshToken: model.scannerClosedCount)
+                ProfileView(profile: profile, refreshToken: model.scannerClosedCount) { model.followRequests = $0 }
             }
+            .badge(model.followRequests)
         }
         .tint(.foam)
         // Reminders follow the server: a plan moved or cancelled elsewhere is caught up when the app opens.
         .task(id: scenePhase) {
-            if scenePhase == .active { await environment.reminders.sync(userId: profile.id) }
+            guard scenePhase == .active else { return }
+            await environment.reminders.sync(userId: profile.id)
+            if let social = try? await environment.social.profile(userId: profile.id) {
+                model.followRequests = social.pendingRequests
+            }
+        }
+        // Set the camera up while the user looks at the map, so the first tap on Scan only starts the feed.
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            await environment.camera.prepare()
         }
         // A tapped reminder, including one that launched the app.
         .task(id: environment.reminders.openedEvent) {
@@ -115,8 +127,10 @@ struct MainTabView: View {
     }
 }
 
-/// The Scan tab. The camera only runs while the tab is selected; each visit starts a fresh scanner, except
-/// that a scan still being scored is kept, so its result is there when you come back.
+/// The Scan tab. Opening it has to feel instant (feedback round 5): the scanner stays mounted with a ready
+/// model, the camera was configured ahead of time (`CameraController.prepare`) and keeps running for a few
+/// seconds after leaving. A fresh scanner is set up just after the user leaves, off screen, except that a scan
+/// still being scored is kept, so its result is there when they come back.
 private struct ScanTab: View {
     let isActive: Bool
     let userId: UUID
@@ -128,22 +142,31 @@ private struct ScanTab: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if isActive, let model {
-                ScanFlowView(model: model, onClose: onClose)
+            if let model {
+                ScanFlowView(model: model, isActive: isActive, onClose: onClose)
                     .id(ObjectIdentifier(model))
             }
         }
-        .onChange(of: isActive, initial: true) { _, active in
-            guard active else { return }
-            if let model, [.uploading, .analysing].contains(model.phase) { return }
-            model = ScanModel(
-                scans: environment.scans,
-                bars: environment.bars,
-                location: environment.location,
-                store: environment.store,
-                userId: userId
-            )
+        .onAppear { if model == nil { model = makeModel() } }
+        .task(id: isActive) {
+            guard !isActive else { return }
+            // Wait for the tab bar's move to finish before building anything.
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled, let model, model.hasStarted else { return }
+            if [.uploading, .analysing].contains(model.phase) { return }
+            self.model = makeModel()
         }
+    }
+
+    private func makeModel() -> ScanModel {
+        ScanModel(
+            scans: environment.scans,
+            bars: environment.bars,
+            location: environment.location,
+            store: environment.store,
+            userId: userId,
+            camera: environment.camera
+        )
     }
 }
 

@@ -223,8 +223,10 @@ struct CreateCrewSheet: View {
                         .glassEffect(.regular.interactive(), in: Circle())
                         .accessibilityLabel("Remove crew photo")
                     }
+                    let pickerTitle = model.photo == nil ? "Add crew photo" : "Change photo"
+                    let pickerPadding = Spacing.s
                     PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                        PickerLabel(title: model.photo == nil ? "Add crew photo" : "Change photo", systemImage: "camera.fill", horizontalPadding: Spacing.s)
+                        PickerLabel(title: pickerTitle, systemImage: "camera.fill", horizontalPadding: pickerPadding)
                     }
                     .glassEffect(.regular.interactive(), in: Capsule())
                 }

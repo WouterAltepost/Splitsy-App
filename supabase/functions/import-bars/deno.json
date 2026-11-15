@@ -6,6 +6,6 @@
   },
   "tasks": {
     "test": "deno test import_test.ts",
-    "check": "deno check index.ts import_test.ts"
+    "check": "deno check index.ts import_test.ts report_check.ts"
   }
 }

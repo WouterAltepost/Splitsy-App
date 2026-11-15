@@ -32,14 +32,18 @@ final class MemberScansModel {
 }
 
 /// The scans that counted for one member in one round: every one adds its score. Each opens the scan detail.
+/// The toolbar's profile button opens their full profile (feedback round 5), where you can follow them.
 struct MemberScansView: View {
     let scanZoom: Namespace.ID
+    let me: UUID
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var model: MemberScansModel
+    @State private var isProfilePresented = false
 
-    init(competition: Competition, standing: Standing, scanZoom: Namespace.ID, environment: AppEnvironment) {
+    init(competition: Competition, standing: Standing, me: UUID, scanZoom: Namespace.ID, environment: AppEnvironment) {
         self.scanZoom = scanZoom
+        self.me = me
         _model = State(initialValue: MemberScansModel(
             competition: competition, standing: standing, service: environment.competitions, scans: environment.scans
         ))
@@ -59,6 +63,25 @@ struct MemberScansView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
         .refreshable { await model.load() }
+        .toolbar {
+            if model.standing.userId != me {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Profile", systemImage: "person.crop.circle") { isProfilePresented = true }
+                        .accessibilityLabel("\(model.standing.displayName)'s profile")
+                }
+            }
+        }
+        .sheet(isPresented: $isProfilePresented) {
+            PersonProfileSheet(person: person, me: me)
+        }
+    }
+
+    private var person: PersonSummary {
+        let standing = model.standing
+        return PersonSummary(
+            id: standing.userId, username: standing.username, displayName: standing.displayName,
+            avatarColor: standing.avatarColor, avatarPath: standing.avatarPath
+        )
     }
 
     private var summary: some View {
@@ -171,7 +194,7 @@ struct MemberScansView: View {
     @Previewable @Namespace var zoom
     let environment = AppEnvironment.mockSignedIn()
     NavigationStack {
-        MemberScansView(competition: .sample, standing: Standing.samples[0], scanZoom: zoom, environment: environment)
+        MemberScansView(competition: .sample, standing: Standing.samples[1], me: Profile.sample.id, scanZoom: zoom, environment: environment)
     }
     .previewEnvironment(environment)
     .preferredColorScheme(.dark)

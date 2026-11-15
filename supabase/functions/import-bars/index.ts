@@ -1,6 +1,7 @@
 // import-bars: puts the bars that pour the stout on the map, cell by cell (docs/SPEC.md section 4.2).
 //   { "action": "import_cells" }   → imports up to CELLS_PER_RUN queued cells from OpenStreetMap.
 //   { "action": "research_cells" } → researches one imported cell with Claude, under the monthly cap.
+//   { "action": "review_reports" } → checks one bar users reported as not pouring stout, under its own cap.
 // Both are called by pg_cron every minute while there's work, and import_cells also right after the
 // app queues a new cell (request_bar_cells). Not for clients: every request must carry the shared
 // x-worker-secret (stored in Vault for pg_cron).
@@ -9,7 +10,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { CELLS_PER_RUN, OVERPASS_TIMEOUT_MS, OVERPASS_URLS, OVERPASS_USER_AGENT, PRIOR_COUNTRIES, RUN_TIME_BUDGET_MS } from "./config.ts";
 import { type Cell, cellQuery, isAllowedCountry, parseArea, parseCandidates } from "./import.ts";
 import { type ResearchCell, runCellResearch } from "./cell_research.ts";
-import { researchCell } from "./claude.ts";
+import { checkReportedBar, researchCell } from "./claude.ts";
+import { type ReportedBarRow, runReportCheck } from "./report_check.ts";
 import type { UnknownCandidate } from "./research.ts";
 
 function json(body: unknown, status = 200): Response {
@@ -156,6 +158,45 @@ async function researchCells(admin: SupabaseClient): Promise<Response> {
   return json(result);
 }
 
+async function reviewReports(admin: SupabaseClient): Promise<Response> {
+  const result = await runReportCheck({
+    async claim() {
+      const { data, error } = await admin.rpc("claim_bar_report_check");
+      if (error) throw error;
+      return ((data ?? []) as ReportedBarRow[])[0] ?? null;
+    },
+    async reserve(amountUsd, capUsd) {
+      const { data, error } = await admin.rpc("reserve_paid_spend", { kind: "bar_report_check", amount_usd: amountUsd, cap_usd: capUsd });
+      if (error) throw error;
+      return (data as string | null) ?? null;
+    },
+    async settle(month, reservedUsd, actualUsd) {
+      const { error } = await admin.rpc("settle_paid_spend", {
+        kind: "bar_report_check",
+        month,
+        reserved_usd: reservedUsd,
+        actual_usd: Number(actualUsd.toFixed(4)),
+      });
+      if (error) throw error;
+    },
+    check: checkReportedBar,
+    async finish(barId, status, check, model, costUsd) {
+      const { error } = await admin.rpc("finish_bar_report_check", {
+        bar_id: barId,
+        status,
+        verdict: check?.verdict ?? null,
+        confidence: check?.confidence ?? null,
+        evidence_url: check?.evidence_url ?? null,
+        note: check?.note ?? null,
+        model,
+        cost_usd: Number(costUsd.toFixed(4)),
+      });
+      if (error) throw error;
+    },
+  });
+  return json(result);
+}
+
 async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const expected = Deno.env.get("IMPORT_WORKER_SECRET");
@@ -171,6 +212,8 @@ async function handle(req: Request): Promise<Response> {
       return await importCells(admin);
     case "research_cells":
       return await researchCells(admin);
+    case "review_reports":
+      return await reviewReports(admin);
     default:
       return json({ error: "invalid_action" }, 400);
   }

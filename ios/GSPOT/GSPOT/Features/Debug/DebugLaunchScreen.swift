@@ -14,6 +14,8 @@ import SwiftUI
 /// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`,
 /// `profileInsights`, `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster),
 /// `mapImporting` (a new area: "Looking for stout bars here…", then bars arrive), `mapOutside` (outside Europe), `mapFilters` (the filter sheet), `mapFiltered` (two filters on).
+/// Feedback round 5: `userProfile` (someone you follow), `userProfileLocked` (someone you don't), `userProfileRequested`,
+/// `findPeople` (searching "ie"), `followRequests`, `followers`, `barReport` (the bar sheet's report question).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
@@ -28,6 +30,7 @@ enum DebugLaunchScreen: String {
     case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
     case profileInsights, settings, editProfile, about, deleteAccount, houseRules, mapClustered
     case mapImporting, mapOutside, mapFilters, mapFiltered
+    case userProfile, userProfileLocked, userProfileRequested, findPeople, followRequests, followers, barReport
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -128,6 +131,34 @@ private struct DebugLaunchScreenHost: View {
                 .task { await session?.run() }
         case .profileInsights:
             DebugProfileInsights(environment: mock)
+        case .userProfile, .userProfileLocked, .userProfileRequested:
+            NavigationStack {
+                UserProfileView(
+                    person: PersonSummary.samples[screen == .userProfile ? 0 : screen == .userProfileRequested ? 1 : 2],
+                    me: Profile.sample.id, scanZoom: scanZoom, environment: mock
+                )
+                .peopleDestinations(me: Profile.sample.id, scanZoom: scanZoom, environment: mock)
+            }
+        case .findPeople:
+            NavigationStack { FindPeopleView(social: mock.social, initialQuery: "ie") }
+        case .followRequests:
+            NavigationStack { FollowRequestsView(social: mock.social) }
+        case .followers:
+            NavigationStack {
+                FollowListView(list: .followers, userId: Profile.sample.id, name: "Wouter", me: Profile.sample.id, social: mock.social)
+            }
+        case .barReport:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    BarDetailSheet(model: {
+                        let model = BarDetailModel(bar: Bar.samples[2], barService: MockBarService())
+                        Task {
+                            try? await Task.sleep(for: .seconds(1))
+                            model.isReportPresented = true
+                        }
+                        return model
+                    }())
+                }
         case .settings:
             NavigationStack { SettingsView(profile: .sample) }
         case .editProfile:
@@ -303,7 +334,7 @@ private struct DebugLaunchScreenHost: View {
             }
         case .memberScans:
             NavigationStack {
-                MemberScansView(competition: .sample, standing: Standing.samples[0], scanZoom: scanZoom, environment: mock)
+                MemberScansView(competition: .sample, standing: Standing.samples[1], me: Profile.sample.id, scanZoom: scanZoom, environment: mock)
             }
         case .groupMember:
             DebugGroupMember()

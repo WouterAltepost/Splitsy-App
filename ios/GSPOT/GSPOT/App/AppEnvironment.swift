@@ -8,6 +8,7 @@ import SwiftUI
 final class AppEnvironment {
     let auth: any AuthService
     let profiles: any ProfileService
+    let social: any SocialService
     let bars: any BarService
     let scans: any ScanService
     let groups: any GroupService
@@ -20,10 +21,13 @@ final class AppEnvironment {
     let reminders: EventReminders
     /// Shared by the map and the bar sheet.
     let favorites: BarFavorites
+    /// The back camera, kept for the app's life so the Scan tab opens instantly (see `CameraController`).
+    let camera = CameraController()
 
     init(
         auth: any AuthService,
         profiles: any ProfileService,
+        social: any SocialService,
         bars: any BarService,
         scans: any ScanService,
         groups: any GroupService,
@@ -37,6 +41,7 @@ final class AppEnvironment {
     ) {
         self.auth = auth
         self.profiles = profiles
+        self.social = social
         self.bars = bars
         self.scans = scans
         self.groups = groups
@@ -57,6 +62,7 @@ final class AppEnvironment {
         return AppEnvironment(
             auth: LiveAuthService(client: client),
             profiles: LiveProfileService(client: client),
+            social: LiveSocialService(client: client),
             bars: LiveBarService(client: client),
             scans: LiveScanService(client: client),
             groups: LiveGroupService(client: client),
@@ -74,6 +80,7 @@ final class AppEnvironment {
     static func mock(
         auth: any AuthService = MockAuthService(),
         profiles: any ProfileService = MockProfileService(),
+        social: any SocialService = MockSocialService(),
         bars: any BarService = MockBarService(),
         scans: any ScanService = MockScanService(),
         groups: any GroupService = MockGroupService(),
@@ -88,6 +95,7 @@ final class AppEnvironment {
         AppEnvironment(
             auth: auth,
             profiles: profiles,
+            social: social,
             bars: bars,
             scans: scans,
             groups: groups,

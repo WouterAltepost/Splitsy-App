@@ -1,12 +1,14 @@
 import PhotosUI
 import SwiftUI
 
-/// The Profile tab: photo and name, stats, charts, your bars, badges and scan history.
-/// Settings (edit, about, sign out, delete) behind the gear.
+/// The Profile tab: photo and name, followers and following, stats, charts, your bars, badges and scan history.
+/// Find people on the left of the bar, settings (edit, about, sign out, delete) behind the gear.
 struct ProfileView: View {
     let profile: Profile
     /// Changes when the history may be stale (the scanner just closed).
     var refreshToken = 0
+    /// Open follow requests changed, for the tab's badge.
+    var onFollowRequestsChanged: (Int) -> Void = { _ in }
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionModel.self) private var session
@@ -18,6 +20,7 @@ struct ProfileView: View {
     @State private var photoError: String?
     @State private var history: ScanHistoryModel?
     @State private var badges: BadgesModel?
+    @State private var social: SocialProfile?
     @Namespace private var scanTransition
 
     var body: some View {
@@ -48,8 +51,17 @@ struct ProfileView: View {
                 ScanDetailView(scan: scan, service: environment.scans)
                     .navigationTransition(.zoom(sourceID: scan.id, in: scanTransition))
             }
+            .peopleDestinations(me: profile.id, scanZoom: scanTransition, environment: environment)
             .refreshable { await reload() }
+            // Back from requests, a list or someone's profile: the counts may have changed.
+            .onAppear { Task { await loadSocial() } }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink(value: PeopleRoute.find) {
+                        Image(systemName: "person.badge.plus")
+                    }
+                    .accessibilityLabel("Find people")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         SettingsView(profile: profile)
@@ -128,10 +140,34 @@ struct ProfileView: View {
                     .foregroundStyle(.foamMuted)
             }
             .multilineTextAlignment(.center)
+            .accessibilityElement(children: .combine)
+
+            FollowCounts(profile: social, userId: profile.id, name: CompetitionCopy.firstName(profile.displayName))
+            if let requests = social?.pendingRequests, requests > 0 {
+                NavigationLink(value: PeopleRoute.requests) {
+                    Label(requests == 1 ? "1 follow request" : "\(requests) follow requests", systemImage: "person.badge.clock.fill")
+                        .textStyle(.callout)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.stout)
+                        .padding(.horizontal, Spacing.m)
+                        .frame(minHeight: 36)
+                        .background(Color.gold, in: Capsule())
+                        .frame(minHeight: Spacing.minTouchTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Spacing.m)
-        .accessibilityElement(children: .combine)
+        .animation(Motion.standard, value: social)
+    }
+
+    private func loadSocial() async {
+        guard let loaded = try? await environment.social.profile(userId: profile.id) else { return }
+        social = loaded
+        onFollowRequestsChanged(loaded.pendingRequests)
     }
 
     private func reload() async {
@@ -139,7 +175,8 @@ struct ProfileView: View {
         async let insights: Void? = insights?.load()
         async let history: Void? = history?.load()
         async let badges: Void? = badges?.load()
-        _ = await (stats, insights, history, badges)
+        async let social: Void = loadSocial()
+        _ = await (stats, insights, history, badges, social)
     }
 
     // MARK: Photo

@@ -68,6 +68,13 @@ final class BarDetailModel {
     var isPrimerPresented = false
     var planError: String?
 
+    // "Doesn't serve stout?" (feedback round 5)
+    var isReportPresented = false
+    var reportNote = ""
+    private(set) var isReporting = false
+    private(set) var hasReported = false
+    var reportError: String?
+
     private let barService: any BarService
     private let planner: BarPlanner?
     /// Called with the bar after a rating changed its aggregates, so the map can update the pin.
@@ -233,6 +240,22 @@ final class BarDetailModel {
         planForm = EventFormRequest(mode: .create(crewId: crew.id, bar: bar))
     }
 
+    /// Sends the report. Claude checks the bar on the web and a founder decides; the bar stays until then.
+    func report() async {
+        guard !isReporting, !hasReported else { return }
+        isReporting = true
+        defer { isReporting = false }
+        let note = reportNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try await barService.reportBar(barId: bar.id, note: note.isEmpty ? nil : String(note.prefix(300)))
+            hasReported = true
+            reportNote = ""
+            showPlannedMessage("Thanks. We'll check this bar")
+        } catch {
+            reportError = error.errorDescription ?? "Try again."
+        }
+    }
+
     func planned(_ event: CrewEvent) {
         planForm = nil
         showPlannedMessage("Planned with \(planningCrew?.name ?? "your crew")")
@@ -365,10 +388,13 @@ struct BarDetailSheet: View {
                     highlights
                 }
 
-                if model.bar.source == .osm {
-                    Text("Bar data © OpenStreetMap contributors")
-                        .textStyle(.caption)
-                        .foregroundStyle(.foamMuted)
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    reportButton
+                    if model.bar.source == .osm {
+                        Text("Bar data © OpenStreetMap contributors")
+                            .textStyle(.caption)
+                            .foregroundStyle(.foamMuted)
+                    }
                 }
             }
             .padding(.horizontal, Spacing.screen)
@@ -428,11 +454,48 @@ struct BarDetailSheet: View {
         .sheet(isPresented: $model.isPrimerPresented) {
             ReminderPrimerView(onAllow: model.primerAllowed, onNotNow: model.primerDeclined)
         }
+        .alert("No stout here?", isPresented: $model.isReportPresented) {
+            TextField("What did you see? (optional)", text: $model.reportNote)
+            Button("Report") { Task { await model.report() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("We'll check \(model.bar.name). If it doesn't pour stout, it comes off the map, along with the splits scanned there.")
+        }
+        .alert("Couldn't send your report", isPresented: Binding(get: { model.reportError != nil }, set: { if !$0 { model.reportError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.reportError ?? "")
+        }
+        .sensoryFeedback(Haptics.error, trigger: model.reportError) { _, new in new != nil }
         .presentationDetents([.medium, .large])
         // At medium the map stays usable, so tapping another pin switches bars.
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationBackground(Color.surfaceRaised)
         .presentationDragIndicator(.visible)
+    }
+
+    /// Small on purpose: a way out for a wrong pin, not a call to action.
+    private var reportButton: some View {
+        Button {
+            model.isReportPresented = true
+        } label: {
+            HStack(spacing: Spacing.xxs) {
+                if model.isReporting {
+                    ProgressView().controlSize(.mini).tint(.foamMuted)
+                } else {
+                    Image(systemName: model.hasReported ? "checkmark" : "flag")
+                        .font(.caption.weight(.semibold))
+                }
+                Text(model.hasReported ? "Reported. We'll check it" : "Doesn't serve stout? Report it")
+                    .textStyle(.caption)
+            }
+            .foregroundStyle(.foamMuted)
+            .frame(minHeight: Spacing.minTouchTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isReporting || model.hasReported)
+        .accessibilityLabel(model.hasReported ? "You reported this bar" : "Report that this bar doesn't serve stout")
     }
 
     private var header: some View {

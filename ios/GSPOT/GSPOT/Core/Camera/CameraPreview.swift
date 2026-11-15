@@ -1,15 +1,14 @@
 import AVFoundation
 import SwiftUI
 
-/// The live camera feed, filling its frame.
+/// The live camera feed, filling its frame. Shows the camera's one preview view (see `CameraController`), so
+/// nothing is attached to the session while the Scan tab opens.
 struct CameraPreview: UIViewRepresentable {
-    let session: AVCaptureSession
+    let camera: CameraController
 
     func makeUIView(context: Context) -> PreviewView {
-        let view = PreviewView()
-        view.previewLayer.session = session
-        view.previewLayer.videoGravity = .resizeAspectFill
-        view.backgroundColor = .black
+        let view = camera.previewView
+        view.removeFromSuperview()
         return view
     }
 

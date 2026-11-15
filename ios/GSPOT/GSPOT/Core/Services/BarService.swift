@@ -11,6 +11,8 @@ nonisolated enum BarServiceError: LocalizedError, Equatable {
     case invalid
     /// Apple Maps search failed for a reason other than "no results".
     case searchFailed
+    /// Too many reports in a day.
+    case rateLimited
     case unknown(String)
 
     var errorDescription: String? {
@@ -19,6 +21,7 @@ nonisolated enum BarServiceError: LocalizedError, Equatable {
         case .profileRequired: "Finish setting up your profile first."
         case .invalid: "That place can't be added. Try another one."
         case .searchFailed: "Search isn't working right now. Try again in a moment."
+        case .rateLimited: "That's a lot of reports for one day. Try again tomorrow."
         case .unknown(let message): message
         }
     }
@@ -143,6 +146,8 @@ protocol BarService: AnyObject {
     func favoriteBarIds() async throws(BarServiceError) -> Set<UUID>
     /// Adds or removes a favourite. Idempotent.
     func setFavorite(barId: UUID, _ isFavorite: Bool) async throws(BarServiceError)
+    /// "Doesn't serve stout" (feedback round 5): Claude checks the bar, a founder decides. Idempotent per person.
+    func reportBar(barId: UUID, note: String?) async throws(BarServiceError)
 }
 
 final class LiveBarService: BarService {
@@ -315,6 +320,23 @@ final class LiveBarService: BarService {
         }
     }
 
+    func reportBar(barId: UUID, note: String?) async throws(BarServiceError) {
+        do {
+            try await client.rpc("report_bar", params: ReportBarParams(barId: barId, note: note)).execute()
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    private nonisolated struct ReportBarParams: Encodable, Sendable {
+        let barId: UUID
+        let note: String?
+        enum CodingKeys: String, CodingKey {
+            case barId = "bar_id"
+            case note
+        }
+    }
+
     private nonisolated struct FavoriteRow: Codable, Sendable {
         let barId: UUID
 
@@ -477,7 +499,8 @@ final class LiveBarService: BarService {
         if let postgrest = error as? PostgrestError {
             switch postgrest.message {
             case "profile_required": return .profileRequired
-            case "invalid_bar_name", "invalid_coordinates", "invalid_rating", "invalid_feature", "bar_not_found": return .invalid
+            case "invalid_bar_name", "invalid_coordinates", "invalid_rating", "invalid_feature", "bar_not_found", "not_found": return .invalid
+            case "rate_limited": return .rateLimited
             default: return .unknown(postgrest.message)
             }
         }
@@ -708,6 +731,14 @@ final class MockBarService: BarService {
     func setFavorite(barId: UUID, _ isFavorite: Bool) async throws(BarServiceError) {
         try await simulate()
         if isFavorite { favorites.insert(barId) } else { favorites.remove(barId) }
+    }
+
+    /// Bars the mock user reported, with their note.
+    var reported: [UUID: String?] = [:]
+
+    func reportBar(barId: UUID, note: String?) async throws(BarServiceError) {
+        try await simulate()
+        reported[barId] = note
     }
 
     func crown(barId: UUID) async throws(BarServiceError) -> BarCrown? {

@@ -37,7 +37,7 @@ Status: v0.1, written 22 Oct 2026. Values marked **[TUNE]** are deliberate first
 Native `TabView` with four tabs:
 
 1. **Map**
-2. **Scan**: a real tab (feedback round 4, 15 Nov 2026): the tab bar's glass stays on Scan and the camera fills the tab, with the shutter above the tab bar. The camera only runs while the tab is selected; each visit starts a fresh scanner, except that a scan still being scored is kept. The tab bar hides while a photo is on screen (review, scoring, result). The scanner's X and the result's Done go back to the tab the user came from.
+2. **Scan**: a real tab (feedback round 4, 15 Nov 2026): the tab bar's glass stays on Scan and the camera fills the tab, with the shutter above the tab bar. The camera only runs while the tab is selected; each visit starts a fresh scanner, except that a scan still being scored is kept. Opening Scan is instant (feedback round 5): one camera session lives for the app's life and is configured a second after sign-in, the scanner stays mounted (a fresh one is set up off screen just after leaving), the viewfinder shows at once and the feed fades in when it runs, and the camera keeps running for 4 seconds after leaving so a quick return needs no start-up. The tab bar hides while a photo is on screen (review, scoring, result). The scanner's X and the result's Done go back to the tab the user came from.
 3. **Groups**
 4. **Profile**
 
@@ -111,7 +111,7 @@ The app is **dark mode only** for the MVP.
 - The brand name appears only in the research prompt and stored evidence, never in the UI.
 - Imported bars show "Bar data © OpenStreetMap contributors" (ODbL attribution).
 
-**Favourites (feedback round 4):** the heart on a bar's sheet saves it to your favourites (table `bar_favorites`, private, follows the account). On the map, a heart button under the star opens "Your favourites" (nearest to the middle of the map first; tap shows the bar, swipe removes it), and the filter sheet has a "Favourites" filter under "Top rated".
+**Favourites (feedback round 4):** the heart on a bar's sheet saves it to your favourites (table `bar_favorites`, private, follows the account). On the map, a heart button under the star opens "Your favourites" (nearest to the middle of the map first; tap shows the bar, swipe removes it) **and turns the Favourites filter on** (feedback round 5; the heart turns ruby). Tapping it again turns the filter off. With no favourites yet it only opens the list. The filter sheet also has a "Favourites" filter under "Top rated".
 
 ### 4.3 Scan and score
 
@@ -252,7 +252,15 @@ Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody 
 
 ### 4.7 Profile
 
-**Header:** avatar, display name and @username. Tap the avatar to add, change or remove a **profile photo** (feedback round 2; photo library, cropped square). Avatars show the photo everywhere, with initials as the fallback.
+**Header:** avatar, display name and @username. Tap the avatar to add, change or remove a **profile photo** (feedback round 2; photo library, cropped square). Avatars show the photo everywhere, with initials as the fallback. Under the name: **Followers** and **Following** counts (feedback round 5), which open the lists, and a gold "N follow requests" chip when people are waiting. The Profile tab shows the same number as a badge. A person-plus button (top left) opens **Find people**.
+
+**Following (feedback round 5, 15 Nov 2026):** Instagram-style with requests.
+- **Find people** searches every Splitsy user by username (prefix) or name (anywhere), from 2 characters, 25 results. People you blocked, or who blocked you, never show up.
+- **Follow** sends a request; their profile shows "Requested" until they accept. Tapping Requested takes it back; tapping Following unfollows (with a confirmation).
+- **Requests** (from the profile chip): Accept or decline. Accepting lets them see your splits, stats, charts, bars and badges; it doesn't make you follow them (their page offers "Follow back").
+- **Someone's profile** (from search, a list, or a crew member's page → Profile): avatar, name, "Follows you", counts, the follow button, and once you may see it (you follow them and they accepted, or you share a crew) the same stats, charts, bars, badges and split grid as your own profile, worded for them ("Sam's last 20 splits"). Otherwise a locked card. Lists of someone's followers and following are only for people who may see their profile.
+- The ⋯ menu: **Remove follower**, **Report** (spam, offensive, impersonation, something else; stored for the founders) and **Block** (both follows end, they can't find or follow you, they aren't told; crews you share are unaffected).
+- No push notifications yet: requests show as the chip and the tab badge.
 
 **Stats** (feedback round 2):
 - average over **all** scored splits
@@ -274,6 +282,12 @@ Do not show or celebrate pint counts beyond "splits scored"; nothing ranks or re
 - **Delete account**: required for the App Store. It calls the `delete-account` function, with a confirmation step.
 - About and "Enjoy responsibly" text
 - DEBUG section
+
+### 4.7a Reporting a bar (feedback round 5)
+
+The bar sheet ends with a small "Doesn't serve stout? Report it" link. It asks for confirmation with an optional note ("What did you see?") and says what follows: the bar is checked, and if it doesn't pour stout it comes off the map along with the splits scanned there. One open report per person per bar, 10 reports a day.
+
+Behind it: Claude (Haiku 5.5, up to 3 web searches, its own hard cap of **$3 a month**) checks each reported bar once and stores a verdict (serves stout / no stout / unclear, confidence, evidence link, note). A founder then decides with `supabase/scripts/bar_reports.ts` (`list`, `remove <bar_id>`, `keep <bar_id>`). Nothing is removed automatically. Removing deletes the bar, every scan at it (rows and photos), its ratings and favourites; plans keep their time and lose the bar; the bar's import candidate becomes "no", so a later import doesn't bring it back. Keeping closes the reports, and a "serves stout" check marks the bar as confirmed pouring.
 
 ### 4.8 Scan detail (shared component)
 
@@ -692,3 +706,14 @@ Deletes the user's storage folders (scans and profile photo), then the auth user
 4. Is 20 minutes the right cooldown?
 5. A "call BS" button so group members can challenge a scan?
 6. ~~The app name~~ Decided 2026-11-03: Splitsy.
+
+## 11. Later: the founders web app (noted 15 Nov 2026)
+
+Wouter wants a web app for the founders, admins and managers, to run Splitsy from outside the app. Not planned yet; ideas so far:
+- the bar report queue with Claude's verdict, and one-click remove or keep (replacing `supabase/scripts/bar_reports.ts`);
+- user reports (`user_reports`) and moderation: look at a profile, warn, suspend, delete;
+- bars: edit, merge duplicates, confirm, add photos;
+- users, crews, rounds and scans: search and look up;
+- numbers: signups, active users, scans per day, scan rejections and scoring cost, paid API spend per month (`paid_usage`);
+- roles: founder, admin, manager.
+It needs its own auth and roles (an `admins` table and service-side checks), never the service role key in a browser.

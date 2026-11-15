@@ -67,6 +67,9 @@ final class ScanModel {
     private(set) var cooldownUntil: Date?
     private(set) var isNightlyLimitReached = false
     private(set) var cameraUnavailable = false
+    /// The feed is running. The viewfinder is on screen before this (Scan opens instantly); the feed fades in
+    /// and the shutter wakes up once it's true.
+    private(set) var isCameraLive = false
     private(set) var captureError: String?
     private(set) var shutterCount = 0
     /// Where the glass is in the current photo, for the analysing animation. Found on-device; cosmetic only.
@@ -99,6 +102,8 @@ final class ScanModel {
         self.store = store
         self.userId = userId
         self.camera = camera
+        // With the camera allowed, the viewfinder is the first thing drawn: no spinner on the way in.
+        if CameraController.authorization == .authorized { phase = .idle }
     }
 
     var photo: UIImage? { attempt?.image }
@@ -110,7 +115,19 @@ final class ScanModel {
 
     // MARK: Lifecycle
 
+    private(set) var hasStarted = false
+
+    /// The scanner came on screen: the first time it starts everything, after that only the feed.
+    func appear() async {
+        if hasStarted {
+            await resume()
+        } else {
+            await start()
+        }
+    }
+
     func start() async {
+        hasStarted = true
         switch CameraController.authorization {
         case .authorized:
             await enterIdle()
@@ -128,8 +145,17 @@ final class ScanModel {
         _ = await (allowance, bar)
     }
 
+    /// The scanner went away: the feed stops a few seconds later, unless the user comes straight back.
     func stop() {
         camera.stop()
+        isCameraLive = false
+    }
+
+    /// Back on the Scan tab with the same scanner (a scan was still being scored, or the debug screen):
+    /// the feed starts again if the viewfinder is showing.
+    func resume() async {
+        guard [.idle, .capturing].contains(phase), !isCameraLive else { return }
+        await enterIdle()
     }
 
     /// From the primer's button.
@@ -147,6 +173,7 @@ final class ScanModel {
         do throws(CameraError) {
             try await camera.start()
             cameraUnavailable = false
+            isCameraLive = true
         } catch .denied {
             phase = .cameraDenied
         } catch {
@@ -183,7 +210,7 @@ final class ScanModel {
     // MARK: Capture
 
     func shutter() async {
-        guard phase == .idle, !isCoolingDown(at: .now), !isNightlyLimitReached else { return }
+        guard phase == .idle, isCameraLive, !isCoolingDown(at: .now), !isNightlyLimitReached else { return }
         captureError = nil
         phase = .capturing
         shutterCount += 1

@@ -378,6 +378,34 @@ One row per **current** group member, including members without counted scans. O
 - `best_score` and `recent_average` are null when the user has no scans.
 - Allowed for yourself or someone you share a group with. Errors: `not_allowed`.
 
+### Following, blocking and reports (feedback round 5)
+
+Who sees whose splits is one helper, `can_view_profile(viewer, owner)`: yourself, a crew mate (`shares_group`) or an **accepted** follower. It's used by the `scans` select policy, the `scans` storage policy and `profile_stats`, `profile_badges`, `profile_split_history`, `profile_bars` (all raise `not_allowed` otherwise). Tables `follows (follower_id, followee_id, status 'pending'|'accepted')`, `user_blocks`, `user_reports`: clients read their own follows and blocks; every write goes through these RPCs.
+
+#### `search_profiles(query text) → [{ id, username, display_name, avatar_color, avatar_path, follow_status }]`
+- Username prefix or name substring, lower case, a leading `@` ignored, at least 2 characters (otherwise empty), 25 at most, exact username first. Leaves out you and anyone blocked either way. `follow_status` is your follow: `none`, `pending`, `accepted`.
+
+#### `social_profile(user_id uuid) → [{ profile_id, followers_count, following_count, follow_status, follows_me, can_view, is_blocked, pending_requests }]` (one row)
+- Counts are accepted follows. `follow_status` / `follows_me` are `self` on your own row. `pending_requests` only on your own row. Errors: `not_found`.
+
+#### `follow_user(target uuid) → text` (the follow's status, `pending` until accepted)
+- Idempotent. Errors: `cannot_follow_self`, `not_found` (unknown, or blocked either way), `rate_limited` (100 new follows a day).
+
+#### `unfollow_user(target uuid)` · `remove_follower(follower uuid)` · `respond_follow_request(follower uuid, accept boolean)`
+- Unfollow also takes back a request. Declining deletes the request. `respond_follow_request` raises `not_found` when there's no pending request.
+
+#### `follow_requests() → [{ id, username, display_name, avatar_color, avatar_path, requested_at }]`
+#### `follow_list(user_id uuid, kind text) → [{ id, username, display_name, avatar_color, avatar_path, follow_status }]`
+- `kind`: `followers` or `following`, accepted only, newest first. Only for people who may see that profile (`not_allowed`); `follow_status` is your follow of each row (`self` for you).
+
+#### `block_user(target uuid)` · `unblock_user(target uuid)` · `report_user(target uuid, reason text, note text default null)`
+- Blocking deletes the follows both ways. Crew membership is untouched. `reason`: `spam`, `offensive`, `impersonation`, `other`; 20 reports a day (`rate_limited`).
+
+#### `report_bar(bar_id uuid, note text default null)`
+- One open report per person per bar (a repeat is ignored), 10 a day (`rate_limited`), `not_found` for an unknown bar. Queues Claude's check (`bar_report_checks`, one per bar; a done check is reused for 90 days) and wakes `import-bars` with `review_reports`.
+
+Service role only: `claim_bar_report_check`, `finish_bar_report_check`, `open_bar_reports` (one row per reported bar with the verdict and its split count), `remove_reported_bar(bar_id) → [photo_path]` (deletes the bar and its scans, marks the candidate `no`, closes the reports; the caller deletes the returned photos from storage), `keep_reported_bar(bar_id)`. Founder tool: `supabase/scripts/bar_reports.ts`.
+
 ---
 
 ## 4. Storage
@@ -461,6 +489,7 @@ Puts the bars that pour the stout on the map, cell by cell (SPEC 4.2, phase 08).
 
 - `{ "action": "import_cells" }` → `{ imported: [{ cell, status, country, candidates, bars }] }`. Claims one cell (`claim_bar_cells`: fewest tries first, so new cells beat cells that keep failing, and a cell left `importing` by a dead run is picked up again after 5 minutes; runs can overlap), fetches it from Overpass (one try per server, up to 55 s each), works out the free verdicts and stores them with `store_cell_import`. A failed fetch goes back to the queue (`fail_bar_cell`: 1, 2, 4, 8 minutes, then a day). Cells whose country isn't in `ALLOWED_COUNTRIES` become `out_of_region`.
 - `{ "action": "research_cells" }` → `{ cell, outcome, found, matched, cost_usd }` or `{ skipped: "disabled" | "no_work" | "budget_cap" }`. Claims the busiest unresearched cell (`claim_research_cell`), reserves `RESEARCH_RESERVE_USD` with `reserve_paid_spend('cell_research', amount, MONTHLY_RESEARCH_CAP_USD)`, calls Claude Haiku 5.5 (up to 2 web searches), settles the real cost (`settle_paid_spend`) and stores `yes`/`likely` matches through `finish_bar_candidate`. Ends with `finish_cell_research`. Off while `PAID_RESEARCH_ENABLED = false`.
+- `{ "action": "review_reports" }` (feedback round 5) → `{ bar, outcome, verdict, cost_usd }` or `{ skipped: "disabled" | "no_work" | "budget_cap" }`. Claims one reported bar (`claim_bar_report_check`), reserves `REPORT_CHECK_RESERVE_USD` under `reserve_paid_spend('bar_report_check', amount, MONTHLY_REPORT_CHECK_CAP_USD = 3)`, asks Claude Haiku 5.5 (up to 3 web searches, the `report_check` tool) and stores the verdict with `finish_bar_report_check`. A failure or the cap counts as a try (3 tries, an hour apart). Cron `review-bar-reports` every 5 minutes while one is due; `report_bar` also wakes it. Off while `REPORT_CHECKS_ENABLED = false`.
 - Cron jobs, every minute while there's work: `import-bars-cells` and `import-bars-cell-research`. Pause one with `select cron.alter_job((select jobid from cron.job where jobname = 'import-bars-cells'), active := false);`. The phase 03b job `import-bars-research` and `request_bar_import(area)` were removed.
 - Fill an area ahead of time from the SQL editor: `select public.queue_bar_cells(min_lat, min_lng, max_lat, max_lng);` (at most 400 cells, region only).
 - Spend this month: `select * from paid_usage order by month desc;`. Per cell: `bar_cells.research_note`.

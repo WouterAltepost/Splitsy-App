@@ -33,6 +33,7 @@ final class ProfileInsightsModel {
 
 /// The charts and "Your bars" under the stats. All about how well you split, never how much you drink.
 struct ProfileInsightsSection: View {
+    @Environment(\.profileSubject) private var subject
     let model: ProfileInsightsModel
 
     var body: some View {
@@ -43,7 +44,7 @@ struct ProfileInsightsSection: View {
                 SkeletonBlock(height: 180, cornerRadius: Radius.card)
             }
             .accessibilityElement()
-            .accessibilityLabel("Loading your charts")
+            .accessibilityLabel("Loading \(subject.possessiveLower) charts")
         case .failed(let message):
             ErrorBanner(message: message) { await model.load() }
         case .loaded(let insights) where insights.history.isEmpty:
@@ -63,6 +64,7 @@ struct ProfileInsightsSection: View {
 /// Every split as one line, oldest on the left. Past 20 splits a toggle picks the last 10, 20, 50 or all of
 /// them. One sentence on whether you're getting better sits on top. About how well you split, never how often.
 struct RecentSplitsCard: View {
+    @Environment(\.profileSubject) private var subject
     let history: [SplitPoint]
 
     enum Range: Hashable, CaseIterable {
@@ -159,9 +161,9 @@ struct RecentSplitsCard: View {
     }
 
     private func title(_ count: Int) -> String {
-        if count == 1 { return "Your first split" }
-        if !showsToggle || range == .all { return "All your splits" }
-        return "Your last \(count) splits"
+        if count == 1 { return "\(subject.possessive) first split" }
+        if !showsToggle || range == .all { return "All \(subject.possessiveLower) splits" }
+        return "\(subject.possessive) last \(count) splits"
     }
 
     struct Form: Equatable {
@@ -181,12 +183,12 @@ struct RecentSplitsCard: View {
         let change = latestAverage - beforeAverage
         let points = Int(abs(change).rounded())
         if change >= steadyMargin {
-            return Form(text: "Getting better: up \(points) on your \(formWindow) before", systemImage: "arrow.up.right", isUp: true)
+            return Form(text: "Getting better: up \(points) on the \(formWindow) before", systemImage: "arrow.up.right", isUp: true)
         }
         if change <= -steadyMargin {
-            return Form(text: "A bit off: down \(points) on your \(formWindow) before", systemImage: "arrow.down.right", isUp: false)
+            return Form(text: "A bit off: down \(points) on the \(formWindow) before", systemImage: "arrow.down.right", isUp: false)
         }
-        return Form(text: "Steady: about the same as your \(formWindow) before", systemImage: "arrow.right", isUp: false)
+        return Form(text: "Steady: about the same as the \(formWindow) before", systemImage: "arrow.right", isUp: false)
     }
 }
 
@@ -251,6 +253,7 @@ private struct SplitLineChart: View {
 
 /// How your splits land: the share of each tier, best first.
 struct TierBreakdownCard: View {
+    @Environment(\.profileSubject) private var subject
     let history: [SplitPoint]
 
     @State private var hasAppeared = false
@@ -264,7 +267,7 @@ struct TierBreakdownCard: View {
         let total = max(1, history.count)
         Card {
             VStack(alignment: .leading, spacing: Spacing.s) {
-                Text("How your splits land")
+                Text("How \(subject.possessiveLower) splits land")
                     .textStyle(.headline)
                     .foregroundStyle(.foam)
                 ForEach(rows, id: \.tier) { row in
@@ -306,6 +309,7 @@ struct TierBreakdownCard: View {
 
 /// Every bar where you split a G: a small map and the list, with your best there and the crowns you hold.
 struct YourBarsCard: View {
+    @Environment(\.profileSubject) private var subject
     let bars: [ProfileBar]
 
     @State private var focused: UUID?
@@ -314,7 +318,7 @@ struct YourBarsCard: View {
         Card {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Your bars")
+                    Text("\(subject.possessive) bars")
                         .textStyle(.headline)
                         .foregroundStyle(.foam)
                     Spacer()
@@ -403,7 +407,7 @@ struct YourBarsCard: View {
                         Image(systemName: "crown.fill")
                             .font(.caption)
                             .foregroundStyle(.gold)
-                            .accessibilityLabel("You hold the crown")
+                            .accessibilityLabel(subject.isMe ? "You hold the crown" : "Holds the crown")
                     }
                 }
                 Text("\(bar.splitCount == 1 ? "1 split" : "\(bar.splitCount) splits") · last \(bar.lastSplitAt.formatted(.relative(presentation: .named)))")

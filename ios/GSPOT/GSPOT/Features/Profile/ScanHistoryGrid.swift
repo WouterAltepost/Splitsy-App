@@ -31,6 +31,7 @@ final class ScanHistoryModel {
 
 /// Your scored scans, newest first. Tapping one zooms into the scan detail.
 struct ScanHistoryGrid: View {
+    @Environment(\.profileSubject) private var subject
     let model: ScanHistoryModel
     let namespace: Namespace.ID
 
@@ -43,7 +44,7 @@ struct ScanHistoryGrid: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            Text("Your splits")
+            Text("\(subject.possessive) splits")
                 .textStyle(.title)
                 .foregroundStyle(.foam)
             content
@@ -63,7 +64,7 @@ struct ScanHistoryGrid: View {
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel("Loading your splits")
+            .accessibilityLabel("Loading \(subject.possessiveLower) splits")
         case .failed(let message):
             ErrorBanner(message: message) { await model.load() }
         case .loaded(let scans) where scans.isEmpty:
@@ -77,7 +78,7 @@ struct ScanHistoryGrid: View {
                         Text("No splits yet")
                             .textStyle(.headline)
                             .foregroundStyle(.foam)
-                        Text("Your scored scans show up here, newest first.")
+                        Text(subject.isMe ? "Your scored scans show up here, newest first." : "Their scored scans show up here, newest first.")
                             .textStyle(.callout)
                             .foregroundStyle(.foamMuted)
                     }

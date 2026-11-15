@@ -191,7 +191,7 @@ struct GroupsListView: View {
         case .leaderboard(let competition):
             LeaderboardView(competition: competition, me: profile.id, environment: environment)
         case .memberScans(let competition, let standing):
-            MemberScansView(competition: competition, standing: standing, scanZoom: scanZoom, environment: environment)
+            MemberScansView(competition: competition, standing: standing, me: profile.id, scanZoom: scanZoom, environment: environment)
         case .scan(let scan):
             ScanDetailView(scan: scan, service: environment.scans)
                 .navigationTransition(.zoom(sourceID: scan.id, in: scanZoom))

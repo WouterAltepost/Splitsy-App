@@ -86,3 +86,21 @@ export const MODEL_PRICES: Record<string, { input: number; output: number; longI
   "claude-haiku-5-5": { input: 0.1, output: 0.5, longInput: 0.5, longOutput: 2.5, longFrom: 100_000 },
 };
 export const WEB_SEARCH_PRICE_USD = 0.01;
+
+// --- Reported bars (feedback round 5) ---
+
+/**
+ * Claude checks a bar people reported as not pouring stout, so a founder can remove or keep it with the evidence in
+ * front of them. Only reported bars are checked, one call each, under their own hard monthly cap.
+ */
+export const REPORT_CHECKS_ENABLED = true;
+
+/** Hard cap on report checks per UTC month, in US dollars. One check costs about $0.02–0.04. */
+export const MONTHLY_REPORT_CHECK_CAP_USD = 3;
+
+/** Reserved before each check, settled to the real cost after: three searches plus a generous token count. */
+export const REPORT_CHECK_RESERVE_USD = 0.1;
+
+/** Web searches allowed per reported bar. */
+export const REPORT_CHECK_MAX_SEARCHES = 3;
+export const REPORT_CHECK_MAX_TOKENS = 2_000;

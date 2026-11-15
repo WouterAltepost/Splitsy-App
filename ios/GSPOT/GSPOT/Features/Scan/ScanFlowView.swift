@@ -9,11 +9,15 @@ struct ScanFlowView: View {
     @State private var level = DeviceLevel()
     /// Leaves the scanner: back to the previous tab. Without one, dismisses the cover it's shown in.
     private let onClose: (() -> Void)?
+    /// False while the Scan tab is in the background: the scanner stays mounted (so the tab opens instantly)
+    /// but the camera and the level are off.
+    private let isActive: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(model: ScanModel, onClose: (() -> Void)? = nil) {
+    init(model: ScanModel, isActive: Bool = true, onClose: (() -> Void)? = nil) {
         _model = State(initialValue: model)
+        self.isActive = isActive
         self.onClose = onClose
     }
 
@@ -31,13 +35,19 @@ struct ScanFlowView: View {
         .overlay(alignment: .top) { topBar }
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.phase)
         .sensoryFeedback(Haptics.shutter, trigger: model.shutterCount)
-        // A scan still being scored keeps its model when you come back to the tab: don't restart it.
-        .task { if model.phase == .starting { await model.start() } }
+        // A scan still being scored keeps its model when you come back to the tab: only the feed restarts.
+        .task(id: isActive) {
+            if isActive {
+                await model.appear()
+            } else {
+                model.stop()
+            }
+        }
         .onDisappear {
             model.stop()
             level.stop()
         }
-        .onChange(of: [.idle, .capturing].contains(model.phase), initial: true) { _, isLive in
+        .onChange(of: isActive && [.idle, .capturing].contains(model.phase), initial: true) { _, isLive in
             if isLive { level.start() } else { level.stop() }
         }
         .sheet(isPresented: $model.isBarPickerPresented) {
@@ -77,7 +87,12 @@ struct ScanFlowView: View {
         if model.phase.showsPlainPhoto, let photo = model.photo {
             ScanPhotoStage(image: photo, dimmed: model.phase != .preview)
         } else if [.idle, .capturing].contains(model.phase), !model.cameraUnavailable {
-            ScanViewfinder(level: level) { CameraPreview(session: model.camera.session) }
+            ScanViewfinder(level: level) {
+                // On screen right away; the feed fades in once the session runs (no spinner, no pop).
+                CameraPreview(camera: model.camera)
+                    .opacity(model.isCameraLive ? 1 : 0)
+                    .animation(Motion.respecting(reduceMotion, Motion.quick), value: model.isCameraLive)
+            }
         }
     }
 
@@ -423,7 +438,7 @@ private struct ShutterButton: View {
                         .frame(width: 78, height: 78)
                     }
                     .buttonStyle(.plain)
-                    .disabled(model.phase != .idle || model.cameraUnavailable)
+                    .disabled(model.phase != .idle || model.cameraUnavailable || !model.isCameraLive)
                     .opacity(model.cameraUnavailable ? 0.35 : 1)
                     .accessibilityLabel("Take photo")
                 }

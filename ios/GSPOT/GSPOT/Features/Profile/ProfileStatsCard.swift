@@ -31,6 +31,7 @@ final class ProfileStatsModel {
 
 /// Average over all splits, personal best, perfect splits and bars (SPEC 4.7). About quality, never pint counts.
 struct ProfileStatsCard: View {
+    @Environment(\.profileSubject) private var subject
     let model: ProfileStatsModel
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -53,7 +54,7 @@ struct ProfileStatsCard: View {
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel("Loading your stats")
+            .accessibilityLabel("Loading \(subject.possessiveLower) stats")
         case .failed(let message):
             ErrorBanner(message: message) { await model.load() }
         case .loaded(let stats) where stats.scoredCount == 0:
@@ -67,7 +68,9 @@ struct ProfileStatsCard: View {
                         Text("No stats yet")
                             .textStyle(.headline)
                             .foregroundStyle(.foam)
-                        Text("Your personal best, perfect splits and recent average show up after your first split.")
+                        Text(subject.isMe
+                             ? "Your personal best, perfect splits and recent average show up after your first split."
+                             : "\(subject.possessive) personal best, perfect splits and recent average show up after their first split.")
                             .textStyle(.callout)
                             .foregroundStyle(.foamMuted)
                     }
