@@ -13,6 +13,8 @@ nonisolated enum BarServiceError: LocalizedError, Equatable {
     case searchFailed
     /// Too many reports in a day.
     case rateLimited
+    /// Three suggestions or reports turned out wrong within 90 days: paused for 30 days (feedback round 6).
+    case tipsLocked
     case unknown(String)
 
     var errorDescription: String? {
@@ -21,7 +23,8 @@ nonisolated enum BarServiceError: LocalizedError, Equatable {
         case .profileRequired: "Finish setting up your profile first."
         case .invalid: "That place can't be added. Try another one."
         case .searchFailed: "Search isn't working right now. Try again in a moment."
-        case .rateLimited: "That's a lot of reports for one day. Try again tomorrow."
+        case .rateLimited: "That's a lot for one day. Try again tomorrow."
+        case .tipsLocked: "Three of your recent bar tips weren't right, so suggesting and reporting bars is paused for 30 days."
         case .unknown(let message): message
         }
     }
@@ -80,13 +83,14 @@ nonisolated struct PlaceResult: Hashable, Identifiable, Sendable {
     let address: String?
     let lat: Double
     let lng: Double
+    var country: String? = nil
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: lat, longitude: lng)
     }
 
     var newBar: NewBar {
-        NewBar(name: name, address: address, lat: lat, lng: lng)
+        NewBar(name: name, address: address, lat: lat, lng: lng, country: country)
     }
 }
 
@@ -148,6 +152,11 @@ protocol BarService: AnyObject {
     func setFavorite(barId: UUID, _ isFavorite: Bool) async throws(BarServiceError)
     /// "Doesn't serve stout" (feedback round 5): Claude checks the bar, a founder decides. Idempotent per person.
     func reportBar(barId: UUID, note: String?) async throws(BarServiceError)
+    /// How your suggestions and reports turned out, once each (feedback round 6).
+    func mapTipNotices() async throws(BarServiceError) -> [MapTipNotice]
+    func markMapTipNoticesSeen(_ ids: [UUID]) async throws(BarServiceError)
+    /// Confirmed tips (anyone who may see the profile), and on your own your strikes.
+    func mapTipSummary(userId: UUID) async throws(BarServiceError) -> MapTipSummary
 }
 
 final class LiveBarService: BarService {
@@ -176,7 +185,7 @@ final class LiveBarService: BarService {
 
     /// The columns `Bar` decodes, so the map's full copy stays small.
     private static let barColumns = "id,name,address,lat,lng,status,confirmed_at,created_by,created_at,source,"
-        + "rating_count,rating_avg,has_terrace,shows_football,serves_food,has_live_music"
+        + "rating_count,rating_avg,has_terrace,shows_football,serves_food,has_live_music,pending_review"
     /// PostgREST's max rows per request on Supabase.
     private static let barPageSize = 1000
 
@@ -323,6 +332,32 @@ final class LiveBarService: BarService {
     func reportBar(barId: UUID, note: String?) async throws(BarServiceError) {
         do {
             try await client.rpc("report_bar", params: ReportBarParams(barId: barId, note: note)).execute()
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func mapTipNotices() async throws(BarServiceError) -> [MapTipNotice] {
+        do {
+            return try await client.rpc("my_map_tip_notices").execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func markMapTipNoticesSeen(_ ids: [UUID]) async throws(BarServiceError) {
+        guard !ids.isEmpty else { return }
+        do {
+            try await client.rpc("mark_map_tip_notices_seen", params: ["ids": ids]).execute()
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func mapTipSummary(userId: UUID) async throws(BarServiceError) -> MapTipSummary {
+        do {
+            let rows: [MapTipSummary] = try await client.rpc("map_tip_summary", params: ["user_id": userId]).execute().value
+            return rows.first ?? MapTipSummary(confirmed: 0, strikes: 0, lockedUntil: nil)
         } catch {
             throw Self.map(error)
         }
@@ -501,6 +536,7 @@ final class LiveBarService: BarService {
             case "profile_required": return .profileRequired
             case "invalid_bar_name", "invalid_coordinates", "invalid_rating", "invalid_feature", "bar_not_found", "not_found": return .invalid
             case "rate_limited": return .rateLimited
+            case "tips_locked": return .tipsLocked
             default: return .unknown(postgrest.message)
             }
         }
@@ -577,7 +613,8 @@ private extension PlaceResult {
             name: name,
             address: mapItem.address?.shortAddress ?? mapItem.address?.fullAddress,
             lat: coordinate.latitude,
-            lng: coordinate.longitude
+            lng: coordinate.longitude,
+            country: mapItem.addressRepresentations?.region?.identifier
         )
     }
 }
@@ -663,7 +700,7 @@ final class MockBarService: BarService {
         }
         let bar = Bar(
             id: UUID(), name: new.name, address: new.address, lat: new.lat, lng: new.lng,
-            status: .unconfirmed, confirmedAt: nil, createdBy: Profile.sample.id, createdAt: .now
+            status: .unconfirmed, confirmedAt: nil, createdBy: Profile.sample.id, createdAt: .now, pendingReview: true
         )
         bars.append(bar)
         return .added(bar)
@@ -739,6 +776,24 @@ final class MockBarService: BarService {
     func reportBar(barId: UUID, note: String?) async throws(BarServiceError) {
         try await simulate()
         reported[barId] = note
+    }
+
+    var tipNotices: [MapTipNotice] = []
+    var tipSummary = MapTipSummary(confirmed: 2, strikes: 0, lockedUntil: nil)
+
+    func mapTipNotices() async throws(BarServiceError) -> [MapTipNotice] {
+        try await simulate()
+        return tipNotices
+    }
+
+    func markMapTipNoticesSeen(_ ids: [UUID]) async throws(BarServiceError) {
+        try await simulate()
+        tipNotices.removeAll { ids.contains($0.id) }
+    }
+
+    func mapTipSummary(userId: UUID) async throws(BarServiceError) -> MapTipSummary {
+        try await simulate()
+        return tipSummary
     }
 
     func crown(barId: UUID) async throws(BarServiceError) -> BarCrown? {

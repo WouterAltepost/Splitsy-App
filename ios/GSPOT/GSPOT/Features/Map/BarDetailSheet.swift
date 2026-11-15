@@ -389,7 +389,13 @@ struct BarDetailSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    reportButton
+                    if model.bar.isPending {
+                        Text("Only you see this bar while we check it. Your splits here count once it's approved.")
+                            .textStyle(.caption)
+                            .foregroundStyle(.foamMuted)
+                    } else {
+                        reportButton
+                    }
                     if model.bar.source == .osm {
                         Text("Bar data © OpenStreetMap contributors")
                             .textStyle(.caption)
@@ -513,7 +519,7 @@ struct BarDetailSheet: View {
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
             }
-            BarStatusBadge(status: model.bar.status)
+            BarStatusBadge(status: model.bar.status, isPending: model.bar.isPending)
                 .padding(.top, Spacing.xxs)
         }
     }
@@ -563,8 +569,24 @@ struct BarDetailSheet: View {
 /// "Serves stout" once that's confirmed (checked by hand, or a scored split here); otherwise a quieter "Not confirmed yet".
 struct BarStatusBadge: View {
     let status: BarStatus
+    /// Your suggestion, still being checked (feedback round 6).
+    var isPending = false
 
     var body: some View {
+        if isPending {
+            Label("Your suggestion · being checked", systemImage: "clock.fill")
+                .textStyle(.caption)
+                .foregroundStyle(.gold)
+                .padding(.horizontal, Spacing.xs)
+                .padding(.vertical, Spacing.xxs)
+                .overlay { Capsule().strokeBorder(Color.gold.opacity(0.5), lineWidth: 1) }
+                .accessibilityHint("Only you see this bar until it's checked. Your splits here count once it's approved.")
+        } else {
+            statusLabel
+        }
+    }
+
+    private var statusLabel: some View {
         HStack(spacing: Spacing.xxs) {
             Image(systemName: status == .confirmed ? "checkmark.seal.fill" : "questionmark.circle")
                 .symbolRenderingMode(.hierarchical)

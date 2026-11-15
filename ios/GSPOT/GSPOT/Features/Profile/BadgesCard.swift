@@ -12,15 +12,19 @@ final class BadgesModel {
     private(set) var state: State = .loading
     /// A badge earned since this device last showed one; drives the unlock sheet.
     var unlocked: BadgeKind?
+    /// Bar tips that checked out (and on your own profile, strikes), under the badges (feedback round 6).
+    private(set) var tips: MapTipSummary?
 
     private let profiles: any ProfileService
+    private let bars: (any BarService)?
     private let store: LocalStore
     private let userId: UUID
     /// Only your own badges get an unlock moment.
-    private let isMe: Bool
+    let isMe: Bool
 
-    init(profiles: any ProfileService, store: LocalStore, userId: UUID, isMe: Bool = true) {
+    init(profiles: any ProfileService, bars: (any BarService)? = nil, store: LocalStore, userId: UUID, isMe: Bool = true) {
         self.profiles = profiles
+        self.bars = bars
         self.store = store
         self.userId = userId
         self.isMe = isMe
@@ -28,6 +32,7 @@ final class BadgesModel {
 
     func load() async {
         if case .loaded = state {} else { state = .loading }
+        if let bars { tips = try? await bars.mapTipSummary(userId: userId) }
         do {
             let badges = try await profiles.badges(userId: userId)
             state = .loaded(badges)
@@ -85,6 +90,9 @@ struct BadgesCard: View {
             case .failed(let message):
                 ErrorBanner(message: message) { await model.load() }
             case .loaded:
+                if let tips = model.tips, tips.confirmed > 0 || tips.strikes > 0 {
+                    tipsLine(tips)
+                }
                 LazyVGrid(columns: columns, spacing: Spacing.xs) {
                     ForEach(BadgeKind.allCases, id: \.self) { kind in
                         BadgeTile(kind: kind, earned: model.earned(kind))
@@ -92,6 +100,22 @@ struct BadgesCard: View {
                 }
             }
         }
+    }
+
+    /// "3 bar tips checked out", and on your own profile any strikes.
+    private func tipsLine(_ tips: MapTipSummary) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
+            Label(tips.confirmed == 1 ? "1 bar tip checked out" : "\(tips.confirmed) bar tips checked out", systemImage: "binoculars.fill")
+                .textStyle(.callout)
+                .foregroundStyle(.foam)
+            if model.isMe, tips.strikes > 0 {
+                Text(tips.lockedUntil.map { "Bar tips are paused until \($0.formatted(date: .abbreviated, time: .omitted)): \(tips.strikes) weren't right." }
+                     ?? "\(tips.strikes) of \(MapTipNotice.strikeLimit) tips weren't right in the last 90 days. At \(MapTipNotice.strikeLimit), suggesting and reporting pauses for 30 days.")
+                    .textStyle(.caption)
+                    .foregroundStyle(tips.lockedUntil == nil ? Color.foamMuted : Color.ruby)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

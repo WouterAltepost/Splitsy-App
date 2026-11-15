@@ -326,3 +326,10 @@ Deno.test("switched off or nothing reported: no claim, no spend", async () => {
   const empty = checkDeps({ async claim() { return null; } });
   assertEquals(await runReportCheck(empty.deps), { skipped: "no_work" });
 });
+
+Deno.test("a suggested bar gets its own question", () => {
+  const text = checkPrompt({ ...reported, kind: "suggestion", notes: [] });
+  assertStringIncludes(text, "A user suggested this bar for the map.");
+  assertStringIncludes(text, "Is this a real bar that's open");
+  assert(!text.includes("Reports:"));
+});

@@ -311,16 +311,23 @@ struct TierBreakdownCard: View {
 struct YourBarsCard: View {
     @Environment(\.profileSubject) private var subject
     let bars: [ProfileBar]
+    var mapHeight: CGFloat = 170
+    /// The "Bars split at" panel: pan and zoom, since bars can be countries apart.
+    var isMapInteractive = false
+    var showsHeader = true
 
     @State private var focused: UUID?
+    @State private var position: MapCameraPosition = .automatic
 
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(subject.possessive) bars")
-                        .textStyle(.headline)
-                        .foregroundStyle(.foam)
+                    if showsHeader {
+                        Text("\(subject.possessive) bars")
+                            .textStyle(.headline)
+                            .foregroundStyle(.foam)
+                    }
                     Spacer()
                     Text(bars.count == 1 ? "1 bar" : "\(bars.count) bars")
                         .textStyle(.callout)
@@ -349,10 +356,13 @@ struct YourBarsCard: View {
             }
         }
         .sensoryFeedback(Haptics.selection, trigger: focused)
+        .onChange(of: focused, initial: true) {
+            withAnimation(Motion.standard) { position = cameraPosition }
+        }
     }
 
     private var map: some View {
-        Map(position: .constant(cameraPosition), interactionModes: []) {
+        Map(position: $position, interactionModes: isMapInteractive ? [.pan, .zoom] : []) {
             ForEach(bars) { bar in
                 Annotation(bar.name, coordinate: bar.coordinate, anchor: .center) {
                     ZStack {
@@ -372,9 +382,9 @@ struct YourBarsCard: View {
             }
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-        .frame(height: 170)
+        .frame(height: mapHeight)
         .clipShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
-        .allowsHitTesting(false)
+        .allowsHitTesting(isMapInteractive)
         .accessibilityHidden(true)
     }
 
@@ -389,8 +399,10 @@ struct YourBarsCard: View {
             return .automatic
         }
         let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLng + maxLng) / 2)
+        // Bars countries apart still fit, up to the whole map.
         let span = MKCoordinateSpan(
-            latitudeDelta: max(0.01, (maxLat - minLat) * 1.6), longitudeDelta: max(0.01, (maxLng - minLng) * 1.6)
+            latitudeDelta: min(170, max(0.01, (maxLat - minLat) * 1.6)),
+            longitudeDelta: min(350, max(0.01, (maxLng - minLng) * 1.6))
         )
         return .region(MKCoordinateRegion(center: center, span: span))
     }

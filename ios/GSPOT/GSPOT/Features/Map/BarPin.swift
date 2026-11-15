@@ -11,6 +11,8 @@ struct BarPin: View {
     var rating: Double?
     /// The bar's crown, when you (gold) or a crew mate (their colour) holds it.
     var crown: CrownPin?
+    /// Your suggestion, still being checked (feedback round 6): dashed, with a clock.
+    var isPending = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
@@ -42,6 +44,18 @@ struct BarPin: View {
                         .background(crown.isMe ? Color.gold : crown.avatarColor.color, in: Circle())
                         .overlay { Circle().strokeBorder(Color.stout, lineWidth: 1) }
                         .offset(x: -8, y: -7)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if isPending {
+                    Image(systemName: "clock.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.stout)
+                        .frame(width: 16, height: 16)
+                        .background(Color.gold, in: Circle())
+                        .overlay { Circle().strokeBorder(Color.stout, lineWidth: 1) }
+                        .offset(x: 6, y: 4)
                         .accessibilityHidden(true)
                 }
             }
@@ -77,7 +91,7 @@ struct BarPin: View {
     }
 
     private var accessibilityText: String {
-        var text = "\(name), \(isConfirmed ? "serves stout" : "not confirmed yet")"
+        var text = "\(name), \(isPending ? "your suggestion, being checked" : isConfirmed ? "serves stout" : "not confirmed yet")"
         if let rating { text += ", pour rating \(rating.formatted(.number.precision(.fractionLength(1))))" }
         if let crown { text += crown.isMe ? ", you hold the crown" : ", a crew mate holds the crown" }
         return text

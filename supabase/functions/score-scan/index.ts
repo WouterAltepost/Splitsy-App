@@ -160,17 +160,20 @@ async function handle(req: Request): Promise<Response> {
   if (photoError || !photo) return error(404, "photo_not_found", "Upload the photo before scoring it");
 
   // 5. At the bar?
-  let bar: { id: string; lat: number; lng: number; status: string } | null = null;
+  let bar: { id: string; lat: number; lng: number; status: string; pending_review: boolean; created_by: string | null } | null = null;
   if (request.bar_id) {
-    const { data, error: barError } = await admin.from("bars").select("id, lat, lng, status").eq("id", request.bar_id).maybeSingle();
+    const { data, error: barError } = await admin.from("bars").select("id, lat, lng, status, pending_review, created_by")
+      .eq("id", request.bar_id).maybeSingle();
     if (barError) throw barError;
-    if (!data) return error(400, "unknown_bar", "That bar doesn't exist");
+    // A suggested bar still in review only exists for the person who suggested it.
+    if (!data || (data.pending_review && data.created_by !== userId)) return error(400, "unknown_bar", "That bar doesn't exist");
     bar = data;
   }
   const distance = bar && request.lat !== null && request.lng !== null
     ? haversineM(request.lat, request.lng, bar.lat, bar.lng)
     : null;
-  const atBar = distance !== null && distance <= BAR_RADIUS_M;
+  // At a bar still in review the split waits: approve_suggested_bar sets at_bar from the stored distance.
+  const atBar = distance !== null && distance <= BAR_RADIUS_M && !bar?.pending_review;
 
   const base = {
     client_scan_id: request.client_scan_id,

@@ -35,6 +35,11 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
     var showsFootball: Bool? = nil
     var servesFood: Bool? = nil
     var hasLiveMusic: Bool? = nil
+    /// A suggested bar still being checked (feedback round 6): only its suggester sees it, and splits there count
+    /// once it's approved.
+    var pendingReview: Bool? = nil
+
+    var isPending: Bool { pendingReview == true }
 
     /// Pins show the rating once a bar has at least this many, so one opinion doesn't label a bar.
     static let ratingsForBadge = 3
@@ -58,6 +63,7 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
         case showsFootball = "shows_football"
         case servesFood = "serves_food"
         case hasLiveMusic = "has_live_music"
+        case pendingReview = "pending_review"
     }
 
     func value(of feature: BarFeature) -> Bool? {
@@ -185,12 +191,15 @@ nonisolated struct NewBar: Encodable, Hashable, Sendable {
     let address: String?
     let lat: Double
     let lng: Double
+    /// ISO country code from Apple Maps, for the Abroad badge. The server falls back to the imported area's.
+    var country: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case name
         case address
         case lat
         case lng
+        case country
     }
 }
 

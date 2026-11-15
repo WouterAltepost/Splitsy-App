@@ -30,6 +30,7 @@ final class UserProfileModel {
     private let social: any SocialService
     private let profiles: any ProfileService
     private let scans: any ScanService
+    private let bars: any BarService
     private let store: LocalStore
 
     init(person: PersonSummary, me: UUID, environment: AppEnvironment) {
@@ -38,6 +39,7 @@ final class UserProfileModel {
         self.social = environment.social
         self.profiles = environment.profiles
         self.scans = environment.scans
+        self.bars = environment.bars
         self.store = environment.store
     }
 
@@ -65,7 +67,7 @@ final class UserProfileModel {
         if stats == nil {
             stats = ProfileStatsModel(profiles: profiles, userId: person.id)
             insights = ProfileInsightsModel(profiles: profiles, userId: person.id)
-            badges = BadgesModel(profiles: profiles, store: store, userId: person.id, isMe: false)
+            badges = BadgesModel(profiles: profiles, bars: bars, store: store, userId: person.id, isMe: false)
             history = ScanHistoryModel(service: scans, userId: person.id)
         }
         async let stats: Void? = stats?.load()

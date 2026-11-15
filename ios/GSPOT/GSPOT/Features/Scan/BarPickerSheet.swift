@@ -136,7 +136,7 @@ struct BarPickerSheet: View {
             .listRowBackground(Color.surface)
         case .loaded where model.knownBars.isEmpty && model.places.isEmpty:
             Section {
-                Text("No bars within \(Int(ScanModel.nearbyRadiusM)) m. Add yours from the map.")
+                Text("No bars within \(Int(ScanModel.nearbyRadiusM)) m. Suggest yours from the map.")
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
             }

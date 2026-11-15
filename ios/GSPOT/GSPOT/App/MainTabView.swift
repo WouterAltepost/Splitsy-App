@@ -19,6 +19,8 @@ final class MainTabModel {
     private(set) var scannerClosedCount = 0
     /// People waiting for your answer, as a badge on the Profile tab.
     var followRequests = 0
+    /// How your bar suggestions and reports turned out, shown one at a time (feedback round 6).
+    var tipNotices: [MapTipNotice] = []
 
     init(selectedTab: AppTab = .map) {
         self.selectedTab = selectedTab
@@ -98,6 +100,11 @@ struct MainTabView: View {
             if let social = try? await environment.social.profile(userId: profile.id) {
                 model.followRequests = social.pendingRequests
             }
+            if model.tipNotices.isEmpty, let notices = try? await environment.bars.mapTipNotices(), !notices.isEmpty {
+                model.tipNotices = notices
+                // Marked seen once fetched: each outcome is told once, even if the app closes before it's read.
+                try? await environment.bars.markMapTipNoticesSeen(notices.map(\.id))
+            }
         }
         // Set the camera up while the user looks at the map, so the first tap on Scan only starts the feed.
         .task {
@@ -115,6 +122,19 @@ struct MainTabView: View {
             guard let crewId = environment.reminders.openedCrew else { return }
             environment.reminders.openedCrew = nil
             model.showCrew(crewId)
+        }
+        .alert(
+            model.tipNotices.first?.title ?? "",
+            isPresented: Binding(get: { !model.tipNotices.isEmpty }, set: { if !$0, !model.tipNotices.isEmpty { model.tipNotices.removeFirst() } }),
+            presenting: model.tipNotices.first
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { notice in
+            Text(notice.message)
+        }
+        .sensoryFeedback(trigger: model.tipNotices.first?.id) { _, _ in
+            guard let notice = model.tipNotices.first else { return nil }
+            return notice.outcome == .confirmed ? Haptics.success : .warning
         }
         .sheet(isPresented: $session.isInviteSheetPresented, onDismiss: { session.savePendingInvite(nil) }) {
             if let code = session.pendingInviteCode {

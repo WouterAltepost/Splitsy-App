@@ -7,6 +7,8 @@ import { MONTHLY_REPORT_CHECK_CAP_USD, REPORT_CHECK_RESERVE_USD, REPORT_CHECKS_E
 
 export interface ReportedBarRow {
   bar_id: string;
+  /** report: users say it doesn't pour stout. suggestion: a user suggested it for the map (feedback round 6). */
+  kind?: "report" | "suggestion";
   name: string;
   address: string | null;
   lat: number;
@@ -53,14 +55,24 @@ export const CHECK_TOOL = {
   },
 };
 
-export const CHECK_SYSTEM_PROMPT = `You check one bar on a map of bars that pour Guinness on draught. Users of the app reported that this bar doesn't serve it.
+export const CHECK_SYSTEM_PROMPT = `You check one bar for a map of bars that pour Guinness on draught. Either users reported that a bar on the map doesn't serve it, or a user suggested a new bar for the map. The prompt says which.
 
 Use web search to find out: the bar's own website and drinks menu, tap lists, recent reviews and photos, local guides. Bottles or cans don't count; draught does. Check that the bar is still open, and be careful with bars that share a name with a bar elsewhere: match the address or the town.
 
-You have at most three web searches. Then call report_check exactly once. Say unclear rather than guessing; a founder makes the final call with your note in front of them.`;
+You have at most three web searches. Then call report_check exactly once. Say unclear rather than guessing. For a suggestion, serves_stout with high or medium confidence puts the bar on the map straight away, so only say that with real evidence; anything else goes to a founder with your note.`;
 
 /** The prompt for one reported bar. */
 export function checkPrompt(bar: ReportedBarRow): string {
+  if (bar.kind === "suggestion") {
+    return [
+      "A user suggested this bar for the map.",
+      `Bar: ${bar.name}`,
+      `Address: ${bar.address ?? "unknown"}`,
+      `Location: ${bar.lat.toFixed(5)}, ${bar.lng.toFixed(5)}${bar.city ? ` (${bar.city}${bar.country ? `, ${bar.country}` : ""})` : bar.country ? ` (${bar.country})` : ""}`,
+      "",
+      "Is this a real bar that's open, and does it pour Guinness on draught? Research, then call report_check.",
+    ].join("\n");
+  }
   const lines = [
     `Bar: ${bar.name}`,
     `Address: ${bar.address ?? "unknown"}`,

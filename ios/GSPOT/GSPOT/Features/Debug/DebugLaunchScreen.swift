@@ -16,6 +16,8 @@ import SwiftUI
 /// `mapImporting` (a new area: "Looking for stout bars here…", then bars arrive), `mapOutside` (outside Europe), `mapFilters` (the filter sheet), `mapFiltered` (two filters on).
 /// Feedback round 5: `userProfile` (someone you follow), `userProfileLocked` (someone you don't), `userProfileRequested`,
 /// `findPeople` (searching "ie"), `followRequests`, `followers`, `barReport` (the bar sheet's report question).
+/// Feedback round 6: `barsSplitAt` (the panel behind the profile's "Bars split at" tile), `tipNotice` (how a bar tip
+/// turned out, over the map), `suggestBar` (your pending suggestion's sheet).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
@@ -31,6 +33,7 @@ enum DebugLaunchScreen: String {
     case profileInsights, settings, editProfile, about, deleteAccount, houseRules, mapClustered
     case mapImporting, mapOutside, mapFilters, mapFiltered
     case userProfile, userProfileLocked, userProfileRequested, findPeople, followRequests, followers, barReport
+    case barsSplitAt, tipNotice, suggestBar
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -139,6 +142,31 @@ private struct DebugLaunchScreenHost: View {
                 )
                 .peopleDestinations(me: Profile.sample.id, scanZoom: scanZoom, environment: mock)
             }
+        case .tipNotice:
+            MainTabView(profile: .sample, initialTab: .map)
+                .environment(AppEnvironment.mock(
+                    auth: MockAuthService(session: AuthSession(userId: Profile.sample.id, email: "wouter@example.com")),
+                    profiles: MockProfileService(profiles: [.sample]),
+                    bars: {
+                        let bars = MockBarService()
+                        bars.tipNotices = Array(MapTipNotice.samples.reversed())
+                        return bars
+                    }()
+                ))
+        case .suggestBar:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    BarDetailSheet(model: {
+                        var bar = Bar.samples[2]
+                        bar.pendingReview = true
+                        return BarDetailModel(bar: bar, barService: MockBarService())
+                    }())
+                }
+        case .barsSplitAt:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    BarsSplitAtSheet(model: ProfileInsightsModel(profiles: mock.profiles, userId: Profile.sample.id))
+                }
         case .findPeople:
             NavigationStack { FindPeopleView(social: mock.social, initialQuery: "ie") }
         case .followRequests:

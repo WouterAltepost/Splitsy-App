@@ -76,7 +76,7 @@ struct ProfileView: View {
             if stats == nil { stats = ProfileStatsModel(profiles: environment.profiles, userId: profile.id) }
             if insights == nil { insights = ProfileInsightsModel(profiles: environment.profiles, userId: profile.id) }
             if history == nil { history = ScanHistoryModel(service: environment.scans, userId: profile.id) }
-            if badges == nil { badges = BadgesModel(profiles: environment.profiles, store: environment.store, userId: profile.id) }
+            if badges == nil { badges = BadgesModel(profiles: environment.profiles, bars: environment.bars, store: environment.store, userId: profile.id) }
         }
         .sheet(item: Binding(get: { badges?.unlocked }, set: { if $0 == nil { badges?.unlockDismissed() } })) { kind in
             BadgeUnlockedSheet(kind: kind) { badges?.unlockDismissed() }

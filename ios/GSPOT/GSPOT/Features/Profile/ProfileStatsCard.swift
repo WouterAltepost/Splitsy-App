@@ -9,8 +9,8 @@ final class ProfileStatsModel {
     }
 
     private(set) var state: State = .loading
-    private let profiles: any ProfileService
-    private let userId: UUID
+    let profiles: any ProfileService
+    let userId: UUID
 
     init(profiles: any ProfileService, userId: UUID) {
         self.profiles = profiles
@@ -36,6 +36,8 @@ struct ProfileStatsCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// "Bars split at" opens the bars on a map and in a list (feedback round 6).
+    @State private var isBarsPresented = false
 
     private var columns: [GridItem] {
         let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
@@ -97,8 +99,78 @@ struct ProfileStatsCard: View {
                     isHighlighted: stats.bestScore == 100
                 )
                 StatTile(value: "\(stats.perfectCount)", label: "Perfect splits", isHighlighted: stats.perfectCount > 0)
-                StatTile(value: "\(stats.barCount)", label: stats.barCount == 1 ? "Bar split at" : "Bars split at", isHighlighted: false)
+                if stats.barCount > 0 {
+                    Button { isBarsPresented = true } label: {
+                        StatTile(
+                            value: "\(stats.barCount)", label: stats.barCount == 1 ? "Bar split at" : "Bars split at",
+                            isHighlighted: false, showsDisclosure: true
+                        )
+                    }
+                    .buttonStyle(PressableTileStyle())
+                    .accessibilityHint("Shows the bars on a map and in a list")
+                } else {
+                    StatTile(value: "0", label: "Bars split at", isHighlighted: false)
+                }
             }
+            .sheet(isPresented: $isBarsPresented) {
+                BarsSplitAtSheet(model: ProfileInsightsModel(profiles: model.profiles, userId: model.userId))
+                    .environment(\.profileSubject, subject)
+            }
+    }
+}
+
+/// A tile that's a button: shrinks a little while pressed.
+private struct PressableTileStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed && reduceMotion ? 0.8 : 1)
+            .animation(Motion.quick, value: configuration.isPressed)
+            .sensoryFeedback(Haptics.selection, trigger: configuration.isPressed) { _, pressed in pressed }
+    }
+}
+
+/// Every bar someone split at: a map that fits them all (zoom and pan, tap a row to fly to it) and the list.
+struct BarsSplitAtSheet: View {
+    @State var model: ProfileInsightsModel
+    @Environment(\.profileSubject) private var subject
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Group {
+                    switch model.state {
+                    case .loading:
+                        VStack(spacing: Spacing.s) {
+                            SkeletonBlock(height: 300, cornerRadius: Radius.card)
+                            ForEach(0..<3, id: \.self) { _ in SkeletonBlock(height: 52, cornerRadius: Radius.chip) }
+                        }
+                        .accessibilityElement()
+                        .accessibilityLabel("Loading bars")
+                    case .failed(let message):
+                        ErrorBanner(message: message) { await model.load() }
+                    case .loaded(let insights):
+                        YourBarsCard(bars: insights.bars, mapHeight: 300, isMapInteractive: true, showsHeader: false)
+                    }
+                }
+                .padding(.horizontal, Spacing.screen)
+                .padding(.vertical, Spacing.m)
+            }
+            .screenBackground()
+            .navigationTitle(subject.isMe ? "Bars you split at" : "\(subject.possessive) bars")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .task { await model.load() }
+        .presentationDetents([.large])
+        .presentationBackground(Color.surfaceRaised)
     }
 }
 
@@ -107,6 +179,8 @@ private struct StatTile: View {
     let label: String
     /// Gold for achievements: a perfect personal best, or any perfect splits.
     let isHighlighted: Bool
+    /// A chevron: the tile opens something.
+    var showsDisclosure = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -118,10 +192,18 @@ private struct StatTile: View {
                 .contentTransition(reduceMotion ? .opacity : .numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text(label)
-                .textStyle(.caption)
-                .foregroundStyle(.foamMuted)
-                .textCase(.uppercase)
+            HStack(spacing: Spacing.xxs) {
+                Text(label)
+                    .textStyle(.caption)
+                    .foregroundStyle(.foamMuted)
+                    .textCase(.uppercase)
+                if showsDisclosure {
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.foamMuted)
+                }
+            }
         }
         .accessibilityElement()
         .accessibilityLabel("\(label): \(value == "–" ? "none yet" : value)")

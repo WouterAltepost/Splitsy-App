@@ -10,6 +10,20 @@ nonisolated enum BadgeKind: String, CaseIterable, Sendable {
     case hatTrick = "hat_trick"
     case fiveBars = "five_bars"
     case crowned
+    // Feedback round 6: where and when you split, and how well, never how many pints.
+    case abroad
+    case stPatricks = "st_patricks"
+    case sundaySession = "sunday_session"
+    case explorer
+    case clean25 = "clean_25"
+    case clean50 = "clean_50"
+    case clean100 = "clean_100"
+    case roundWinner = "round_winner"
+    case dynasty
+    // Map tips: suggested bars and reports that were confirmed.
+    case scout
+    case pathfinder
+    case cartographer
 
     var title: String {
         switch self {
@@ -18,6 +32,18 @@ nonisolated enum BadgeKind: String, CaseIterable, Sendable {
         case .hatTrick: "Hat-trick"
         case .fiveBars: "Five bars"
         case .crowned: "Crowned"
+        case .abroad: "Abroad"
+        case .stPatricks: "St. Patrick's"
+        case .sundaySession: "Sunday Session"
+        case .explorer: "Explorer"
+        case .clean25: "Clean 25"
+        case .clean50: "Clean 50"
+        case .clean100: "Clean 100"
+        case .roundWinner: "Round Winner"
+        case .dynasty: "Dynasty"
+        case .scout: "Scout"
+        case .pathfinder: "Pathfinder"
+        case .cartographer: "Cartographer"
         }
     }
 
@@ -29,6 +55,18 @@ nonisolated enum BadgeKind: String, CaseIterable, Sendable {
         case .hatTrick: "Three splits of 85 or more in a row."
         case .fiveBars: "A split of 65 or more at five different bars."
         case .crowned: "Hold the crown at a bar: its best split ever."
+        case .abroad: "Split a G at a bar in a second country."
+        case .stPatricks: "Split a G on St. Patrick's Day, 17 March."
+        case .sundaySession: "Split a G on a Sunday."
+        case .explorer: "Split a G at ten different bars."
+        case .clean25: "25 splits of 85 or more."
+        case .clean50: "50 splits of 85 or more."
+        case .clean100: "100 splits of 85 or more."
+        case .roundWinner: "Win a crew round."
+        case .dynasty: "Win three crew rounds."
+        case .scout: "A bar you suggested or reported checks out."
+        case .pathfinder: "Five of your bar tips check out."
+        case .cartographer: "Ten of your bar tips check out."
         }
     }
 
@@ -39,6 +77,18 @@ nonisolated enum BadgeKind: String, CaseIterable, Sendable {
         case .hatTrick: "flame.fill"
         case .fiveBars: "map.fill"
         case .crowned: "crown.fill"
+        case .abroad: "airplane"
+        case .stPatricks: "leaf.fill"
+        case .sundaySession: "sun.max.fill"
+        case .explorer: "map.circle.fill"
+        case .clean25: "25.circle.fill"
+        case .clean50: "50.circle.fill"
+        case .clean100: "rosette"
+        case .roundWinner: "trophy.fill"
+        case .dynasty: "trophy.circle.fill"
+        case .scout: "binoculars.fill"
+        case .pathfinder: "signpost.right.fill"
+        case .cartographer: "globe.europe.africa.fill"
         }
     }
 }

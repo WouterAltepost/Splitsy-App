@@ -106,7 +106,7 @@ struct AddBarSheet: View {
         NavigationStack {
             content
                 .screenBackground()
-                .navigationTitle("Add a bar")
+                .navigationTitle("Suggest a bar")
                 .navigationBarTitleDisplayMode(.inline)
                 .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Bar or pub name")
                 .searchFocused($isSearchFocused)
@@ -140,7 +140,7 @@ struct AddBarSheet: View {
             EmptyState(
                 systemImage: "magnifyingglass",
                 title: "Find a bar",
-                message: "Search for a bar or pub near the map area that pours stout."
+                message: "Search for a bar or pub near the map area that pours stout. We check every suggestion before it goes on the map for everyone. Until then only you see it, and your splits there count once it's approved."
             )
         case .searching:
             VStack(spacing: Spacing.xs) {

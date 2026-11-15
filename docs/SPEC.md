@@ -93,7 +93,12 @@ The app is **dark mode only** for the MVP.
 
 **Add a bar** (+ button):
 - A search sheet using `MKLocalSearch` (text query plus current region), filtered to nightlife, restaurant and brewery points of interest.
-- The user picks a result and RPC `add_bar` inserts it as unconfirmed.
+- The user picks a result and RPC `add_bar` inserts it as a **suggestion** (feedback round 6, 15 Nov 2026; the + button and sheet now say "Suggest a bar"):
+  - The bar is created with `pending_review = true`. Only the suggester sees it: a dashed pin with a gold clock, and "Your suggestion · being checked" on its sheet. They can pick it in the scanner. Those splits are stored with `at_bar = false` and count (at_bar set from the stored distance) once it's approved.
+  - Claude checks it through the report-check queue (kind `suggestion`, the same $3/month cap). "Serves stout" with high or medium confidence approves it at once; anything else waits for a founder (`bar_reports.ts suggestions | approve | reject`).
+  - Approved: public and confirmed. If someone else's suggestion of the same bar was approved first, the splits move to that bar. Rejected: the bar is deleted and its splits become "not at a bar".
+  - 5 suggestions a day. Apple Maps' country code is stored on the bar (`bars.country`, else the imported cell's) for the Abroad badge.
+- **Map tips** (suggestions and "doesn't serve stout" reports, decided): confirmed tips earn the Scout badges (1, 5, 10) and show as "N bar tips checked out" on the profile; rejected ones are strikes, with an in-app warning ("1 of 3 … repeated false tips can lead to your account being removed"). 3 strikes within 90 days pause suggesting and reporting for 30 days and list the person for the founders (`bar_reports.ts offenders`). Removing an account stays a manual founder decision. Each outcome is shown once, as an alert when the app opens.
 - Dedupe: the server rejects a new bar within 30 m of an existing bar with the same case-insensitive name, and returns the existing bar instead.
 
 **Confirmation:** a bar becomes confirmed automatically on its first scored scan with `at_bar = true`. On 2 Nov 2026 Wouter checked every bar then on the map by hand, and all of them were confirmed (migration `20261102120000_confirm_all_bars.sql`). On 12 Nov 2026 Wouter had every bar on the map confirmed again (1,632 more, migration `20261112150000_confirm_all_bars_again.sql`). Since then, imported bars (any bar with an OSM ref) are confirmed when they're inserted, by trigger `bars_confirm_imported` (migration `20261112170000_confirm_imported_bars.sql`). Bars added with "+ Add a bar" still start unconfirmed until their first scored scan at the bar.
@@ -262,7 +267,7 @@ Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody 
 - The ⋯ menu: **Remove follower**, **Report** (spam, offensive, impersonation, something else; stored for the founders) and **Block** (both follows end, they can't find or follow you, they aren't told; crews you share are unaffected).
 - No push notifications yet: requests show as the chip and the tab badge.
 
-**Stats** (feedback round 2):
+**Stats** (feedback round 2; since round 6 the "Bars split at" tile opens a panel with a pan-and-zoom map of those bars, fitted to all of them, and the list):
 - average over **all** scored splits
 - personal best
 - number of perfect splits
@@ -322,6 +327,15 @@ Everything rewards the **quality** of a split, never the number of pints, and th
 | Hat-trick | three splits of 85 or more in a row |
 | Five bars | a split of 65 or more at five different bars |
 | Crowned | holding at least one bar crown right now (can be lost) |
+| Abroad | a split at a bar in a second country (feedback round 6) |
+| St. Patrick's | a split on 17 March, local time |
+| Sunday Session | a split on a Sunday, local time, any hour |
+| Explorer | splits at 10 different bars |
+| Clean 25 / 50 / 100 | 25, 50 and 100 splits of 85 or more |
+| Round Winner / Dynasty | win 1 and 3 crew rounds (most points among the crew's members; not the open-ended leaderboard) |
+| Scout / Pathfinder / Cartographer | 1, 5 and 10 bar tips (suggestions or reports) that checked out |
+
+Feedback round 6 dropped badges that reward drinking more (several bars in one evening, Sunday 9–12, plain pint counts, points totals in a round): Wouter chose the quality-safe set, for the house rule and App Store guideline 1.4.3.
 
 A newly earned badge gets an unlock sheet (medal, foam burst, success haptic) once per device.
 

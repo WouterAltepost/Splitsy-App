@@ -475,7 +475,11 @@ final class MapModel {
         let bar = result.bar
         barsById[bar.id] = bar
         switch result {
+        case .added(let added) where added.isPending:
+            show(Toast(message: "Suggested. We'll check it soon", systemImage: "clock.fill"))
         case .added: show(Toast(message: "Added to the map", systemImage: "checkmark.circle.fill"))
+        case .alreadyOnMap(let existing) where existing.isPending:
+            show(Toast(message: "You already suggested it", systemImage: "clock.fill"))
         case .alreadyOnMap: show(Toast(message: "Already on the map", systemImage: "mappin.circle.fill"))
         }
         focus(on: bar)
@@ -594,7 +598,7 @@ struct MapScreen: View {
                 switch item {
                 case .bar(let bar):
                     Annotation(bar.name, coordinate: bar.coordinate, anchor: .bottom) {
-                        BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id, rating: bar.badgeRating, crown: model.crowns[bar.id])
+                        BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id, rating: bar.badgeRating, crown: model.crowns[bar.id], isPending: bar.isPending)
                     }
                     .tag(bar.id)
                 case .cluster(let cluster):
@@ -672,9 +676,9 @@ struct MapScreen: View {
             } else if model.filtersHideEverything {
                 Chip("No matching bars here. Clear filters", systemImage: "xmark", style: .glass, action: model.clearFilters)
             } else if model.isVisibleAreaEmpty && model.cellState == .outside {
-                Chip("Europe only for now. Add a bar here", systemImage: "plus", style: .glass, action: model.showAddBar)
+                Chip("Europe only for now. Suggest a bar here", systemImage: "plus", style: .glass, action: model.showAddBar)
             } else if model.isVisibleAreaEmpty {
-                Chip("No bars here yet. Add one", systemImage: "plus", style: .glass, action: model.showAddBar)
+                Chip("No bars here yet. Suggest one", systemImage: "plus", style: .glass, action: model.showAddBar)
             }
         }
         .transition(Motion.transition(reduceMotion, .move(edge: .top).combined(with: .opacity)))
@@ -696,7 +700,7 @@ struct MapScreen: View {
                     withAnimation(Motion.respecting(reduceMotion, Motion.standard)) { model.recenter() }
                 }
                     .disabled(model.permission != .allowed)
-                MapGlassButton(systemImage: "plus", accessibilityLabel: "Add a bar", action: model.showAddBar)
+                MapGlassButton(systemImage: "plus", accessibilityLabel: "Suggest a bar", action: model.showAddBar)
             }
         }
         .padding(.trailing, Spacing.screen)

@@ -250,9 +250,10 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 - Haversine distance in metres, nearest first.
 - `radius_m` is clamped to 1–50000 and `max_results` to 1–50.
 
-#### `add_bar(name text, address text|null, lat, lng) → bars` (one object)
+#### `add_bar(name text, address text|null, lat, lng, country text default null) → bars` (one object)
 
-- Inserts an unconfirmed bar.
+- Feedback round 6: inserts a **suggestion** (`pending_review = true`, status `unconfirmed`), visible only to its creator (bars select policy), queues Claude's check (`bar_report_checks.kind = 'suggestion'`) and wakes `import-bars`. `country` (ISO 3166-1 alpha-2, from Apple Maps) is optional; trigger `bars_fill_country` falls back to the imported cell's. Also errors `tips_locked` (3 strikes) and `rate_limited` (5 a day). Dedupe also matches your own pending suggestion, never someone else's.
+- Old 4-argument calls still work.
 - **Dedupe:** if a bar with the same name (case-insensitive, whitespace collapsed) exists within **30 m**, that bar is returned instead and nothing is inserted.
 - The response doesn't say whether it was a duplicate. The app calls `nearest_bars(lat, lng, 30, 50)` first: if the returned bar was already in that list, it shows "Already on the map" (`LiveBarService.addBar`).
 - Errors: `profile_required`, `invalid_bar_name` (1–120), `invalid_coordinates`.
@@ -403,6 +404,13 @@ Who sees whose splits is one helper, `can_view_profile(viewer, owner)`: yourself
 
 #### `report_bar(bar_id uuid, note text default null)`
 - One open report per person per bar (a repeat is ignored), 10 a day (`rate_limited`), `not_found` for an unknown bar. Queues Claude's check (`bar_report_checks`, one per bar; a done check is reused for 90 days) and wakes `import-bars` with `review_reports`.
+
+**Map tips (feedback round 6).** `map_tips(user_id, kind 'suggestion'|'report', bar_id, bar_name, outcome 'confirmed'|'rejected', decided_at, seen_at)`, no client access.
+- `my_map_tip_notices() → [{ id, kind, bar_name, outcome, decided_at, strikes, locked_until }]`: unseen outcomes, oldest first, 20 at most. `mark_map_tip_notices_seen(ids uuid[])`.
+- `map_tip_summary(user_id) → [{ confirmed, strikes, locked_until }]` (one row): strikes and lock only on your own row; `not_allowed` for profiles you may not see.
+- Service role only: `approve_suggested_bar(bar_id)` (public + confirmed, waiting splits within 150 m get `at_bar`, a confirmed tip; merges into an already approved twin within 30 m), `reject_suggested_bar(bar_id)` (a strike, bar deleted), `open_bar_suggestions()`, `map_tip_offenders()`. `finish_bar_report_check` approves a suggestion itself on `serves_stout` with high or medium confidence. `remove_reported_bar` gives open reporters a confirmed tip, `keep_reported_bar` a strike. `report_bar` refuses pending bars and raises `tips_locked`.
+- `profile_badges` adds `abroad`, `st_patricks`, `sunday_session`, `explorer`, `clean_25`, `clean_50`, `clean_100`, `round_winner`, `dynasty`, `scout`, `pathfinder`, `cartographer`.
+- `score-scan`: a pending bar is `unknown_bar` for anyone but its suggester, and the suggester's split there gets `at_bar = false` until approval.
 
 Service role only: `claim_bar_report_check`, `finish_bar_report_check`, `open_bar_reports` (one row per reported bar with the verdict and its split count), `remove_reported_bar(bar_id) → [photo_path]` (deletes the bar and its scans, marks the candidate `no`, closes the reports; the caller deletes the returned photos from storage), `keep_reported_bar(bar_id)`. Founder tool: `supabase/scripts/bar_reports.ts`.
 
