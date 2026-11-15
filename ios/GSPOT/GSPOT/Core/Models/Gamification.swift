@@ -54,7 +54,7 @@ nonisolated enum BadgeKind: String, CaseIterable, Sendable {
         case .perfectSplit: "Nail a perfect 100."
         case .hatTrick: "Three splits of 85 or more in a row."
         case .fiveBars: "A split of 65 or more at five different bars."
-        case .crowned: "Hold the crown at a bar: its best split ever."
+        case .crowned: "Hold the crown at a bar: the best split there in one of your crews."
         case .abroad: "Split a G at a bar in a second country."
         case .stPatricks: "Split a G on St. Patrick's Day, 17 March."
         case .sundaySession: "Split a G on a Sunday."
@@ -124,7 +124,7 @@ nonisolated struct CrownPin: Decodable, Hashable, Sendable {
     }
 }
 
-/// `bar_crown`: who holds a bar's crown. The holder is only named for yourself and crew mates.
+/// `bar_crown`: who holds a bar's crown within your crews: you or a crew mate (since 15 Nov 2026, always named).
 nonisolated struct BarCrown: Decodable, Hashable, Sendable {
     let score: Int
     let heldSince: Date

@@ -354,11 +354,12 @@ One row per **current** group member, including members without counted scans. O
 
 #### `my_crown_pins() → [{ bar_id, holder_id, is_me, avatar_color, score }]`
 
-- Bars whose crown (best scored at-bar split ever; ties: earliest) is held by you or a crew mate.
+- Crew crowns (15 Nov 2026, migration `20261115230000_crew_crowns.sql`): within each crew of 2+ members, a bar's crown is the best scored at-bar split by a current member (ties: earliest). One row per bar across your crews: yours if you hold it in any crew, otherwise the best crew mate's (score, then earliest).
 
 #### `bar_crown(for_bar uuid) → [{ score, held_since, is_me, holder_id, display_name, avatar_color }]` (0 or 1 row)
 
-- `holder_id`, `display_name` and `avatar_color` are null unless the holder is you or a crew mate.
+- Same crown as `my_crown_pins` for one bar, so the holder is always you or a crew mate and always named. No row when nobody in your crews has scored there, or you have no crew mates. (Before 15 Nov 2026 the crown was global and a stranger's showed only the score.)
+- Internal helpers (not callable by clients): `crew_crown_holders()` per crew and bar, `crowns_for_viewer(uuid)`, and `bar_crown_holders()`, which now returns every (bar, user) crown held in any crew and feeds the `crowned` badge and `profile_bars.holds_crown`.
 
 #### `duels` table
 

@@ -804,9 +804,7 @@ final class MockBarService: BarService {
                 displayName: pin.isMe ? Profile.sample.displayName : nil, avatarColor: pin.avatarColor
             )
         }
-        return barId == Bar.samples.last?.id ? nil : BarCrown(
-            score: 93, heldSince: .now.addingTimeInterval(-86_400 * 9), isMe: false, holderId: nil, displayName: nil, avatarColor: nil
-        )
+        return nil
     }
 
     func setFeature(_ feature: BarFeature, of barId: UUID, to value: Bool?) async throws(BarServiceError) -> Bar {

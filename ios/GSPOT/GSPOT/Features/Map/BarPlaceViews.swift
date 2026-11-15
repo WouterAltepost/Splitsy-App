@@ -250,7 +250,8 @@ struct BarFeaturesCard: View {
     .preferredColorScheme(.dark)
 }
 
-/// The bar's crown: the best split ever scored here. Named for you and crew mates; otherwise just the score to beat.
+/// The bar's crown within your crews (15 Nov 2026): the best split here by you or a crew mate. Strangers' splits
+/// don't count. Yours when you hold it in any of your crews, otherwise the best crew mate's.
 struct BarCrownCard: View {
     let state: BarDetailModel.CrownState
 
@@ -263,12 +264,12 @@ struct BarCrownCard: View {
         case .none:
             row(
                 tint: .foamFaint,
-                title: "No crown yet",
-                detail: "The first scored split here takes it."
+                title: "No crown in your crews yet",
+                detail: "The best split here among you and your crew mates takes it."
             )
         case .loaded(let crown):
             if crown.isMe {
-                row(tint: .gold, title: "You hold the crown · \(crown.score)", detail: "Your split is the best ever scored here.")
+                row(tint: .gold, title: "You hold the crown · \(crown.score)", detail: "Your split is the best in your crew here.")
             } else if let name = crown.displayName {
                 row(
                     tint: crown.avatarColor?.color ?? .foam,
@@ -279,7 +280,7 @@ struct BarCrownCard: View {
                 row(
                     tint: .foamMuted,
                     title: "Crown: \(crown.score) to beat",
-                    detail: crown.score == 100 ? "Held with a perfect 100." : "Held by a player outside your crews. Beat it to take it."
+                    detail: crown.score == 100 ? "Held with a perfect 100." : "Held in one of your crews. Beat it to take it."
                 )
             }
         }

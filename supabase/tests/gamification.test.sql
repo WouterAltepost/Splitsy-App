@@ -1,7 +1,7 @@
--- Gamification (feedback round 1): skill level, badges, bar crowns and duels.
+-- Gamification (feedback round 1): skill level, badges, bar crowns (per crew since 15 Nov 2026) and duels.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(18);
 
 insert into auth.users (id, email) values
   ('a0000000-0000-0000-0000-00000000000a', 'alice@test.local'),
@@ -64,8 +64,8 @@ select throws_ok(
 -- Crowns
 select results_eq(
   $$select score, is_me, holder_id, display_name from public.bar_crown('ba000000-0000-0000-0000-00000000000a')$$,
-  $$values (95, false, null::uuid, null::text)$$,
-  'A stranger''s crown shows only the score to beat'
+  $$values (90, true, 'a0000000-0000-0000-0000-00000000000a'::uuid, 'Alice')$$,
+  'Crew crowns: a stranger''s better split (Carol''s 95) doesn''t count, Alice''s 90 holds it in her crew'
 );
 select results_eq(
   $$select score, holder_id, display_name from public.bar_crown('ba000000-0000-0000-0000-00000000000b')$$,
@@ -74,9 +74,25 @@ select results_eq(
 );
 select results_eq(
   $$select bar_id, is_me from public.my_crown_pins() order by bar_id$$,
-  $$values ('ba000000-0000-0000-0000-00000000000b'::uuid, false), ('ba000000-0000-0000-0000-00000000000c'::uuid, true)$$,
-  'Map pins show crowns held by me and crew mates, not strangers'
+  $$values ('ba000000-0000-0000-0000-00000000000a'::uuid, true),
+           ('ba000000-0000-0000-0000-00000000000b'::uuid, false),
+           ('ba000000-0000-0000-0000-00000000000c'::uuid, true)$$,
+  'Map pins show the crowns in my crews, held by me or a crew mate'
 );
+
+-- Carol has no crew: no crowns to see, and her 95 holds none.
+set local request.jwt.claims to '{"sub":"c0000000-0000-0000-0000-00000000000c","role":"authenticated"}';
+select is_empty(
+  $$select * from public.bar_crown('ba000000-0000-0000-0000-00000000000a')$$,
+  'Without crew mates there is no crown to play for'
+);
+reset role;
+select is(
+  (select count(*)::int from public.bar_crown_holders() where user_id = 'c0000000-0000-0000-0000-00000000000c'),
+  0, 'A player without a crew holds no crowns'
+);
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"a0000000-0000-0000-0000-00000000000a","role":"authenticated"}';
 
 -- Duels
 select set_config('test.duel', (public.create_duel('d1000000-0000-0000-0000-000000000001',

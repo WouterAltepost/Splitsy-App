@@ -42,10 +42,10 @@ final class BarDetailModel {
     /// Set to open Apple Maps' place card in the app.
     var placeCard: MKMapItem?
 
-    // The bar's crown: its best split ever.
+    // The bar's crown within your crews.
     enum CrownState: Equatable {
         case loading
-        /// Nobody has scored here yet.
+        /// Nobody in your crews has scored here yet (or you have no crew mates).
         case none
         case loaded(BarCrown)
         case failed

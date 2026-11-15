@@ -326,7 +326,7 @@ Everything rewards the **quality** of a split, never the number of pints, and th
 | Perfect split | a perfect 100 |
 | Hat-trick | three splits of 85 or more in a row |
 | Five bars | a split of 65 or more at five different bars |
-| Crowned | holding at least one bar crown right now (can be lost) |
+| Crowned | holding at least one bar crown in one of your crews right now (can be lost) |
 | Abroad | a split at a bar in a second country (feedback round 6) |
 | St. Patrick's | a split on 17 March, local time |
 | Sunday Session | a split on a Sunday, local time, any hour |
@@ -339,7 +339,7 @@ Feedback round 6 dropped badges that reward drinking more (several bars in one e
 
 A newly earned badge gets an unlock sheet (medal, foam burst, success haptic) once per device.
 
-**Bar crowns:** the best scored split ever at a bar (at the bar) holds its crown; on a tie the earliest keeps it. Map pins show a crown when you (gold) or a crew mate (their colour) holds it. The bar sheet shows the crown: your own, a crew mate's by name, or for anyone else only the score to beat (profiles stay private outside crews).
+**Bar crowns (per crew since 15 Nov 2026):** each crew has its own crowns. Within a crew, a bar's crown goes to the best scored split at that bar (at the bar) by a current member; on a tie the earliest keeps it. Splits by people outside the crew don't count, so a crown stays winnable however many users the app has. A crew needs at least two members to play for crowns. In several crews, the same bar can have a different holder per crew: the map pin and the bar sheet show your own crown if you hold it in any of your crews, otherwise the best crew mate's (pin in their colour, sheet by name). Without one: "No crown in your crews yet". "Crowned" and "Your bars" mean holding the crown in at least one of your crews. Leaving a crew drops you from its crowns.
 
 **Duels** (crew page): any member challenges another for 24 hours or 7 days. The opponent accepts (the clock starts then) or declines; an unanswered challenge lapses after a day, and the challenger can take it back. One open duel per pair per crew. The best single scored split at a bar inside the window wins; a tie, or nobody scoring, is a draw. The crew page lists open, running and recent (14 days) duels with both best scores.
 
