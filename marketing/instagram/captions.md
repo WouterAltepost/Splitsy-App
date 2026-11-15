@@ -187,22 +187,22 @@ Note: the bar count comes from the live map on 12 Nov 2026 (2,148 bars). "2,000+
 **Alt text**
 1. Two iPhones: the scanner finding the G on a pint, and the score screen showing 93. Title: "Skill, measured. Every split adds its score to your points. A clean 92 is worth double a sloppy 45."
 2. A sum: a sloppy split scores 45, a clean split adds 92, your points: 137, live on your crew's leaderboard. Title: "Better splits, bigger points."
-3. Five badges with their rules: Clean split (85 or more), Perfect split (a perfect 100), Hat-trick (three 85+ splits in a row), Five bars (65+ at five bars) and Crowned (hold a bar's best split ever). Title: "Earned, not handed out."
+3. Five badges with their rules: Clean split (85 or more), Perfect split (a perfect 100), Hat-trick (three 85+ splits in a row), Five bars (65+ at five bars) and Crowned (hold a bar's crown in your crew). Title: "Earned, not handed out."
 
 ---
 
 ## 08 · Hold the crown (single)
 
 **Caption**
-> Every bar has a best split ever. Hold it, and the crown on the map is yours.
+> Every bar has a best split in your crew. Hold it, and the crown on your crew's map is yours. Only your crew sees it.
 >
-> Until someone splits it better.
+> Until a mate splits it better.
 >
 > Want it more personal? Challenge a crew mate to a duel: 24 hours or a week, best single split wins.
 
 **Extra tags:** `#localpub #challenge`
 
-**Alt text:** An iPhone with the Splitsy map of Amsterdam, a gold ring around Dopey's Elixer's pin, rated 9.5 and wearing a crown. Text: "Bar crowns. Hold the crown. The best split ever at a bar wears the crown on the map. Until someone splits it better."
+**Alt text:** An iPhone with the Splitsy map of Amsterdam, a gold ring around Dopey's Elixer's pin, rated 9.5 and wearing a crown. Text: "Crew crowns. Hold the crown. Your crew's best split at a bar wears the crown on your map. Only your crew sees it. Until a mate splits it better."
 
 ---
 
