@@ -106,7 +106,7 @@ struct DestructiveButton: View {
 }
 
 /// Keeps the button's size stable while a spinner replaces the title.
-private struct LoadingLabel: View {
+struct LoadingLabel: View {
     let title: String
     let systemImage: String?
     let isLoading: Bool

@@ -12,10 +12,12 @@ struct GroupDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
     @State private var model: GroupDetailModel
     @State private var events: CrewEventsModel
     @State private var isInfoPresented = false
     @State private var isPlansPresented = false
+    @State private var isRoundSettingsPresented = false
     @State private var isPhotoPickerPresented = false
     @State private var pickedPhoto: PhotosPickerItem?
     /// Shows the crew name in the bar once the hero has scrolled away.
@@ -82,6 +84,19 @@ struct GroupDetailView: View {
                     isPlansPresented = false
                 }
             }
+            .sheet(isPresented: $isRoundSettingsPresented) {
+                if let crew = model.crew {
+                    CrewSettingsSheet(model: {
+                        let settings = CrewSettingsModel(crew: crew, current: model.competition, groups: model.groups)
+                        settings.round.length = .custom
+                        return settings
+                    }()) {
+                        isRoundSettingsPresented = false
+                        model.settingsSaved()
+                        Task { await environment.reminders.refreshRoundEnds(groups: model.groups, me: model.me) }
+                    }
+                }
+            }
             .photosPicker(isPresented: $isPhotoPickerPresented, selection: $pickedPhoto, matching: .images)
             .onChange(of: pickedPhoto) { _, item in
                 guard let item else { return }
@@ -134,7 +149,7 @@ struct GroupDetailView: View {
             .accessibilityLabel("Loading crew")
         case .failed(let message):
             VStack {
-                ErrorBanner(message: message) { Task { await model.load() } }
+                ErrorBanner(message: message) { await model.load() }
                 Spacer()
             }
             .padding(Spacing.screen)
@@ -166,6 +181,15 @@ struct GroupDetailView: View {
                 )
 
                 VStack(alignment: .leading, spacing: Spacing.l) {
+                    if model.showsRoundChoice {
+                        RoundChoiceCard(isKeeping: model.isKeepingOngoing) {
+                            isRoundSettingsPresented = true
+                        } onKeep: {
+                            Task { await model.keepOngoing() }
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+
                     if let duel = model.challengeForMe {
                         ChallengeBanner(
                             challenger: model.member(duel.challengerId),
@@ -250,6 +274,51 @@ struct GroupDetailView: View {
                 Button("Plans", systemImage: "calendar") { isPlansPresented = true }
                 Button("Crew info", systemImage: "info") { isInfoPresented = true }
             }
+        }
+    }
+}
+
+/// For the owner, once a custom round has ended: the leaderboard went on without an end; pick new dates or keep it.
+private struct RoundChoiceCard: View {
+    let isKeeping: Bool
+    let onNewDates: () -> Void
+    let onKeep: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(alignment: .top, spacing: Spacing.s) {
+                Image(systemName: "flag.checkered")
+                    .font(.title3)
+                    .foregroundStyle(.gold)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    Text("Your custom round is over")
+                        .textStyle(.headline)
+                        .foregroundStyle(.foam)
+                    Text("The winner is crowned and the leaderboard now runs without an end. Set new dates, or keep it going.")
+                        .textStyle(.callout)
+                        .foregroundStyle(.foamMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: Spacing.xs) {
+                Button(action: onNewDates) {
+                    Text("Set new dates").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(FilledButtonStyle(fill: .foam, foreground: .stout))
+                Button(action: onKeep) {
+                    LoadingLabel(title: "Keep ongoing", systemImage: nil, isLoading: isKeeping, tint: .foam)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(FilledButtonStyle(fill: .surfaceRaised, foreground: .foam))
+                .allowsHitTesting(!isKeeping)
+            }
+        }
+        .padding(Spacing.m)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(Color.gold.opacity(0.4), lineWidth: 1)
         }
     }
 }
@@ -360,7 +429,7 @@ struct PastCompetitionRow: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(past.competition.title)
+                Text(past.competition.isOngoing ? "Ongoing leaderboard" : past.competition.title)
                     .textStyle(.headline)
                     .foregroundStyle(.foam)
                     .lineLimit(2)

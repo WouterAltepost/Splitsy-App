@@ -16,6 +16,8 @@ final class EventDetailModel {
     private(set) var event: CrewEvent?
     private(set) var crew: Crew?
     private(set) var isWorking = false
+    /// What the busy pill says while `isWorking`.
+    private(set) var workingLabel = "Working…"
     /// Set after deleting, so the view pops.
     private(set) var didDelete = false
     var form: EventFormRequest?
@@ -145,6 +147,7 @@ final class EventDetailModel {
     }
 
     func cancel() async {
+        workingLabel = "Cancelling plan…"
         isWorking = true
         defer { isWorking = false }
         do {
@@ -156,6 +159,7 @@ final class EventDetailModel {
     }
 
     func delete() async {
+        workingLabel = "Deleting plan…"
         isWorking = true
         defer { isWorking = false }
         do {
@@ -214,6 +218,7 @@ struct EventDetailView: View {
             .navigationTitle(model.event?.title ?? "Plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
+            .busyOverlay(model.isWorking, label: model.workingLabel)
             .task { await model.load() }
             .task { await model.followLive() }
             .refreshable { await model.refresh(showsErrors: true) }
@@ -263,7 +268,7 @@ struct EventDetailView: View {
             .accessibilityLabel("Loading plan")
         case .failed(let message):
             VStack {
-                ErrorBanner(message: message) { Task { await model.load() } }
+                ErrorBanner(message: message) { await model.load() }
                 Spacer()
             }
             .padding(Spacing.screen)

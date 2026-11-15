@@ -271,6 +271,40 @@ final class BarDetailModel {
 
 /// Name, address and status of a bar, a street-level photo, its features (terrace, football, food, live music), the crew's best splits there,
 /// Directions and Plan here.
+/// The heart that saves a bar to your favourites. Fills and pops when on.
+struct FavoriteButton: View {
+    let barId: UUID
+    let favorites: BarFavorites
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isFavorite = favorites.contains(barId)
+        Button {
+            Task { await favorites.toggle(barId) }
+        } label: {
+            Image(systemName: isFavorite ? "heart.fill" : "heart")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.foam)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: reduceMotion ? false : isFavorite)
+                .frame(width: Spacing.minTouchTarget, height: Spacing.minTouchTarget)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .sensoryFeedback(Haptics.selection, trigger: isFavorite)
+        .accessibilityLabel(isFavorite ? "Remove from favourites" : "Add to favourites")
+        .alert("Couldn't save that", isPresented: Binding(
+            get: { favorites.errorMessage != nil }, set: { if !$0 { favorites.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(favorites.errorMessage ?? "")
+        }
+    }
+}
+
 struct BarDetailSheet: View {
     @State private var model: BarDetailModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -343,6 +377,7 @@ struct BarDetailSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .task { await model.load() }
+        .task { if !environment.favorites.hasLoaded { await environment.favorites.load() } }
         .sheet(isPresented: $model.isRatePickerPresented) {
             RatePourSheet(model: model)
         }
@@ -402,9 +437,14 @@ struct BarDetailSheet: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text(model.bar.name)
-                .textStyle(.display)
-                .foregroundStyle(.foam)
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                Text(model.bar.name)
+                    .textStyle(.display)
+                    .foregroundStyle(.foam)
+                Spacer(minLength: 0)
+                FavoriteButton(barId: model.bar.id, favorites: environment.favorites)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+            }
             if let address = model.bar.address {
                 Text(address)
                     .textStyle(.callout)

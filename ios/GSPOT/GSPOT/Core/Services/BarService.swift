@@ -139,6 +139,10 @@ protocol BarService: AnyObject {
     func googlePhotos(barId: UUID) async throws(BarServiceError) -> [BarPhoto]
     /// One of those photos. Each call can cost a paid Google call, so the gallery asks only for photos in view.
     func googlePhoto(_ photo: BarPhoto) async throws(BarServiceError) -> UIImage
+    /// Your favourite bars' ids (`bar_favorites`, private to you).
+    func favoriteBarIds() async throws(BarServiceError) -> Set<UUID>
+    /// Adds or removes a favourite. Idempotent.
+    func setFavorite(barId: UUID, _ isFavorite: Bool) async throws(BarServiceError)
 }
 
 final class LiveBarService: BarService {
@@ -283,6 +287,39 @@ final class LiveBarService: BarService {
             return try await client.rpc("my_crown_pins").execute().value
         } catch {
             throw Self.map(error)
+        }
+    }
+
+    func favoriteBarIds() async throws(BarServiceError) -> Set<UUID> {
+        do {
+            let rows: [FavoriteRow] = try await client.from("bar_favorites").select("bar_id").execute().value
+            return Set(rows.map(\.barId))
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func setFavorite(barId: UUID, _ isFavorite: Bool) async throws(BarServiceError) {
+        do {
+            if isFavorite {
+                // user_id defaults to the caller on the server; a second add is ignored.
+                try await client.from("bar_favorites")
+                    .upsert(FavoriteRow(barId: barId), onConflict: "user_id,bar_id", ignoreDuplicates: true)
+                    .execute()
+            } else {
+                // RLS limits the delete to your own row.
+                try await client.from("bar_favorites").delete().eq("bar_id", value: barId).execute()
+            }
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    private nonisolated struct FavoriteRow: Codable, Sendable {
+        let barId: UUID
+
+        enum CodingKeys: String, CodingKey {
+            case barId = "bar_id"
         }
     }
 
@@ -658,6 +695,19 @@ final class MockBarService: BarService {
     func crownPins() async throws(BarServiceError) -> [CrownPin] {
         try await simulate()
         return crowns
+    }
+
+    /// The mock user's favourites: the first sample bar.
+    var favorites: Set<UUID> = [Bar.samples[0].id]
+
+    func favoriteBarIds() async throws(BarServiceError) -> Set<UUID> {
+        try await simulate()
+        return favorites
+    }
+
+    func setFavorite(barId: UUID, _ isFavorite: Bool) async throws(BarServiceError) {
+        try await simulate()
+        if isFavorite { favorites.insert(barId) } else { favorites.remove(barId) }
     }
 
     func crown(barId: UUID) async throws(BarServiceError) -> BarCrown? {

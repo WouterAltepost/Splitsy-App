@@ -1,48 +1,7 @@
 import Foundation
 
-// Feedback round 1: skill levels, badges, bar crowns and duels. All of it rewards the quality of a split, never
-// the number of pints, and the server decides every level, badge, crown and winner (docs/API.md).
-
-/// `profile_stats.skill_level`: a title from the average of the last 10 scored splits (at least 3).
-nonisolated enum SkillLevel: String, CaseIterable, Sendable {
-    case rookie
-    case regular
-    case steadyHand = "steady_hand"
-    case sharpEye = "sharp_eye"
-    case master
-    case legend
-
-    var title: String {
-        switch self {
-        case .rookie: "Rookie"
-        case .regular: "Regular"
-        case .steadyHand: "Steady hand"
-        case .sharpEye: "Sharp eye"
-        case .master: "Master of the split"
-        case .legend: "Legend"
-        }
-    }
-
-    /// The average this level starts at. Mirrors `skill_level()` in the database, for the "next level" hint only.
-    var minimumAverage: Int {
-        switch self {
-        case .rookie: 0
-        case .regular: 40
-        case .steadyHand: 60
-        case .sharpEye: 75
-        case .master: 85
-        case .legend: 95
-        }
-    }
-
-    var next: SkillLevel? {
-        let all = Self.allCases
-        guard let index = all.firstIndex(of: self), index + 1 < all.count else { return nil }
-        return all[index + 1]
-    }
-
-    var rank: Int { (Self.allCases.firstIndex(of: self) ?? 0) + 1 }
-}
+// Feedback round 1: badges, bar crowns and duels (skill levels were dropped in feedback round 4). Badges, crowns
+// and duels reward the quality of a split; the server decides every badge, crown and winner (docs/API.md).
 
 /// A badge `profile_badges` can return.
 nonisolated enum BadgeKind: String, CaseIterable, Sendable {

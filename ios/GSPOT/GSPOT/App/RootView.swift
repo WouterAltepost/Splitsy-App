@@ -5,6 +5,7 @@ import SwiftUI
 /// (`LaunchView.pourDuration`), so it never just flashes.
 struct RootView: View {
     @Environment(SessionModel.self) private var session
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var minimumSplashElapsed = false
 
@@ -34,9 +35,18 @@ struct RootView: View {
                     .transition(.opacity)
                     .zIndex(1)
             }
+
+            if session.isSigningOut {
+                SignOutCurtain()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    .zIndex(2)
+            }
         }
         .animation(Motion.standard, value: phaseKey)
+        // The next account on this phone starts without these favourites.
+        .onChange(of: phaseKey) { _, key in if key == 2 { environment.favorites.reset() } }
         .animation(Motion.standard, value: showsSplash)
+        .animation(.easeOut(duration: 0.5), value: session.isSigningOut)
         .task {
             try? await Task.sleep(for: reduceMotion ? .seconds(1.2) : LaunchView.pourDuration)
             minimumSplashElapsed = true

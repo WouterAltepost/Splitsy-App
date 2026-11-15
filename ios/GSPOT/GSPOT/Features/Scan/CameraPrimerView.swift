@@ -25,7 +25,7 @@ struct CameraPrimerView: View {
                 }
 
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    Label("Live camera only, one scan per pint", systemImage: "camera")
+                    Label("One scan per pint", systemImage: "camera")
                     Label("Your crew can see the photos you score", systemImage: "person.3")
                 }
                 .textStyle(.callout)

@@ -11,6 +11,7 @@ struct CrewInfoSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
     @State private var isSettingsPresented = false
     @State private var isLeaveConfirmationPresented = false
     @State private var isNewCodeConfirmationPresented = false
@@ -47,12 +48,13 @@ struct CrewInfoSheet: View {
             }
         }
         .presentationBackground(Color.stout)
-        .disabled(model.isWorking)
+        .busyOverlay(model.isWorking, label: model.workingLabel)
         .sheet(isPresented: $isSettingsPresented) {
             if let crew = model.crew {
-                CrewSettingsSheet(model: CrewSettingsModel(crew: crew, groups: model.groups)) {
+                CrewSettingsSheet(model: CrewSettingsModel(crew: crew, current: model.competition, groups: model.groups)) {
                     isSettingsPresented = false
                     model.settingsSaved()
+                    Task { await environment.reminders.refreshRoundEnds(groups: model.groups, me: model.me) }
                 }
             }
         }
@@ -158,7 +160,7 @@ struct CrewInfoSheet: View {
         Card {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 infoRow(title: "Prize", value: CompetitionCopy.prize(crew.prizeText), systemImage: "gift")
-                infoRow(title: "Rounds", value: "\(crew.roundLength.label) · best \(crew.roundLength.topN) nights count", systemImage: "calendar")
+                infoRow(title: "Rounds", value: CompetitionCopy.rounds(crew.roundLength, current: model.competition), systemImage: "calendar")
                 if model.isOwner {
                     Rectangle().fill(.hairline).frame(height: 1)
                     Button("Change prize and rounds", systemImage: "slider.horizontal.3") { isSettingsPresented = true }
@@ -277,7 +279,7 @@ struct CrewInfoSheet: View {
                     .textStyle(.title)
                     .foregroundStyle(.foam)
                 if model.pastFailed {
-                    ErrorBanner(message: "Couldn't load past rounds.") { Task { await model.refresh() } }
+                    ErrorBanner(message: "Couldn't load past rounds.") { await model.refresh() }
                 }
                 ForEach(model.past) { past in
                     Button { onOpenRound(past.competition) } label: {
@@ -301,11 +303,15 @@ struct CrewInfoSheet: View {
 struct PickerLabel: View {
     let title: String
     let systemImage: String
+    /// For a label on a glass capsule.
+    var horizontalPadding: CGFloat = 0
 
     var body: some View {
         Label(title, systemImage: systemImage)
             .textStyle(.headline)
             .foregroundStyle(.foam)
+            .padding(.horizontal, horizontalPadding)
             .frame(minHeight: Spacing.minTouchTarget)
+            .contentShape(Capsule())
     }
 }

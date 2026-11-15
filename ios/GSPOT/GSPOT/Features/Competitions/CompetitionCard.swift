@@ -26,7 +26,7 @@ struct CompetitionCard: View {
                     }
 
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
-                        Text(competition.title)
+                        Text(competition.displayTitle)
                             .textStyle(.title)
                             .foregroundStyle(.foam)
                         Label(competition.prizeLabel, systemImage: "gift")
@@ -58,13 +58,20 @@ struct CompetitionCard: View {
         .accessibilityHint("Opens the leaderboard")
     }
 
+    @ViewBuilder
     private func countdown(_ status: Competition.Status) -> some View {
-        CountdownText(
+        if competition.isOngoing, status == .active {
+            Text("No end date")
+                .textStyle(.callout)
+                .foregroundStyle(.foamMuted)
+        } else {
+            CountdownText(
             target: status == .upcoming ? competition.startsAt : competition.endsAt,
             prefix: status == .upcoming ? "Starts in" : "Ends in"
-        )
-        .textStyle(.scoreSmall)
-        .foregroundStyle(.foam)
+            )
+            .textStyle(.scoreSmall)
+            .foregroundStyle(.foam)
+        }
     }
 
     private func statusChip(_ status: Competition.Status) -> some View {

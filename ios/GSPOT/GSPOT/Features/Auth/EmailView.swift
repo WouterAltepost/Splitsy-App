@@ -39,13 +39,8 @@ final class EmailModel {
     }
 }
 
-/// Enter an email; a 6-digit code is sent to it. Also the "Welcome back" log in screen (`purpose: .logIn`).
+/// Sign up: enter an email; a 6-digit code is sent to it. Logging in has its own screen (`LogInView`).
 struct EmailView: View {
-    enum Purpose { case signUp, logIn }
-
-    var purpose: Purpose = .signUp
-    /// Log in only: "New to Splitsy? Create an account".
-    var onCreateAccount: (() -> Void)?
     let onCodeSent: (String) -> Void
 
     @State private var model: EmailModel
@@ -54,11 +49,8 @@ struct EmailView: View {
     @State private var isPasswordSheetPresented = false
     #endif
 
-    init(model: EmailModel, purpose: Purpose = .signUp, onCreateAccount: (() -> Void)? = nil,
-         onCodeSent: @escaping (String) -> Void) {
+    init(model: EmailModel, onCodeSent: @escaping (String) -> Void) {
         _model = State(initialValue: model)
-        self.purpose = purpose
-        self.onCreateAccount = onCreateAccount
         self.onCodeSent = onCodeSent
     }
 
@@ -66,12 +58,10 @@ struct EmailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.l) {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text(purpose == .logIn ? "Welcome back" : "What's your email?")
+                    Text("What's your email?")
                         .textStyle(.display)
                         .foregroundStyle(.foam)
-                    Text(purpose == .logIn
-                         ? "Log in with your email. We'll send you a 6-digit code, no password needed."
-                         : "We'll send you a 6-digit code to sign in. No password needed.")
+                    Text("We'll send you a 6-digit code to sign in. No password needed.")
                         .textStyle(.body)
                         .foregroundStyle(.foamMuted)
                 }
@@ -87,17 +77,6 @@ struct EmailView: View {
                         .onSubmit(submit)
                 }
 
-                if let onCreateAccount {
-                    Button(action: onCreateAccount) {
-                        Text("New to Splitsy? \(Text("Create an account").foregroundStyle(Color.foam).bold())")
-                            .foregroundStyle(Color.foamMuted)
-                            .textStyle(.callout)
-                            .frame(maxWidth: .infinity, minHeight: Spacing.minTouchTarget)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-
                 #if DEBUG
                 Button("Sign in with password (DEBUG)") { isPasswordSheetPresented = true }
                     .textStyle(.callout)
@@ -110,7 +89,7 @@ struct EmailView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
-            PrimaryButton(purpose == .logIn ? "Log in" : "Send code", isLoading: model.isSending, action: submit)
+            PrimaryButton("Send code", isLoading: model.isSending, action: submit)
                 .disabled(!model.canSubmit && !model.isSending)
                 .padding(.horizontal, Spacing.screen)
                 .padding(.bottom, Spacing.m)
@@ -120,7 +99,6 @@ struct EmailView: View {
         }
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
-        // Log in usually has the email filled in already; don't pop the keyboard over the screen then.
         .onAppear { isFocused = model.email.isEmpty }
         .sensoryFeedback(Haptics.error, trigger: model.errorMessage) { _, new in new != nil }
         #if DEBUG
@@ -142,17 +120,6 @@ struct EmailView: View {
 #Preview {
     NavigationStack {
         EmailView(model: EmailModel(auth: MockAuthService())) { _ in }
-    }
-    .previewEnvironment()
-    .preferredColorScheme(.dark)
-}
-
-#Preview("Log in") {
-    NavigationStack {
-        EmailView(
-            model: EmailModel(auth: MockAuthService(), email: "wouter@example.com", createsAccount: false),
-            purpose: .logIn, onCreateAccount: {}
-        ) { _ in }
     }
     .previewEnvironment()
     .preferredColorScheme(.dark)

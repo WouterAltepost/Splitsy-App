@@ -90,38 +90,31 @@ nonisolated struct ProfileStats: Decodable, Equatable, Sendable {
     /// `nil` without scans.
     let bestScore: Int?
     let perfectCount: Int
-    /// The average of the last 10 scored scans; only the skill level uses it. `nil` without scans.
+    /// The average of the last 10 scored scans; the fallback "Average" before `allTimeAverage` existed.
     let recentAverage: Double?
     let scoredCount: Int
-    /// Raw, so a level added later doesn't fail the stats on an older app. Nil before 3 splits.
-    var skillLevelRaw: String? = nil
     /// The average over every scored split; the profile's "Average". `nil` without scans.
     var allTimeAverage: Double? = nil
     /// Distinct bars with a split at the bar.
     var barCount: Int = 0
-
-    /// Decided by the server (`skill_level()`), from `recentAverage`.
-    var skillLevel: SkillLevel? { skillLevelRaw.flatMap(SkillLevel.init(rawValue:)) }
 
     enum CodingKeys: String, CodingKey {
         case bestScore = "best_score"
         case perfectCount = "perfect_count"
         case recentAverage = "recent_average"
         case scoredCount = "scored_count"
-        case skillLevelRaw = "skill_level"
         case allTimeAverage = "all_time_average"
         case barCount = "bar_count"
     }
 
     init(
         bestScore: Int?, perfectCount: Int, recentAverage: Double?, scoredCount: Int,
-        skillLevelRaw: String? = nil, allTimeAverage: Double? = nil, barCount: Int = 0
+        allTimeAverage: Double? = nil, barCount: Int = 0
     ) {
         self.bestScore = bestScore
         self.perfectCount = perfectCount
         self.recentAverage = recentAverage
         self.scoredCount = scoredCount
-        self.skillLevelRaw = skillLevelRaw
         self.allTimeAverage = allTimeAverage
         self.barCount = barCount
     }
@@ -133,14 +126,13 @@ nonisolated struct ProfileStats: Decodable, Equatable, Sendable {
         perfectCount = try container.decode(Int.self, forKey: .perfectCount)
         recentAverage = try container.decodeIfPresent(Double.self, forKey: .recentAverage)
         scoredCount = try container.decode(Int.self, forKey: .scoredCount)
-        skillLevelRaw = try container.decodeIfPresent(String.self, forKey: .skillLevelRaw)
         allTimeAverage = try container.decodeIfPresent(Double.self, forKey: .allTimeAverage)
         barCount = try container.decodeIfPresent(Int.self, forKey: .barCount) ?? 0
     }
 
     static let empty = ProfileStats(bestScore: nil, perfectCount: 0, recentAverage: nil, scoredCount: 0)
     static let sample = ProfileStats(
-        bestScore: 100, perfectCount: 2, recentAverage: 78.4, scoredCount: 23, skillLevelRaw: "sharp_eye",
+        bestScore: 100, perfectCount: 2, recentAverage: 78.4, scoredCount: 23,
         allTimeAverage: 71.6, barCount: 6
     )
 }

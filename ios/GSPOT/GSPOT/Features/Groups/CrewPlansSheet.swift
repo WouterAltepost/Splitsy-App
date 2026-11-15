@@ -64,7 +64,7 @@ struct CrewPlansSheet: View {
                 .accessibilityElement()
                 .accessibilityLabel("Loading plans")
         case .failed(let message):
-            ErrorBanner(message: message) { Task { await events.load() } }
+            ErrorBanner(message: message) { await events.load() }
         case .loaded:
             if events.upcoming.isEmpty {
                 NoPlansCard(action: events.planNew)
@@ -113,7 +113,7 @@ struct CrewPlansSheet: View {
             SkeletonBlock(height: 56, cornerRadius: Radius.chip)
         case let past? where past.isEmpty:
             if events.pastFailed {
-                ErrorBanner(message: "Couldn't load past plans.") { Task { await events.loadPast() } }
+                ErrorBanner(message: "Couldn't load past plans.") { await events.loadPast() }
             } else {
                 Text("No past plans yet.")
                     .textStyle(.callout)

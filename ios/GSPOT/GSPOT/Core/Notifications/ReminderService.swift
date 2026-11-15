@@ -63,7 +63,35 @@ nonisolated struct Reminder: Hashable, Identifiable, Sendable {
     }
 }
 
-/// Local notifications for event reminders.
+/// For a crew owner: "your custom round is over", at the round's end. Tapping it opens the crew, where the owner
+/// sets new dates or keeps the leaderboard going.
+nonisolated struct RoundEndNotice: Hashable, Identifiable, Sendable {
+    let crewId: UUID
+    let fireDate: Date
+    let title: String
+    let body: String
+
+    var id: String { Self.identifierPrefix + crewId.uuidString.lowercased() }
+
+    static let identifierPrefix = "round-end-"
+
+    /// Owned crews whose custom round is running or waiting to start, ending in the future.
+    static func plan(for crews: [Crew], me: UUID, now: Date = .now) -> [RoundEndNotice] {
+        crews.compactMap { crew in
+            guard crew.isOwner(me), crew.roundLength == .custom,
+                  let round = crew.competitions.filter({ $0.roundKind == .custom && $0.endsAt > now }).min(by: { $0.endsAt < $1.endsAt })
+            else { return nil }
+            return RoundEndNotice(
+                crewId: crew.id,
+                fireDate: round.endsAt,
+                title: "\(crew.emoji) \(crew.name): the round is over",
+                body: "The winner is crowned. Set new dates, or keep the leaderboard going."
+            )
+        }
+    }
+}
+
+/// Local notifications: event reminders, and the owner's custom-round-ended notice.
 protocol ReminderService: AnyObject {
     func authorization() async -> ReminderAuthorization
     /// Shows the system prompt if the user hasn't answered yet.
@@ -76,18 +104,25 @@ protocol ReminderService: AnyObject {
     func removeAll() async
     /// What's scheduled now, soonest first.
     func pending() async -> [Reminder]
+    /// Makes the pending round-end notices exactly `notices`.
+    func applyRoundEnds(_ notices: [RoundEndNotice]) async
     /// Called on the main actor when the user taps a reminder.
     var onOpen: ((EventLink) -> Void)? { get set }
+    /// Called on the main actor when the user taps a round-end notice.
+    var onOpenCrew: ((UUID) -> Void)? { get set }
 }
 
 final class LiveReminderService: NSObject, ReminderService, UNUserNotificationCenterDelegate {
     var onOpen: ((EventLink) -> Void)?
+    var onOpenCrew: ((UUID) -> Void)?
 
     private var center: UNUserNotificationCenter { .current() }
 
     private nonisolated enum InfoKey {
         static let crewId = "crew_id"
         static let eventId = "event_id"
+        static let kind = "kind"
+        static let roundEnd = "round_end"
     }
 
     /// Becomes the notification delegate straight away, so a tap that launched the app isn't missed.
@@ -129,6 +164,31 @@ final class LiveReminderService: NSObject, ReminderService, UNUserNotificationCe
     func removeAll() async {
         let ids = await pending().map(\.id)
         if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }
+        await applyRoundEnds([])
+    }
+
+    func applyRoundEnds(_ notices: [RoundEndNotice]) async {
+        let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(RoundEndNotice.identifierPrefix) }
+        let wanted = Set(notices.map(\.id))
+        let stale = pending.map(\.identifier).filter { !wanted.contains($0) }
+        if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
+
+        let current = Dictionary(pending.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first })
+        for notice in notices {
+            if let existing = current[notice.id], existing.content.title == notice.title,
+               let date = (existing.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
+               abs(date.timeIntervalSince(notice.fireDate)) < 1 {
+                continue
+            }
+            let content = UNMutableNotificationContent()
+            content.title = notice.title
+            content.body = notice.body
+            content.sound = .default
+            content.userInfo = [InfoKey.crewId: notice.crewId.uuidString, InfoKey.kind: InfoKey.roundEnd]
+            let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: notice.fireDate)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: notice.id, content: content, trigger: trigger))
+        }
     }
 
     func pending() async -> [Reminder] {
@@ -149,6 +209,11 @@ final class LiveReminderService: NSObject, ReminderService, UNUserNotificationCe
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
+        if info[InfoKey.kind] as? String == InfoKey.roundEnd,
+           let crewId = (info[InfoKey.crewId] as? String).flatMap(UUID.init(uuidString:)) {
+            await MainActor.run { self.onOpenCrew?(crewId) }
+            return
+        }
         guard let crewId = (info[InfoKey.crewId] as? String).flatMap(UUID.init(uuidString:)),
               let eventId = (info[InfoKey.eventId] as? String).flatMap(UUID.init(uuidString:)) else { return }
         let link = EventLink(crewId: crewId, eventId: eventId)
@@ -195,7 +260,9 @@ final class LiveReminderService: NSObject, ReminderService, UNUserNotificationCe
 final class MockReminderService: ReminderService {
     var status: ReminderAuthorization
     var scheduled: [Reminder] = []
+    var roundEnds: [RoundEndNotice] = []
     var onOpen: ((EventLink) -> Void)?
+    var onOpenCrew: ((UUID) -> Void)?
 
     init(status: ReminderAuthorization = .allowed) {
         self.status = status
@@ -212,6 +279,7 @@ final class MockReminderService: ReminderService {
     func remove(eventId: UUID) async { scheduled.removeAll { $0.eventId == eventId } }
     func removeAll() async { scheduled = [] }
     func pending() async -> [Reminder] { scheduled }
+    func applyRoundEnds(_ notices: [RoundEndNotice]) async { roundEnds = notices }
 }
 
 /// Keeps the phone's event reminders in line with the server: which events you're going to, and when they start.
@@ -222,6 +290,8 @@ final class EventReminders {
     private(set) var authorization: ReminderAuthorization = .notDetermined
     /// Set when a tapped reminder should open its event. The tab view consumes it.
     var openedEvent: EventLink?
+    /// Set when a tapped round-end notice should open its crew. The tab view consumes it.
+    var openedCrew: UUID?
 
     private let events: any EventService
     private let service: any ReminderService
@@ -234,6 +304,7 @@ final class EventReminders {
         self.service = service
         self.store = store
         service.onOpen = { [weak self] link in self?.openedEvent = link }
+        service.onOpenCrew = { [weak self] id in self?.openedCrew = id }
     }
 
     /// Before the first Going: explain reminders once, then ask.
@@ -272,6 +343,26 @@ final class EventReminders {
             guard let going = try? await events.myGoingEvents(userId: userId) else { return }
             await service.apply(Reminder.plan(for: going))
         } while needsAnotherSync
+    }
+
+    /// Schedules "your custom round is over" for the custom rounds of crews you own. Only asks for permission
+    /// when `asks` (right after the owner picked dates); otherwise it stays quiet without it.
+    func syncRoundEnds(crews: [Crew], me: UUID, asks: Bool = false) async {
+        authorization = await service.authorization()
+        let notices = RoundEndNotice.plan(for: crews, me: me)
+        if asks, authorization == .notDetermined {
+            store.hasSeenReminderPrimer = true
+            authorization = await service.requestAuthorization()
+        }
+        guard authorization == .allowed else { return }
+        await service.applyRoundEnds(notices)
+    }
+
+    /// After the owner picked custom dates (new crew or settings): ask for permission if needed, then reschedule
+    /// from a fresh crew list, since the notices cover all of your crews at once.
+    func refreshRoundEnds(groups: any GroupService, me: UUID) async {
+        guard let crews = try? await groups.myCrews() else { return }
+        await syncRoundEnds(crews: crews, me: me, asks: true)
     }
 
     /// Can't, cancel or delete: drop the reminder now, then sync to be sure.

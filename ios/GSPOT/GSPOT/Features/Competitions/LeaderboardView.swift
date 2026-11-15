@@ -97,7 +97,7 @@ final class LeaderboardModel {
         while !Task.isCancelled, competition.status() != .ended {
             let next = competition.status() == .upcoming ? competition.startsAt : competition.endsAt
             do {
-                try await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
+                try await Task.sleep(for: .seconds(min(86_400, max(1, next.timeIntervalSinceNow + 1))))
             } catch {
                 return
             }
@@ -150,7 +150,7 @@ struct LeaderboardView: View {
             .padding(.vertical, Spacing.m)
         }
         .screenBackground()
-        .navigationTitle(model.competition.title)
+        .navigationTitle(model.competition.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
         .task { await model.followLive() }
@@ -171,7 +171,7 @@ struct LeaderboardView: View {
             .accessibilityElement()
             .accessibilityLabel("Loading the leaderboard")
         case .failed(let message):
-            ErrorBanner(message: message) { Task { await model.load() } }
+            ErrorBanner(message: message) { await model.load() }
         case .loaded:
             // At accessibility sizes the podium columns get too narrow, so the top 3 join the list instead.
             let listed = dynamicTypeSize.isAccessibilitySize ? model.podium + model.rest : model.rest
@@ -181,7 +181,7 @@ struct LeaderboardView: View {
                         Text(model.competition.status() == .upcoming ? "Not started yet" : "No counted splits yet")
                             .textStyle(.headline)
                             .foregroundStyle(.foam)
-                        Text("Scored scans at a bar during the round count. The best split of each night goes on the board.")
+                        Text("Scored scans at a bar during the round count. \(CompetitionCopy.pointsRule)")
                             .textStyle(.callout)
                             .foregroundStyle(.foamMuted)
                     }
@@ -195,7 +195,6 @@ struct LeaderboardView: View {
                         NavigationLink(value: CrewRoute.memberScans(model.competition, standing)) {
                             StandingRow(
                                 standing: standing,
-                                topN: model.competition.topN,
                                 isMe: standing.userId == model.me,
                                 isRising: model.risers.contains(standing.userId)
                             )
@@ -210,8 +209,7 @@ struct LeaderboardView: View {
     }
 
     private var rulesFootnote: some View {
-        let c = model.competition
-        return Text("Points: the best split of each night, added up over your best \(c.topN) nights of the round. Only scored scans at a bar count.")
+        Text("Points: \(CompetitionCopy.pointsRule) Scans that aren't at a bar don't count.")
             .textStyle(.caption)
             .foregroundStyle(.foamMuted)
     }
@@ -231,7 +229,11 @@ struct CompetitionHeaderCard: View {
                             .textStyle(.caption)
                             .foregroundStyle(.foamMuted)
                             .textCase(.uppercase)
-                        if status == .ended {
+                        if competition.isOngoing, status == .active {
+                            Text("No end date")
+                                .textStyle(.title)
+                                .foregroundStyle(.foam)
+                        } else if status == .ended {
                             Text(competition.endsAt.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                                 .textStyle(.title)
                                 .foregroundStyle(.foam)
@@ -262,7 +264,8 @@ struct CompetitionHeaderCard: View {
     }
 
     private func caption(_ status: Competition.Status) -> String {
-        switch status {
+        if competition.isOngoing, status == .active { return "Ongoing leaderboard" }
+        return switch status {
         case .upcoming: "Starts in"
         case .active: "Ends in"
         case .ended: "Ended"
@@ -354,10 +357,9 @@ struct Podium: View {
     }
 }
 
-/// Rank, avatar, name, nights and points. Your own row is raised.
+/// Rank, avatar, name, splits and points. Your own row is raised.
 struct StandingRow: View {
     let standing: Standing
-    let topN: Int
     let isMe: Bool
     var isRising = false
 
@@ -377,7 +379,7 @@ struct StandingRow: View {
                     .textStyle(.headline)
                     .foregroundStyle(.foam)
                     .lineLimit(2)
-                Text(CompetitionCopy.nights(standing, topN: topN))
+                Text(CompetitionCopy.splits(standing.splitCount))
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
                 // At accessibility sizes the points go under the name, leaving the name the full width.

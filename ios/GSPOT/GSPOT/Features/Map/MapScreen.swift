@@ -7,6 +7,7 @@ final class MapModel {
         case bar(UUID)
         case addBar
         case bestPours
+        case favorites
         case filters
 
         var id: String {
@@ -14,6 +15,7 @@ final class MapModel {
             case .bar(let id): "bar-\(id)"
             case .addBar: "add-bar"
             case .bestPours: "best-pours"
+            case .favorites: "favorites"
             case .filters: "filters"
             }
         }
@@ -59,8 +61,11 @@ final class MapModel {
     private(set) var filters: Set<BarFeature> = []
     /// Only bars with a pin rating of 8 or more (`Bar.isTopRated`).
     private(set) var topRatedOnly = false
+    /// Only your favourite bars.
+    private(set) var favoritesOnly = false
 
     let barService: any BarService
+    let favorites: BarFavorites
     /// For "Plan here" in the bar sheet; `nil` in previews.
     let planner: BarPlanner?
     private let location: any LocationService
@@ -97,8 +102,9 @@ final class MapModel {
     /// Camera height that shows about `focusMeters` across on a phone.
     private static let focusCameraDistance: CLLocationDistance = 3600
 
-    init(barService: any BarService, location: any LocationService, planner: BarPlanner? = nil) {
+    init(barService: any BarService, location: any LocationService, planner: BarPlanner? = nil, favorites: BarFavorites? = nil) {
         self.barService = barService
+        self.favorites = favorites ?? BarFavorites(bars: barService)
         self.location = location
         self.planner = planner
     }
@@ -114,13 +120,15 @@ final class MapModel {
     }
 
     private func passesFilters(_ bar: Bar) -> Bool {
-        (!topRatedOnly || bar.isTopRated) && filters.allSatisfy { bar.value(of: $0) == true }
+        (!topRatedOnly || bar.isTopRated)
+            && (!favoritesOnly || favorites.contains(bar.id))
+            && filters.allSatisfy { bar.value(of: $0) == true }
     }
 
-    var hasFilters: Bool { !filters.isEmpty || topRatedOnly }
+    var hasFilters: Bool { !filters.isEmpty || topRatedOnly || favoritesOnly }
 
     /// For the badge on the Filters button.
-    var activeFilterCount: Int { filters.count + (topRatedOnly ? 1 : 0) }
+    var activeFilterCount: Int { filters.count + (topRatedOnly ? 1 : 0) + (favoritesOnly ? 1 : 0) }
 
     /// Bars in view that pass the filters, for "Show N bars" in the filter sheet.
     var matchingBarsInView: Int {
@@ -141,10 +149,32 @@ final class MapModel {
         recluster()
     }
 
+    func toggleFavoritesOnly() {
+        favoritesOnly.toggle()
+        recluster()
+    }
+
     func clearFilters() {
         filters = []
         topRatedOnly = false
+        favoritesOnly = false
         recluster()
+    }
+
+    /// A heart changed somewhere (bar sheet, list): the favourites filter may show other pins now.
+    func favoritesChanged() {
+        if favoritesOnly { recluster() }
+    }
+
+    /// Your favourites that are on the map, nearest to the middle of the map first.
+    var favoriteBars: [Bar] {
+        let center = CLLocation(latitude: mapCenter.latitude, longitude: mapCenter.longitude)
+        return favorites.ids.compactMap { barsById[$0] }
+            .sorted { center.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lng)) < center.distance(from: CLLocation(latitude: $1.lat, longitude: $1.lng)) }
+    }
+
+    func showFavorites() {
+        sheet = .favorites
     }
 
     func showFilters() {
@@ -190,6 +220,7 @@ final class MapModel {
         // Bars may have changed since the map was last visible.
         loadedBounds = nil
         Task { await loadCrowns() }
+        Task { await favorites.load() }
         // The saved copy shows right away; the full refresh runs in the background.
         if barsById.isEmpty { await showSavedBars() }
         Task { await loadAllBars() }
@@ -475,7 +506,8 @@ struct MapTab: View {
                     model = MapModel(
                         barService: environment.bars,
                         location: environment.location,
-                        planner: BarPlanner(groups: environment.groups, reminders: environment.reminders, me: me)
+                        planner: BarPlanner(groups: environment.groups, reminders: environment.reminders, me: me),
+                        favorites: environment.favorites
                     )
                 }
         }
@@ -520,6 +552,8 @@ struct MapScreen: View {
                 }
             case .filters:
                 MapFiltersSheet(model: model)
+            case .favorites:
+                FavoriteBarsSheet(model: model, onSelect: model.selectFromList)
             case .bestPours:
                 BestPoursSheet(
                     model: BestPoursModel(barService: model.barService, center: model.mapCenter),
@@ -582,6 +616,7 @@ struct MapScreen: View {
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.loadState)
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.cellState)
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.toast)
+        .onChange(of: model.favorites.ids) { _, _ in model.favoritesChanged() }
     }
 
     /// One clear Filters button; the filters themselves live in a sheet. Shows how many are on.
@@ -639,6 +674,7 @@ struct MapScreen: View {
         GlassEffectContainer(spacing: Spacing.s) {
             VStack(spacing: Spacing.s) {
                 MapGlassButton(systemImage: "star.fill", accessibilityLabel: "Best pours nearby", action: model.showBestPours)
+                MapGlassButton(systemImage: "heart.fill", accessibilityLabel: "Your favourite bars", action: model.showFavorites)
                 MapGlassButton(systemImage: "location.fill", accessibilityLabel: "Center on my location") {
                     withAnimation(Motion.respecting(reduceMotion, Motion.standard)) { model.recenter() }
                 }

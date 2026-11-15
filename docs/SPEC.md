@@ -9,7 +9,7 @@ Status: v0.1, written 22 Oct 2026. Values marked **[TUNE]** are deliberate first
 ## 1. Product principles
 
 1. **Friend groups first.** Private groups, not a global social network.
-2. **Quality over quantity.** Points reward how well you split the G, never how many pints you drink. This is both an App Store requirement (guideline 1.4.3 on excessive alcohol) and a product choice.
+2. **Quality first.** Each split scores on how well you split the G. Copy never encourages drinking more, faster or more often (App Store guideline 1.4.3 on excessive alcohol). **Decision 15 Nov 2026 (Wouter):** on a crew's leaderboard every counted scan adds its score to the round's points (no cap per night), knowing this rewards more scans; the 20-minute cooldown and 30 attempts per night still apply. Re-check against 1.4.3 before App Store review.
 3. **Fair enough between friends.** Anti-cheat is light: server-side scoring, live camera only, location checks, and every scan photo is visible to the group (social verification).
 4. **Feels premium.** Native iOS components, a dark stout-inspired theme, smooth spring animations and haptics.
 
@@ -27,7 +27,7 @@ Status: v0.1, written 22 Oct 2026. Values marked **[TUNE]** are deliberate first
 
 **Out (later):**
 - Sign in with Apple and push notifications (both need the paid Apple Developer account; planned in phase 07 or after)
-- Global leaderboards, public social feed, chat (badges, bar crowns, skill levels and duels were added in feedback round 1, see 4.10)
+- Global leaderboards, public social feed, chat (badges, bar crowns and duels were added in feedback round 1, see 4.10; skill levels were removed again in round 4)
 - Any real money handling for prizes
 - On-device ML scoring
 - Universal links
@@ -37,7 +37,7 @@ Status: v0.1, written 22 Oct 2026. Values marked **[TUNE]** are deliberate first
 Native `TabView` with four tabs:
 
 1. **Map**
-2. **Scan**: selecting it presents the scanner as a full-screen cover. When closed, the user returns to the tab they came from.
+2. **Scan**: a real tab (feedback round 4, 15 Nov 2026): the tab bar's glass stays on Scan and the camera fills the tab, with the shutter above the tab bar. The camera only runs while the tab is selected; each visit starts a fresh scanner, except that a scan still being scored is kept. The tab bar hides while a photo is on screen (review, scoring, result). The scanner's X and the result's Done go back to the tab the user came from.
 3. **Groups**
 4. **Profile**
 
@@ -48,6 +48,9 @@ The app is **dark mode only** for the MVP.
 ## 4. Features
 
 ### 4.1 Onboarding and auth
+
+**Log in screen (feedback round 4):** "Welcome back" with a pint pouring in over a warm glow, the remembered email in a card ("Log in as …", "Change" swaps it for an email field), "Send my code", and "New to Splitsy? Create an account".
+**Signing out:** the screen fills like a pint (a tan surge rising under its cream head), settles dark, says "Cheers. You're signed out. See you next round.", and fades to the log in screen.
 
 **Returning users (12 Nov 2026):** the phone remembers the email of the last account that signed in on it (`LocalStore.lastSignInEmail`, set on every sign-in, kept on sign out, cleared when the account is deleted). When it's there, a signed-out app opens on **"Welcome back"**: the email prefilled, "Log in" sends a code without creating an account (a new email gets "There's no Splitsy account with this email…"), then the code screen. "New to Splitsy? Create an account" goes to the first-time flow below. The welcome screen has "I already have an account" for someone on a new phone. Log in skips the age gate; an account without a profile still gets it in profile setup.
 
@@ -107,6 +110,8 @@ The app is **dark mode only** for the MVP.
 - A candidate is linked to an existing bar with the same OSM ref, or a user-added bar with the same name within 30 m. Earlier research saying `no` is kept.
 - The brand name appears only in the research prompt and stored evidence, never in the UI.
 - Imported bars show "Bar data © OpenStreetMap contributors" (ODbL attribution).
+
+**Favourites (feedback round 4):** the heart on a bar's sheet saves it to your favourites (table `bar_favorites`, private, follows the account). On the map, a heart button under the star opens "Your favourites" (nearest to the middle of the map first; tap shows the bar, swipe removes it), and the filter sheet has a "Favourites" filter under "Top rated".
 
 ### 4.3 Scan and score
 
@@ -183,12 +188,16 @@ The app is **dark mode only** for the MVP.
 **Group detail screen** (simplified in feedback round 2), top to bottom:
 1. The crew photo across the top, fading into the page, with the crew name and member avatars on it. Without a photo, the emoji on a soft glow; the owner sees "Add a crew photo".
 2. If a crew mate challenged you to a duel: one small banner that opens the info sheet.
-3. **Leaderboard** of the running round: rank, avatar, name and "N splits" (counted splits in the round; shown, never ranked on) on the left, points (the round score, section 5.5) on the right. The header shows the time left and the prize, and opens the full leaderboard with podium and rules.
+3. **Leaderboard** of the running round: rank, avatar, name and "N splits · best X" on the left, points (the round score, section 5.5) on the right. The header shows the time left (or "Ongoing, no end date") and the prize, and opens the full leaderboard with podium and rules.
+
+For the owner, after a custom round ended, a card above the leaderboard: "Your custom round is over … Set new dates, or keep it going" with **Set new dates** (opens the settings on Custom) and **Keep ongoing**.
 4. Recent splits: the last 30 scored scans by members, each with photo thumbnail, avatar, score, bar and relative time. Tapping one opens the scan detail with overlay.
 
 In the top bar: a calendar button opens the crew's **plans** (upcoming, past, "Plan a night"), and an **i** button opens the **crew info** sheet: invite code (copy, share link, new code), prize and rounds (owner edits), crew photo (owner), duels, members (owner can remove), past rounds with their winners, and Leave crew.
 
 **Groups tab:** a list of your groups with their running round and its countdown. Plus buttons for "Create group" and "Join with code".
+
+**New crew** (feedback round 4): crew photo first (shown as it will sit on the crew page; uploaded right after the crew is created, and a failed upload doesn't undo the crew), then name, emoji, prize and round length.
 
 ### 4.5 Crew rounds and leaderboard
 
@@ -197,20 +206,13 @@ Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody 
 **Rules:**
 - Creating a crew starts round 1 straight away.
 - When a round ends, its winner is crowned and the next round starts where it ended. The server starts due rounds on demand (when anyone opens the crew list or the crew), so no scheduled job is needed. A period in which nobody in the crew made a counted scan is skipped.
-- Crew settings, **changed only by the owner**: the prize (optional, max 140 characters; without one the card says "Bragging rights") and the round length (1 week, 2 weeks or 1 month; default 1 month). A new prize also shows on the running round; a new length applies from the next round.
+- Crew settings, **changed only by the owner**: the prize (optional, max 140 characters; without one the card says "Bragging rights") and the round length: 1 week, 2 weeks, 1 month (default), **Custom** or **Ongoing** (feedback round 4). A new prize also shows on the running round.
+  - **1 week / 2 weeks / 1 month:** back-to-back rounds; a new length applies from the next round. Switching from Ongoing ends the ongoing leaderboard now (its leader is crowned) and starts the first round straight away.
+  - **Custom:** the owner picks a first and last day (whole days in the phone's time zone, at most 366 days, the end in the future). The round starts on the first day, or now if that has passed; a running round of another kind stops where the custom round starts, and its leader is crowned. Moving the dates of a running custom round only moves its end. When a custom round ends, its winner is crowned, the crew switches to Ongoing, and the owner is asked (in-app card plus a local notification at the end time on the owner's phone) to set new dates or keep it ongoing. Doing nothing keeps it ongoing.
+  - **Ongoing:** one leaderboard without an end (`ends_at` far in the future, `round_kind = 'ongoing'`), nobody crowned until the owner picks a timed length or dates. Switching to Ongoing applies when the running round ends.
 - Rounds can't be edited or deleted by anyone. Deleting an account doesn't remove the running round.
 
-**Per round length** (fewer required nights for shorter rounds, so a short round never asks anyone to go out more often):
-
-| Round length | Best nights that count (`top_n`) | Nights to qualify (`min_nights`) |
-|---|---|---|
-| 1 week | 3 | 1 |
-| 2 weeks | 4 | 2 |
-| 1 month | 5 | 3 |
-
-**Leaderboard scoring** (see section 5.5; points since 12 Nov 2026, replacing the average): each member's **points** are the sum of their top N nightly bests within the window.
-- Rows show the points and "3 of 5 nights" (nights counted out of `top_n`). Nobody is dimmed.
-- `min_nights` no longer affects the ranking or the UI: fewer nights already means fewer points. The column stays for older builds.
+**Leaderboard scoring** (see section 5.5; since 15 Nov 2026): each member's **points** are the sum of the scores of every counted scan in the round. Rows show the points and "N splits · best X". `top_n` and `min_nights` are still filled for older builds but no longer used.
 
 **UI:**
 - Podium for the top 3 (animated in), then a list.
@@ -253,13 +255,12 @@ Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody 
 **Header:** avatar, display name and @username. Tap the avatar to add, change or remove a **profile photo** (feedback round 2; photo library, cropped square). Avatars show the photo everywhere, with initials as the fallback.
 
 **Stats** (feedback round 2):
-- skill level (section 4.10; still from the last 10 splits)
 - average over **all** scored splits
 - personal best
 - number of perfect splits
 - number of bars split at
 
-**Charts**: "Your last 10 splits" (simplified 2026-11-12, replacing the line chart): one bar per split in its tier colour with its score above, oldest left, newest right, no axes or dates; one sentence compares the average of your last 5 with the 5 before ("Getting better: up N", "Steady" within 3 points, "A bit off: down N"), shown from 6 splits. And "How your splits land" (share per tier).
+**Charts**: a line chart of your splits (feedback round 4, replacing "Your last 10 splits"): scores 0–100 split by split, oldest left, your average dashed, dots while 20 or fewer are shown (gold for a perfect split). Up to 20 splits it shows them all; past 20 a toggle picks Last 10 / Last 20 (default) / Last 50 (past 50 splits) / All. One sentence compares the average of your last 5 with the 5 before ("Getting better: up N", "Steady" within 3 points, "A bit off: down N"), shown from 6 splits. And "How your splits land" (share per tier).
 
 **Your bars:** every bar where you split a G at the bar, on a small map and as a list with your best score there, the number of splits and whether you hold the crown.
 
@@ -296,7 +297,7 @@ Users rate how good the pint is at a bar, IMDb-style. This is about the quality 
 
 Everything rewards the **quality** of a split, never the number of pints, and the server decides every level, badge, crown and winner (`docs/API.md`).
 
-**Skill level** (profile): a title from the average of your last 10 scored splits, shown once you have 3. Rookie (under 40), Regular (40), Steady hand (60), Sharp eye (75), Master of the split (85), Legend (95). The card shows six pips and what the next level takes.
+**Skill level:** removed from the app in feedback round 4 (15 Nov 2026). `profile_stats.skill_level` is still returned for older builds.
 
 **Badges** (profile), computed from scans on read:
 
@@ -435,10 +436,10 @@ Add this query as `supabase/sql/calibrate_unbranded.sql`.
 **Nightly best:** for each user and night, the highest counted score.
 
 **Standing**, for a competition window `[starts_at, ends_at)`:
-- `nights_counted`: number of nights with at least one counted scan, capped at `top_n` for display
-- `points` (12 Nov 2026): the sum of the user's top `top_n` nightly bests. Each night counts once and at most `top_n` nights count, so more pints in a night or more nights out never add points past that: points reward the quality of the splits, not the quantity.
-- `average`: the average of the user's top `top_n` nightly bests (kept for older builds, not shown)
-- `qualified`: `nights_counted >= min_nights` (kept for older builds, not ranked on)
+- `nights_counted`: number of nights with at least one counted scan (not shown since 15 Nov 2026)
+- `points` (15 Nov 2026, Wouter's decision): the sum of the scores of **every** counted scan in the window. Two scans of 45 and 92 give 137. (12–15 Nov 2026 it was the sum of the top `top_n` nightly bests.)
+- `average`: the average of all counted scores (kept for older builds, not shown)
+- `qualified`: has at least one counted scan (kept for older builds, not ranked on)
 - `perfect_count`: counted scans with a score of 100 in the window
 - `best_score`
 
@@ -448,7 +449,7 @@ Add this query as `supabase/sql/calibrate_unbranded.sql`.
 3. `best_score` descending
 4. Equal on everything: shared rank
 
-**Known trade-off:** going out more nights still gives more chances, but only up to `top_n` nights. Beyond that, extra nights add nothing. Re-evaluate after testing.
+**Known trade-off:** more scans mean more points. Bounded only by the 20-minute cooldown and 30 attempts per night (section 5.6). Flagged as an App Store 1.4.3 risk; re-check before review.
 
 ### 5.6 Rate limits and anti-cheat [TUNE]
 

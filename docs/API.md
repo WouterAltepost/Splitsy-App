@@ -80,6 +80,13 @@ What the iOS app can read, write and call. Written in phase 01, updated in phase
 
 Internal to the import pipeline (phase 08: OpenStreetMap places by map cell, their verdicts, who asked for which cell, and paid spend per month). No client access at all; the app only calls `request_bar_cells`.
 
+### `bar_favorites` (feedback round 4)
+
+`user_id (default auth.uid()), bar_id, created_at`, primary key `(user_id, bar_id)`.
+
+- Private: select, insert and delete only your own rows (RLS). No update.
+- App: `select bar_id`; add with an upsert on `(user_id, bar_id)` ignoring duplicates; remove with `delete … where bar_id = X`.
+
 ### `scans`
 
 `id, client_scan_id, user_id, bar_id, photo_path, lat, lng, distance_to_bar_m, at_bar, timezone, night_key, status ('scored'|'rejected'|'failed'), reject_reason, mode ('branded'|'unbranded'), measurements (jsonb), offset_ratio, direction ('on'|'above'|'below'), score (0–100), tier ('perfect'|'excellent'|'good'|'decent'|'miss'), model, created_at`
@@ -92,7 +99,7 @@ Internal to the import pipeline (phase 08: OpenStreetMap places by map cell, the
 
 ### `groups`
 
-`id, name (1–30), emoji, invite_code (6 chars), created_by, created_at, prize_text (null or 1–140), round_length ('week'|'two_weeks'|'month', default 'month')`
+`id, name (1–30), emoji, invite_code (6 chars), created_by, created_at, prize_text (null or 1–140), round_length ('week'|'two_weeks'|'month'|'custom'|'ongoing', default 'month'), round_choice_pending (bool, feedback round 4: a custom round ended and the owner hasn't chosen what's next)`
 
 - **Read:** members only.
 - **Write:** RPCs only (`update_crew_settings` for the prize and round length, owner only).
@@ -107,7 +114,9 @@ Internal to the import pipeline (phase 08: OpenStreetMap places by map cell, the
 
 ### `competitions`
 
-`id, group_id, title (1–60), prize_text (null or 1–140), starts_at, ends_at, top_n (1–10), min_nights (1..top_n), created_by, created_at, round_number`
+`id, group_id, title (1–60), prize_text (null or 1–140), starts_at, ends_at, top_n (1–10), min_nights (1..top_n), created_by, created_at, round_number, round_kind ('timed'|'custom'|'ongoing', feedback round 4)`
+
+Feedback round 4 (migration `20261115120000_feedback_round_4.sql`): `round_kind` says how a round was made. `custom` rounds have owner-picked dates; `ongoing` rounds end at `ongoing_round_end()` (2999-12-31), so they never end unless the owner picks a timed length or custom dates. `top_n` and `min_nights` no longer affect anything. A crew can have a running round **and** a custom round waiting to start.
 
 Since feedback round 1 (migration `20261103120000_crew_rounds.sql`) every row is a **round** of its crew. A crew always has one running round; the server starts rounds back to back (`ensure_current_round`, `ensure_my_rounds`, `create_group`) and names them "Round N" (`round_number` is unique per crew; older rows keep their own title and `created_by`; new rounds have `created_by = null`). Rules per crew `round_length`: week = 7 days, best 3 nights, 1 to qualify; two_weeks = 14 days, 4 / 2; month = 1 calendar month, 5 / 3. A period in which no current member made a counted scan is skipped, not stored.
 
@@ -120,7 +129,7 @@ Since feedback round 1 (migration `20261103120000_crew_rounds.sql`) every row is
   - upcoming: `now < starts_at`
   - active: `starts_at <= now < ends_at`
   - ended: `now >= ends_at`
-- **Running** round for a group: `group_id = X and ends_at > now()` (at most one row). Call `ensure_current_round` to get it, so a due round is started first.
+- **Running** round for a group: `starts_at <= now() < ends_at`; a custom round can wait after it (`starts_at > now()`). Call `ensure_current_round` to get the running one (else the waiting one), so a due round is started first.
 - **Past:** `ends_at <= now()`, ordered by `ends_at desc`.
 
 ### `events`
@@ -170,15 +179,23 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 
 ### Groups
 
-#### `create_group(name text, emoji text, prize_text text = null, round_length text = 'month') → groups` (one object)
+#### `create_group(name text, emoji text, prize_text text = null, round_length text = 'month', custom_starts_at timestamptz = null, custom_ends_at timestamptz = null) → groups` (one object)
 
-- Creates the group with a fresh invite code and starts round 1. The caller becomes the owner. An empty prize is stored as null.
-- Errors: `profile_required`, `invalid_group_name` (1–30 after trimming), `invalid_emoji`, `invalid_prize` (over 140), `invalid_round_length`.
+- Creates the group with a fresh invite code and starts its first round (custom: schedules it for the given dates; ongoing: one open-ended round). The caller becomes the owner. An empty prize is stored as null. Older builds call it with the first four arguments.
+- Errors: `profile_required`, `invalid_group_name` (1–30 after trimming), `invalid_emoji`, `invalid_prize` (over 140), `invalid_round_length`, `invalid_round_dates`.
 
-#### `update_crew_settings(for_group uuid, prize_text text, round_length text) → groups` (one object)
+#### `update_crew_settings(for_group uuid, prize_text text, round_length text, custom_starts_at timestamptz = null, custom_ends_at timestamptz = null) → groups` (one object)
 
-- Owner only. An empty prize clears it. The prize also changes on the running round; the new length applies from the next round.
-- Errors: `profile_required`, `not_a_member`, `not_group_owner`, `invalid_prize`, `invalid_round_length`.
+- Owner only. An empty prize clears it; the prize also changes on the running round. Clears `round_choice_pending`.
+- week / two_weeks / month: from the next round; a running ongoing round ends now and the new round starts straight away.
+- ongoing: when the running round ends.
+- custom: the round runs from `greatest(custom_starts_at, now())` to `custom_ends_at`. A running custom round only moves its end; any other running round ends where the custom one starts; a round that hadn't started is replaced.
+- Errors: `profile_required`, `not_a_member`, `not_group_owner`, `invalid_prize`, `invalid_round_length`, `invalid_round_dates` (missing dates, start more than 2 days ago, end within an hour of the start, or longer than 366 days).
+
+#### `dismiss_round_choice(for_group uuid) → void` (feedback round 4)
+
+- Owner only: "keep it ongoing" after a custom round ended. Clears `round_choice_pending`.
+- Errors: `not_group_owner`.
 
 #### `group_preview_by_code(code text) → [{ id, name, emoji, member_count, is_member }]`
 
@@ -273,7 +290,7 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 
 #### `ensure_current_round(for_group uuid) → competitions` (one object)
 
-- Any member. Returns the crew's running round, after starting every round that was due (back to back from the last one, skipping periods without counted scans). Without a scheduled job, this is how rounds roll over.
+- Any member. Returns the crew's running round (else a custom round waiting to start), after starting every round that was due (back to back from the last one, skipping periods without counted scans). Without a scheduled job, this is how rounds roll over. When a **custom** round has ended, the crew switches to `ongoing`, gets `round_choice_pending = true`, and an ongoing round starts where the custom one stopped.
 - Errors: `not_a_member`.
 
 #### `ensure_my_rounds() → void`
@@ -282,24 +299,23 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 
 #### `competition_standings(competition_id uuid) → [row]`
 
-One row per **current** group member, including members with 0 nights. Ordered by `rank`, then display name.
+One row per **current** group member, including members without counted scans. Ordered by `rank`, then display name. Feedback round 4 (15 Nov 2026): **every counted scan adds its score**; same columns as before.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `user_id`, `username`, `display_name`, `avatar_color`, `avatar_path` | | profile |
-| `nights_counted` | int | nights with at least one counted scan, **capped at `top_n`** |
-| `average` | double, nullable | average of the best `top_n` nightly bests, **divided by the nights used** (3 nights with top_n 5 → sum / 3). Rounded to 2 decimals. Null with 0 nights. Kept for older builds; not ranked on since 2026-11-12. |
-| `points` | int, nullable | **the round score** (2026-11-12): the sum of the best `top_n` nightly bests. Null with 0 nights. |
-| `qualified` | bool | total nights ≥ `min_nights`. Kept for older builds; not ranked on since 2026-11-12. |
+| `nights_counted` | int | nights with at least one counted scan (uncapped since round 4; not shown) |
+| `average` | double, nullable | average of all counted scores, 2 decimals. Kept for older builds; not shown. |
+| `points` | int, nullable | **the round score**: the sum of every counted scan's score. Null without counted scans. |
+| `qualified` | bool | has a counted scan. Kept for older builds; not ranked on. |
 | `perfect_count` | int | counted scans with score 100 |
 | `best_score` | int, nullable | highest counted score |
 | `split_count` | int | counted scans in the round (feedback round 2). Shown on the crew page, never used for ranking. |
 | `rank` | int | shared on an exact tie, standard competition ranking (1, 2, 2, 4) |
 
 - **Counted scan:** `status = 'scored'`, `at_bar = true`, `created_at` in `[starts_at, ends_at)`.
-- **Nightly best:** max score per `night_key`.
 - **Ranking:** `points` desc (nulls last) → `perfect_count` desc → `best_score` desc.
-- **Display hint:** "3 of 5 nights" is `nights_counted` / `top_n`.
+- **Display:** "N splits · best X" from `split_count` and `best_score`.
 - Errors: `not_a_member` (also when the competition doesn't exist).
 
 #### `group_past_competitions(for_group uuid) → [competitions columns + winners]`

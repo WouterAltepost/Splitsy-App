@@ -32,6 +32,8 @@ final class GroupDetailModel {
     /// A failed action (leave, remove, new code), shown as an alert.
     var actionError: String?
     private(set) var isWorking = false
+    /// What the busy pill says while `isWorking`.
+    private(set) var workingLabel = "Working…"
     /// Set after leaving, so the view pops.
     private(set) var didLeave = false
 
@@ -174,7 +176,8 @@ final class GroupDetailModel {
             }
             let next = competition.status() == .upcoming ? competition.startsAt : competition.endsAt
             do {
-                try await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
+                // Capped at a day: an ongoing leaderboard "ends" centuries from now.
+                try await Task.sleep(for: .seconds(min(86_400, max(1, next.timeIntervalSinceNow + 1))))
             } catch {
                 return
             }
@@ -200,6 +203,7 @@ final class GroupDetailModel {
     // MARK: Actions
 
     func leave() async {
+        workingLabel = "Leaving crew…"
         isWorking = true
         defer { isWorking = false }
         do {
@@ -211,6 +215,7 @@ final class GroupDetailModel {
     }
 
     func remove(_ member: CrewMember) async {
+        workingLabel = "Removing \(CompetitionCopy.firstName(member.profile.displayName))…"
         isWorking = true
         defer { isWorking = false }
         do {
@@ -223,6 +228,7 @@ final class GroupDetailModel {
     }
 
     func regenerateCode() async {
+        workingLabel = "Making a new code…"
         isWorking = true
         defer { isWorking = false }
         do {
@@ -308,5 +314,24 @@ final class GroupDetailModel {
     /// After the owner changed the prize or the round length.
     func settingsSaved() {
         Task { await refresh() }
+    }
+
+    // MARK: After a custom round
+
+    /// The owner sees "set new dates or keep it ongoing" once a custom round has ended.
+    var showsRoundChoice: Bool { isOwner && crew?.roundChoicePending == true }
+    private(set) var isKeepingOngoing = false
+
+    /// "Keep it ongoing": the leaderboard already runs without an end; this only answers the question.
+    func keepOngoing() async {
+        guard let crew else { return }
+        isKeepingOngoing = true
+        defer { isKeepingOngoing = false }
+        do {
+            try await groups.dismissRoundChoice(crewId: crew.id)
+            self.crew?.roundChoicePending = false
+        } catch {
+            actionError = error.errorDescription
+        }
     }
 }

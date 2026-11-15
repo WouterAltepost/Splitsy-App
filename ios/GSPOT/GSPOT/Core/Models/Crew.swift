@@ -25,45 +25,55 @@ nonisolated struct CrewMember: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// How long a crew's rounds last (`groups.round_length`). A change applies from the next round.
+/// How a crew's leaderboard runs (`groups.round_length`): back-to-back rounds of a week, two weeks or a month,
+/// one custom round between two dates (then ongoing), or one ongoing leaderboard without an end.
 nonisolated enum RoundLength: String, Codable, CaseIterable, Hashable, Sendable {
     case week
     case twoWeeks = "two_weeks"
     case month
+    case custom
+    case ongoing
 
     var label: String {
         switch self {
         case .week: "1 week"
         case .twoWeeks: "2 weeks"
         case .month: "1 month"
+        case .custom: "Custom"
+        case .ongoing: "Ongoing"
         }
     }
 
-    /// How many best nights count, as the server sets them (`round_top_n`).
-    var topN: Int {
+    /// Repeats on its own: a week, two weeks or a month.
+    var isRepeating: Bool {
         switch self {
-        case .week: 3
-        case .twoWeeks: 4
-        case .month: 5
+        case .week, .twoWeeks, .month: true
+        case .custom, .ongoing: false
         }
     }
 
-    /// The nights a member needs to qualify, as the server sets them (`round_min_nights`).
-    var minNights: Int {
-        switch self {
-        case .week: 1
-        case .twoWeeks: 2
-        case .month: 3
-        }
-    }
-
-    /// Roughly how long a round lasts, for the mock service.
+    /// Roughly how long a round lasts, for the mock service. Ongoing never ends.
     var approximateDuration: TimeInterval {
         switch self {
         case .week: 86_400 * 7
         case .twoWeeks: 86_400 * 14
-        case .month: 86_400 * 30
+        case .month, .custom: 86_400 * 30
+        case .ongoing: 86_400 * 365 * 900
         }
+    }
+}
+
+/// The dates the owner picks for a custom round. The server starts it now when the start has passed.
+nonisolated struct CustomRoundDates: Hashable, Sendable {
+    var start: Date
+    var end: Date
+
+    /// Start of the first day to the end of the last day, in the phone's time zone.
+    static func days(from first: Date, to last: Date, calendar: Calendar = .current) -> CustomRoundDates {
+        let start = calendar.startOfDay(for: first)
+        let lastDay = calendar.startOfDay(for: max(first, last))
+        let end = calendar.date(byAdding: .day, value: 1, to: lastDay) ?? lastDay.addingTimeInterval(86_400)
+        return CustomRoundDates(start: start, end: end)
     }
 }
 
@@ -82,6 +92,8 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
     /// Optional; the owner sets it. Also shown on the running round.
     var prizeText: String?
     var roundLength: RoundLength
+    /// A custom round ended and the crew went ongoing: the owner is asked to set new dates or keep it going.
+    var roundChoicePending: Bool
     var members: [CrewMember]
     /// Embedded with `ends_at > now`, so at most the running round.
     var competitions: [Competition]
@@ -96,6 +108,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         case createdAt = "created_at"
         case prizeText = "prize_text"
         case roundLength = "round_length"
+        case roundChoicePending = "round_choice_pending"
         case members = "group_members"
         case competitions
     }
@@ -110,6 +123,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         createdAt: Date,
         prizeText: String? = nil,
         roundLength: RoundLength = .month,
+        roundChoicePending: Bool = false,
         members: [CrewMember] = [],
         competitions: [Competition] = []
     ) {
@@ -122,6 +136,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         self.createdAt = createdAt
         self.prizeText = prizeText
         self.roundLength = roundLength
+        self.roundChoicePending = roundChoicePending
         self.members = members
         self.competitions = competitions
     }
@@ -138,6 +153,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         prizeText = try container.decodeIfPresent(String.self, forKey: .prizeText)
         // An unknown length (a later app version's) reads as a month rather than failing the crew.
         roundLength = (try? container.decodeIfPresent(RoundLength.self, forKey: .roundLength)) ?? .month
+        roundChoicePending = (try? container.decodeIfPresent(Bool.self, forKey: .roundChoicePending)) ?? false
         members = try container.decodeIfPresent([CrewMember].self, forKey: .members) ?? []
         competitions = try container.decodeIfPresent([Competition].self, forKey: .competitions) ?? []
     }
@@ -160,7 +176,7 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         members.first { $0.userId == userId }
     }
 
-    /// The running round, if the embed brought one.
+    /// The running round, if the embed brought one; else the next one that hasn't started.
     func currentCompetition(at now: Date = .now) -> Competition? {
         competitions.filter { $0.endsAt > now }.min { $0.startsAt < $1.startsAt }
     }

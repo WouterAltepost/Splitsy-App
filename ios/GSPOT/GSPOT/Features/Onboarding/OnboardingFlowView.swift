@@ -123,9 +123,8 @@ struct OnboardingFlowView: View {
 
 extension OnboardingFlowView {
     fileprivate func logInView(_ model: OnboardingModel) -> some View {
-        EmailView(
+        LogInView(
             model: EmailModel(auth: environment.auth, email: model.lastEmail ?? "", createsAccount: false),
-            purpose: .logIn,
             onCreateAccount: model.createAccount,
             onCodeSent: model.codeSent
         )

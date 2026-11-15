@@ -7,24 +7,24 @@ import SwiftUI
 ///
 ///     xcrun simctl launch booted com.altepost.GSPOT.dev -GSPOTScreen gallery
 ///
-/// Values: `gallery`, `debug`, `scan`, `scanViewfinder` (the camera frame, with a sample photo as the feed), `scanViewfinderTilted`, `scanViewfinderLevel` (the same with a fixed level reading), `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
-/// `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
+/// Values: `gallery`, `debug`, `scan`, `scanTab` (the scanner inside the tab bar), `scanViewfinder` (the camera frame, with a sample photo as the feed), `scanViewfinderTilted`, `scanViewfinderLevel` (the same with a fixed level reading), `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
+/// `signOutCurtain` (the sign-out animation over the profile), `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
-/// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `crewInfo`, `crewPlans`, `createCrew`, `joinCode`, `crewSettings`, `leaderboard`, `memberScans`, `winner`,
+/// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `crewInfo`, `crewPlans`, `createCrew`, `joinCode`, `crewSettings`, `leaderboard`, `memberScans`, `groupMember` (the crew page with a member's splits pushed on top, inside the tabs), `winner`,
 /// `eventForm`, `eventDetail`, `eventCancelled`, `eventBarPicker`, `reminderPrimer`,
 /// `profileInsights`, `settings`, `editProfile`, `about`, `deleteAccount`, `houseRules`, `mapClustered` (zoomed out, so pins cluster),
 /// `mapImporting` (a new area: "Looking for stout bars here…", then bars arrive), `mapOutside` (outside Europe), `mapFilters` (the filter sheet), `mapFiltered` (two filters on).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
-    case gallery, debug, scan, scanViewfinder, scanViewfinderTilted, scanViewfinderLevel
+    case gallery, debug, scan, scanTab, scanViewfinder, scanViewfinderTilted, scanViewfinderLevel
     case launch, launchFailed
-    case welcome, age, blocked, email, code, logIn, logInNoAccount
+    case welcome, age, blocked, email, code, logIn, logInNoAccount, signOutCurtain
     case profileSetup, location, invite, profile, inviteSheet
     case map, mapDenied, barSheet, barSheetEmpty, addBar
     case barSheetRated, ratePicker, bestPours
     case scanResult, scanPerfect, scanAnalysing, scanCooldown, scanRejected, scanFailed, scanDetail, profileHistory, barPicker, cameraPrimer
-    case groups, groupsEmpty, groupDetail, groupDetailQuiet, crewInfo, crewPlans, createCrew, joinCode, crewSettings, leaderboard, memberScans, winner
+    case groups, groupsEmpty, groupDetail, groupDetailQuiet, crewInfo, crewPlans, createCrew, joinCode, crewSettings, leaderboard, memberScans, groupMember, winner
     case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
     case profileInsights, settings, editProfile, about, deleteAccount, houseRules, mapClustered
     case mapImporting, mapOutside, mapFilters, mapFiltered
@@ -95,15 +95,21 @@ private struct DebugLaunchScreenHost: View {
             NavigationStack { EmailView(model: EmailModel(auth: mock.auth)) { _ in } }
         case .logIn:
             NavigationStack {
-                EmailView(model: EmailModel(auth: mock.auth, email: "wouter@example.com", createsAccount: false),
-                          purpose: .logIn, onCreateAccount: {}) { _ in }
+                LogInView(model: EmailModel(auth: mock.auth, email: "wouter@example.com", createsAccount: false),
+                          onCreateAccount: {}, onCodeSent: { _ in })
             }
         case .logInNoAccount:
-            // The mock answers "no account" for emails starting with "new": tap Log in to see the error.
+            // The mock answers "no account" for emails starting with "new": tap Send my code to see the error.
             NavigationStack {
-                EmailView(model: EmailModel(auth: mock.auth, email: "new@example.com", createsAccount: false),
-                          purpose: .logIn, onCreateAccount: {}) { _ in }
+                LogInView(model: EmailModel(auth: mock.auth, email: "new@example.com", createsAccount: false),
+                          onCreateAccount: {}, onCodeSent: { _ in })
             }
+        case .signOutCurtain:
+            ZStack {
+                MainTabView(profile: .sample, initialTab: .groups)
+                SignOutCurtain()
+            }
+            .task { await session?.run() }
         case .code:
             NavigationStack { CodeEntryView(model: CodeEntryModel(email: "wouter@example.com", auth: mock.auth)) {} }
         case .profileSetup:
@@ -242,6 +248,9 @@ private struct DebugLaunchScreenHost: View {
                 }
         case .cameraPrimer:
             CameraPrimerView {}
+        case .scanTab:
+            MainTabView(profile: .sample, initialTab: .scan)
+                .task { await session?.run() }
         case .groups:
             MainTabView(profile: .sample, initialTab: .groups)
                 .task { await session?.run() }
@@ -272,7 +281,7 @@ private struct DebugLaunchScreenHost: View {
         case .createCrew:
             Color.stout.ignoresSafeArea()
                 .sheet(isPresented: .constant(true)) {
-                    CreateCrewSheet(model: CreateCrewModel(groups: mock.groups)) { _ in }
+                    CreateCrewSheet(model: CreateCrewModel(groups: mock.groups, photos: mock.photos)) { _ in }
                 }
         case .joinCode:
             Color.stout.ignoresSafeArea()
@@ -284,7 +293,7 @@ private struct DebugLaunchScreenHost: View {
                 .sheet(isPresented: .constant(true)) {
                     CrewSettingsSheet(model: {
                         let model = CrewSettingsModel(crew: .sample, groups: mock.groups)
-                        model.roundLength = .week
+                        model.round.length = .custom
                         return model
                     }()) {}
                 }
@@ -296,6 +305,9 @@ private struct DebugLaunchScreenHost: View {
             NavigationStack {
                 MemberScansView(competition: .sample, standing: Standing.samples[0], scanZoom: scanZoom, environment: mock)
             }
+        case .groupMember:
+            DebugGroupMember()
+                .onAppear { mock.store.markCelebrationSeen(for: PastCompetition.samples[0].id) }
         case .winner:
             WinnerCelebrationView(past: PastCompetition.samples[0], me: Profile.sample.id) {}
         case .eventForm:
@@ -367,6 +379,21 @@ private struct DebugCrewInfo: View {
     var body: some View {
         CrewInfoSheet(model: model) { _ in }
             .task { await model.refresh() }
+    }
+}
+
+/// The crew page with one member's splits pushed on top, inside the tab bar, as a real tap would leave it.
+private struct DebugGroupMember: View {
+    @State private var path: [CrewRoute] = [.crew(Crew.sample.id), .memberScans(.sample, Standing.samples[0])]
+
+    var body: some View {
+        TabView {
+            Tab("Groups", systemImage: "person.3") {
+                GroupsListView(profile: .sample, path: $path)
+            }
+            Tab("Profile", systemImage: "person.crop.circle") { Color.stout }
+        }
+        .tint(.foam)
     }
 }
 

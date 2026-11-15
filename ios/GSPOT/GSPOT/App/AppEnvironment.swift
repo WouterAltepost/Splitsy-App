@@ -18,6 +18,8 @@ final class AppEnvironment {
     let location: any LocationService
     let store: LocalStore
     let reminders: EventReminders
+    /// Shared by the map and the bar sheet.
+    let favorites: BarFavorites
 
     init(
         auth: any AuthService,
@@ -45,6 +47,7 @@ final class AppEnvironment {
         self.location = location
         self.store = store
         self.reminders = reminders
+        self.favorites = BarFavorites(bars: bars)
     }
 
     static func live() -> AppEnvironment {

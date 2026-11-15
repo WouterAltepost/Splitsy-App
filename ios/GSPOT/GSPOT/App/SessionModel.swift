@@ -24,6 +24,8 @@ final class SessionModel {
     }
 
     private(set) var phase: Phase = .launching
+    /// True from "Sign out" until the log in screen is ready under the sign-out curtain (`SignOutCurtain`).
+    private(set) var isSigningOut = false
     /// An invite code from a link that hasn't been joined or dismissed yet. Survives relaunches and onboarding.
     private(set) var pendingInviteCode: String?
     var isInviteSheetPresented = false
@@ -85,8 +87,15 @@ final class SessionModel {
         }
     }
 
+    /// Covers the app with the sign-out curtain, signs out once it's covered, then lifts it off the log in screen.
     func signOut() async {
+        guard !isSigningOut else { return }
+        isSigningOut = true
+        try? await Task.sleep(for: SignOutCurtain.riseDuration)
         await auth.signOut()
+        // Long enough to read "Cheers" while the log in screen settles in underneath.
+        try? await Task.sleep(for: .milliseconds(1_100))
+        isSigningOut = false
     }
 
     // MARK: Invites

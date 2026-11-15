@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// The Profile tab: photo and name, skill level and stats, charts, your bars, badges and scan history.
+/// The Profile tab: photo and name, stats, charts, your bars, badges and scan history.
 /// Settings (edit, about, sign out, delete) behind the gear.
 struct ProfileView: View {
     let profile: Profile
@@ -97,6 +97,16 @@ struct ProfileView: View {
                 }
             } label: {
                 Avatar(name: profile.displayName, color: profile.avatarColor, photoPath: profile.avatarPath, size: .xl)
+                    .overlay {
+                        if isPhotoSaving {
+                            Circle()
+                                .fill(Color.stout.opacity(0.55))
+                                .overlay { ProgressView().tint(.foam) }
+                                .transition(.opacity)
+                                .accessibilityLabel("Saving your photo")
+                        }
+                    }
+                    .animation(Motion.quick, value: isPhotoSaving)
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: isPhotoSaving ? "ellipsis" : "camera.fill")
                             .font(.footnote.weight(.semibold))

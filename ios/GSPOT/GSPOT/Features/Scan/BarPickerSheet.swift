@@ -124,7 +124,7 @@ struct BarPickerSheet: View {
             }
             .listRowBackground(Color.surface)
         case .failed(let message):
-            ErrorBanner(message: message) { Task { await model.load() } }
+            ErrorBanner(message: message) { await model.load() }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
         case .loaded where model.location == nil:

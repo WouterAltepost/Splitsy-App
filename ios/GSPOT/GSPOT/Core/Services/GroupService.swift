@@ -12,6 +12,8 @@ nonisolated enum GroupServiceError: LocalizedError, Equatable {
     case notOwner
     /// `invalid_prize` or `invalid_round_length`.
     case invalidSettings
+    /// `invalid_round_dates`.
+    case invalidDates
     case unknown(String)
 
     var errorDescription: String? {
@@ -24,6 +26,7 @@ nonisolated enum GroupServiceError: LocalizedError, Equatable {
         case .notMember: "You're no longer in this crew."
         case .notOwner: "Only the crew's owner can do that."
         case .invalidSettings: "Keep the prize under 140 characters and pick a round length."
+        case .invalidDates: "Pick an end date after the start, at most a year later, and not in the past."
         case .unknown(let message): message
         }
     }
@@ -44,10 +47,17 @@ protocol GroupService: AnyObject {
     func myCrews() async throws(GroupServiceError) -> [Crew]
     /// `nil` when you're not (or no longer) a member.
     func crew(id: UUID) async throws(GroupServiceError) -> Crew?
-    /// Also starts the crew's first round. An empty prize means none.
-    func createCrew(name: String, emoji: String, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) -> Crew
-    /// Owner only. The prize also changes on the running round; the length applies from the next round.
-    func updateSettings(crewId: UUID, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError)
+    /// Also starts the crew's first round. An empty prize means none. `customDates` only with `.custom`.
+    func createCrew(
+        name: String, emoji: String, prizeText: String?, roundLength: RoundLength, customDates: CustomRoundDates?
+    ) async throws(GroupServiceError) -> Crew
+    /// Owner only. The prize also changes on the running round. A repeating length applies from the next round
+    /// (an ongoing leaderboard stops straight away); custom dates take over the running round from their start.
+    func updateSettings(
+        crewId: UUID, prizeText: String?, roundLength: RoundLength, customDates: CustomRoundDates?
+    ) async throws(GroupServiceError)
+    /// Owner only: "keep it ongoing" after a custom round ended.
+    func dismissRoundChoice(crewId: UUID) async throws(GroupServiceError)
     /// Owner only: sets the crew photo (a key in the `crew-photos` bucket), or clears it with `nil`.
     func setPhoto(crewId: UUID, path: String?) async throws(GroupServiceError)
     /// `nil` when no crew has that code.
@@ -104,21 +114,49 @@ final class LiveGroupService: GroupService {
         }
     }
 
-    func createCrew(name: String, emoji: String, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) -> Crew {
+    func createCrew(
+        name: String, emoji: String, prizeText: String?, roundLength: RoundLength, customDates: CustomRoundDates?
+    ) async throws(GroupServiceError) -> Crew {
         do {
-            let params = CreateParams(name: name, emoji: emoji, prizeText: prizeText, roundLength: roundLength)
+            let dates = roundLength == .custom ? customDates : nil
+            let params = CreateParams(
+                name: name, emoji: emoji, prizeText: prizeText, roundLength: roundLength,
+                customStartsAt: dates?.start, customEndsAt: dates?.end
+            )
             return try await client.rpc("create_group", params: params).execute().value
         } catch {
             throw Self.map(error)
         }
     }
 
-    func updateSettings(crewId: UUID, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) {
+    func updateSettings(
+        crewId: UUID, prizeText: String?, roundLength: RoundLength, customDates: CustomRoundDates?
+    ) async throws(GroupServiceError) {
         do {
-            let params = SettingsParams(forGroup: crewId, prizeText: prizeText ?? "", roundLength: roundLength)
+            let dates = roundLength == .custom ? customDates : nil
+            let params = SettingsParams(
+                forGroup: crewId, prizeText: prizeText ?? "", roundLength: roundLength,
+                customStartsAt: dates?.start, customEndsAt: dates?.end
+            )
             try await client.rpc("update_crew_settings", params: params).execute()
         } catch {
             throw Self.map(error)
+        }
+    }
+
+    func dismissRoundChoice(crewId: UUID) async throws(GroupServiceError) {
+        do {
+            try await client.rpc("dismiss_round_choice", params: ForGroupParams(forGroup: crewId)).execute()
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    private nonisolated struct ForGroupParams: Encodable, Sendable {
+        let forGroup: UUID
+
+        enum CodingKeys: String, CodingKey {
+            case forGroup = "for_group"
         }
     }
 
@@ -263,17 +301,22 @@ final class LiveGroupService: GroupService {
 
     // MARK: Parameters
 
+    /// Custom dates are left out unless set, so the server's defaults apply.
     private nonisolated struct CreateParams: Encodable, Sendable {
         let name: String
         let emoji: String
         let prizeText: String?
         let roundLength: RoundLength
+        let customStartsAt: Date?
+        let customEndsAt: Date?
 
         enum CodingKeys: String, CodingKey {
             case name
             case emoji
             case prizeText = "prize_text"
             case roundLength = "round_length"
+            case customStartsAt = "custom_starts_at"
+            case customEndsAt = "custom_ends_at"
         }
     }
 
@@ -282,11 +325,15 @@ final class LiveGroupService: GroupService {
         /// Empty clears the prize.
         let prizeText: String
         let roundLength: RoundLength
+        let customStartsAt: Date?
+        let customEndsAt: Date?
 
         enum CodingKeys: String, CodingKey {
             case forGroup = "for_group"
             case prizeText = "prize_text"
             case roundLength = "round_length"
+            case customStartsAt = "custom_starts_at"
+            case customEndsAt = "custom_ends_at"
         }
     }
 
@@ -331,6 +378,7 @@ final class LiveGroupService: GroupService {
             case "not_a_member": return .notMember
             case "not_group_owner", "cannot_remove_self": return .notOwner
             case "invalid_prize", "invalid_round_length": return .invalidSettings
+            case "invalid_round_dates": return .invalidDates
             case "member_not_found": return .unknown("That person already left the crew.")
             default: return .unknown(postgrest.message)
             }
@@ -379,7 +427,9 @@ final class MockGroupService: GroupService {
         return crews.first { $0.id == id }
     }
 
-    func createCrew(name: String, emoji: String, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) -> Crew {
+    func createCrew(
+        name: String, emoji: String, prizeText: String?, roundLength: RoundLength, customDates: CustomRoundDates?
+    ) async throws(GroupServiceError) -> Crew {
         try await simulate()
         guard Validation.isValidCrewName(name), !emoji.isEmpty else { throw .invalidCrew }
         let prize = prizeText.map(Validation.trimmed).flatMap { $0.isEmpty ? nil : $0 }
@@ -389,13 +439,15 @@ final class MockGroupService: GroupService {
             id: id, name: Validation.trimmed(name), emoji: emoji, inviteCode: "N3WCRW", createdBy: me.id, createdAt: .now,
             prizeText: prize, roundLength: roundLength,
             members: [CrewMember(userId: me.id, role: .owner, joinedAt: .now, profile: me)],
-            competitions: [Competition.firstRound(crewId: id, prizeText: prize, length: roundLength)]
+            competitions: [Self.round(crewId: id, prize: prize, length: roundLength, dates: customDates)]
         )
         crews.insert(crew, at: 0)
         return crew
     }
 
-    func updateSettings(crewId: UUID, prizeText: String?, roundLength: RoundLength) async throws(GroupServiceError) {
+    func updateSettings(
+        crewId: UUID, prizeText: String?, roundLength: RoundLength, customDates: CustomRoundDates?
+    ) async throws(GroupServiceError) {
         try await simulate()
         guard let index = crews.firstIndex(where: { $0.id == crewId }) else { throw .notMember }
         guard crews[index].isOwner(me.id) else { throw .notOwner }
@@ -403,9 +455,29 @@ final class MockGroupService: GroupService {
         if let prize, prize.count > 140 { throw .invalidSettings }
         crews[index].prizeText = prize
         crews[index].roundLength = roundLength
+        crews[index].roundChoicePending = false
         for round in crews[index].competitions.indices where crews[index].competitions[round].endsAt > .now {
             crews[index].competitions[round].prizeText = prize
         }
+        if roundLength == .custom || crews[index].currentCompetition()?.isOngoing == true {
+            crews[index].competitions = [Self.round(crewId: crewId, prize: prize, length: roundLength, dates: customDates)]
+        }
+    }
+
+    func dismissRoundChoice(crewId: UUID) async throws(GroupServiceError) {
+        try await simulate()
+        guard let index = crews.firstIndex(where: { $0.id == crewId }) else { throw .notMember }
+        crews[index].roundChoicePending = false
+    }
+
+    /// What the server starts: custom dates as picked, ongoing without an end, otherwise one round of the length.
+    private static func round(crewId: UUID, prize: String?, length: RoundLength, dates: CustomRoundDates?) -> Competition {
+        var round = Competition.firstRound(crewId: crewId, prizeText: prize, length: length)
+        if length == .custom, let dates {
+            round.startsAt = max(dates.start, .now)
+            round.endsAt = dates.end
+        }
+        return round
     }
 
     func setPhoto(crewId: UUID, path: String?) async throws(GroupServiceError) {

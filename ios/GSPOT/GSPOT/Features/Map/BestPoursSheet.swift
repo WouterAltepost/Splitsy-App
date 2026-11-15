@@ -79,7 +79,7 @@ struct BestPoursSheet: View {
             .accessibilityLabel("Loading rated bars")
         case .failed(let message):
             VStack {
-                ErrorBanner(message: message) { Task { await model.load() } }
+                ErrorBanner(message: message) { await model.load() }
                 Spacer()
             }
             .padding(.horizontal, Spacing.screen)

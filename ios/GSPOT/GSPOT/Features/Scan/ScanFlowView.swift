@@ -1,16 +1,24 @@
 import PhotosUI
 import SwiftUI
 
-/// The full-screen scanner. One view per `ScanModel.Phase`; the camera or the photo sits behind all of them.
+/// The scanner, as the Scan tab (or full screen in debug screens). One view per `ScanModel.Phase`; the camera
+/// or the photo sits behind all of them.
 struct ScanFlowView: View {
     @State private var model: ScanModel
     /// Only runs while the camera is live.
     @State private var level = DeviceLevel()
+    /// Leaves the scanner: back to the previous tab. Without one, dismisses the cover it's shown in.
+    private let onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(model: ScanModel) {
+    init(model: ScanModel, onClose: (() -> Void)? = nil) {
         _model = State(initialValue: model)
+        self.onClose = onClose
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     var body: some View {
@@ -23,7 +31,8 @@ struct ScanFlowView: View {
         .overlay(alignment: .top) { topBar }
         .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.phase)
         .sensoryFeedback(Haptics.shutter, trigger: model.shutterCount)
-        .task { await model.start() }
+        // A scan still being scored keeps its model when you come back to the tab: don't restart it.
+        .task { if model.phase == .starting { await model.start() } }
         .onDisappear {
             model.stop()
             level.stop()
@@ -38,6 +47,9 @@ struct ScanFlowView: View {
                 onChoose: model.choose
             )
         }
+        // The tab bar makes room while a photo is on screen (review, scoring, result).
+        .toolbarVisibility(model.phase.hasPhoto ? .hidden : .visible, for: .tabBar)
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.phase.hasPhoto)
         .preferredColorScheme(.dark)
         .statusBarHidden()
     }
@@ -106,10 +118,10 @@ struct ScanFlowView: View {
             }
         case .result(let scan, let display):
             if let photo = model.photo {
-                ScanResultView(scan: scan, display: display, photo: photo, onDone: { dismiss() })
+                ScanResultView(scan: scan, display: display, photo: photo, onDone: close)
             }
         case .rejected(let scan):
-            RejectedView(scan: scan, onRetake: { Task { await model.retake() } }, onClose: { dismiss() })
+            RejectedView(scan: scan, onRetake: { Task { await model.retake() } }, onClose: close)
         case .failed(let error):
             FailedView(error: error, onRetry: { Task { await model.retry() } }, onRetake: { Task { await model.retake() } })
         }
@@ -119,7 +131,7 @@ struct ScanFlowView: View {
 
     private var topBar: some View {
         HStack(spacing: Spacing.s) {
-            Button { dismiss() } label: {
+            Button(action: close) {
                 Image(systemName: "xmark")
                     .font(.headline)
                     .foregroundStyle(.foam)

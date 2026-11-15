@@ -38,8 +38,8 @@ struct HouseRulesView: View {
                     )
                     PrimerReason(
                         systemImage: "heart",
-                        title: "Quality, not quantity",
-                        message: "Points are for how well you split the G, never for how many pints. Enjoy responsibly."
+                        title: "Take your time",
+                        message: "Each split scores on how close you get to the G. There's no prize for speed. Enjoy responsibly."
                     )
                 }
             }

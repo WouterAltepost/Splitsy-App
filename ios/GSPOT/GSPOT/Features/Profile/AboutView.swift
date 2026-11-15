@@ -23,7 +23,7 @@ struct AboutView: View {
 
                 section("Enjoy responsibly", systemImage: "heart") {
                     bullet("Splitsy is for adults of legal drinking age, 18 and over.")
-                    bullet("Points are about the quality of a split, never the number of pints. One good pour beats five rushed ones.")
+                    bullet("Each split scores on how close the line sits to the middle of the G. There's no prize for speed, so take your time over every pint.")
                     bullet("Take your time, drink water in between, and look out for each other.")
                     bullet("Never drink and drive. Plan your way home before you head out.")
                 }

@@ -4,12 +4,13 @@ enum AppTab: Hashable {
     case map, scan, groups, profile
 }
 
-/// Owns tab selection. Picking Scan never selects the tab: it presents the scanner over the current tab,
-/// so closing the scanner returns the user to where they were.
+/// Owns tab selection. Scan is a real tab holding the camera (feedback round 4: the tab bar's glass stays on
+/// it); closing the scanner goes back to the tab the user came from.
 @Observable @MainActor
 final class MainTabModel {
     private(set) var selectedTab: AppTab
-    var isScannerPresented = false
+    /// Where closing the scanner goes back to.
+    private(set) var tabBeforeScan: AppTab = .map
     /// The Groups tab's navigation, so a crew joined from a link can be opened from outside the tab.
     var groupsPath: [CrewRoute] = []
     /// Bumped when crews change outside the Groups tab (joined from a link).
@@ -21,34 +22,37 @@ final class MainTabModel {
         self.selectedTab = selectedTab
     }
 
-    func scannerDidClose() {
-        scannerClosedCount += 1
+    /// The scanner's X or Done: back to where the user was.
+    func closeScanner() {
+        select(tabBeforeScan)
     }
 
     /// Opens a plan from a tapped reminder, over whatever was on screen.
     func showEvent(_ link: EventLink) {
-        isScannerPresented = false
-        selectedTab = .groups
+        select(.groups)
         groupsPath = [.crew(link.crewId), .event(eventId: link.eventId, crewId: link.crewId)]
     }
 
     /// Shows a crew that was just joined from an invite link.
     func showCrew(_ id: UUID) {
         crewsChangedCount += 1
-        selectedTab = .groups
+        select(.groups)
         groupsPath = [.crew(id)]
     }
 
     func select(_ tab: AppTab) {
+        guard tab != selectedTab else { return }
         if tab == .scan {
-            isScannerPresented = true
-        } else {
-            selectedTab = tab
+            tabBeforeScan = selectedTab
+        } else if selectedTab == .scan {
+            // Leaving the scanner: screens that list scans refresh.
+            scannerClosedCount += 1
         }
+        selectedTab = tab
     }
 }
 
-/// The signed-in app: four tabs, the scanner cover and the join sheet for invite links.
+/// The signed-in app: four tabs (the scanner is one of them) and the join sheet for invite links.
 struct MainTabView: View {
     let profile: Profile
 
@@ -70,7 +74,7 @@ struct MainTabView: View {
                 MapTab(me: profile.id)
             }
             Tab("Scan", systemImage: "camera.viewfinder", value: AppTab.scan) {
-                Color.stout.ignoresSafeArea()
+                ScanTab(isActive: model.selectedTab == .scan, userId: profile.id, onClose: model.closeScanner)
             }
             Tab("Groups", systemImage: "person.3", value: AppTab.groups) {
                 GroupsListView(
@@ -94,16 +98,11 @@ struct MainTabView: View {
             environment.reminders.openedEvent = nil
             model.showEvent(link)
         }
-        .fullScreenCover(isPresented: $model.isScannerPresented, onDismiss: model.scannerDidClose) {
-            ScanFlowView(
-                model: ScanModel(
-                    scans: environment.scans,
-                    bars: environment.bars,
-                    location: environment.location,
-                    store: environment.store,
-                    userId: profile.id
-                )
-            )
+        // A tapped "custom round is over" notice opens the crew, where the owner picks what's next.
+        .task(id: environment.reminders.openedCrew) {
+            guard let crewId = environment.reminders.openedCrew else { return }
+            environment.reminders.openedCrew = nil
+            model.showCrew(crewId)
         }
         .sheet(isPresented: $session.isInviteSheetPresented, onDismiss: { session.savePendingInvite(nil) }) {
             if let code = session.pendingInviteCode {
@@ -112,6 +111,38 @@ struct MainTabView: View {
                     model.showCrew(crew.id)
                 }
             }
+        }
+    }
+}
+
+/// The Scan tab. The camera only runs while the tab is selected; each visit starts a fresh scanner, except
+/// that a scan still being scored is kept, so its result is there when you come back.
+private struct ScanTab: View {
+    let isActive: Bool
+    let userId: UUID
+    let onClose: () -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @State private var model: ScanModel?
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if isActive, let model {
+                ScanFlowView(model: model, onClose: onClose)
+                    .id(ObjectIdentifier(model))
+            }
+        }
+        .onChange(of: isActive, initial: true) { _, active in
+            guard active else { return }
+            if let model, [.uploading, .analysing].contains(model.phase) { return }
+            model = ScanModel(
+                scans: environment.scans,
+                bars: environment.bars,
+                location: environment.location,
+                store: environment.store,
+                userId: userId
+            )
         }
     }
 }

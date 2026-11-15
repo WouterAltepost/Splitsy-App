@@ -103,6 +103,9 @@ Build these in `DesignSystem/Components/`, each with a preview. Also add a **Com
 | `CountdownText` | Live countdown (`TimelineView`) with the numeric text transition. |
 | `EmptyState` | SF Symbol, title, one line of body text, optional action button. |
 | `SkeletonBlock` | Shimmer placeholder used while loading. |
+| `busyOverlay(_:label:)` | Feedback round 4. A glass pill with a spinner and what's happening ("Leaving crew…"), over a light dim that blocks taps, for actions started from a menu or confirmation dialog where no button can spin. Shows after 150 ms so instant actions don't flash it. |
+| `ErrorBanner` retry | With an async retry, "Retry" turns into a spinner until the retry finishes. |
+| `PouringPint` | The launch pour without the stream, played once on appear (log in hero). |
 | `ErrorBanner` | Inline error with a Retry button. |
 | `ScanPhotoOverlay` | Draws the target line (gold, dashed) and the measured line (cream, solid) on a photo, from normalized coordinates. Optional debug mode draws every measurement. |
 | `PintLoader` | The "analysing" animation: the photo dims around the pint, `scanFrame` corner brackets snap onto the glass (located on-device with Vision, centred fallback), and a `scanLine` line sweeps up and down between them, with rotating copy. Behind every photo phase the screen shows a blurred, darkened copy of the photo instead of black. |
@@ -164,5 +167,7 @@ Wouter's artwork (12 Nov 2026): a photo-real stout pint in a tulip glass on near
 - Anywhere the app or its pages show "the Splitsy icon" (About, the website, the store), use this artwork. `PintMark` stays the drawn, animated pint for the loading pour and the welcome page, where it explains the split.
 
 ## Loading screen
+
+**Sign out (feedback round 4):** `SignOutCurtain` fills the screen like a pint, a tan surge rising under a cream head that runs off the top (0.8 s), settles to dark stout with a light haptic, shows "Cheers." and fades away (0.5 s) to the log in screen, where `PouringPint` pours. Reduce Motion: a plain fade to stout with the same words.
 
 The system launch screen shows the empty glass (`LaunchMark`, from the same script). `LaunchView` then pours the pint in about 1.7 s: a stream of stout falls in, the level rises as a tan surge with sinking bubbles, the stout darkens from the bottom up under a forming cream head, the gold line draws out from the middle, and the "Splitsy" wordmark rises in. The screen stays up until the pour is done and the session is known; a spinner appears only if loading takes longer. Reduce Motion shows the settled pint and fades the wordmark in.

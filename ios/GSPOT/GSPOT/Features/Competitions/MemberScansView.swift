@@ -29,15 +29,9 @@ final class MemberScansModel {
             state = .failed(error.errorDescription ?? "Couldn't load these splits.")
         }
     }
-
-    /// The best scan of each night: the ones the points are built from (up to `top_n` of them).
-    func isNightlyBest(_ scan: Scan, in scans: [Scan]) -> Bool {
-        let best = scans.filter { $0.nightKey == scan.nightKey }.max { ($0.score ?? 0, $1.createdAt) < ($1.score ?? 0, $0.createdAt) }
-        return best?.id == scan.id
-    }
 }
 
-/// The scans that counted for one member in one competition. Each opens the scan detail.
+/// The scans that counted for one member in one round: every one adds its score. Each opens the scan detail.
 struct MemberScansView: View {
     let scanZoom: Namespace.ID
 
@@ -80,7 +74,11 @@ struct MemberScansView: View {
                     Text(standing.displayName)
                         .textStyle(.title)
                         .foregroundStyle(.foam)
-                    Text("Place \(standing.rank) · \(CompetitionCopy.nights(standing, topN: model.competition.topN))")
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                    Text(standing.hasScored
+                         ? "Place \(standing.rank) · \(CompetitionCopy.splits(standing.splitCount))"
+                         : "No counted splits yet")
                         .textStyle(.callout)
                         .foregroundStyle(.foamMuted)
                     statsLayout {
@@ -117,7 +115,7 @@ struct MemberScansView: View {
                 ForEach(0..<3, id: \.self) { _ in SkeletonBlock(height: 64, cornerRadius: Radius.chip) }
             }
         case .failed(let message):
-            ErrorBanner(message: message) { Task { await model.load() } }
+            ErrorBanner(message: message) { await model.load() }
         case .loaded(let scans) where scans.isEmpty:
             EmptyState(
                 systemImage: "camera.viewfinder",
@@ -127,12 +125,12 @@ struct MemberScansView: View {
             .padding(.top, Spacing.l)
         case .loaded(let scans):
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text("Splits that counted")
+                Text(model.competition.isOngoing ? "Splits on the board" : "Splits this round")
                     .textStyle(.title)
                     .foregroundStyle(.foam)
                 ForEach(scans) { scan in
                     NavigationLink(value: CrewRoute.scan(scan)) {
-                        row(scan, isBest: model.isNightlyBest(scan, in: scans))
+                        row(scan)
                     }
                     .buttonStyle(.plain)
                 }
@@ -140,7 +138,7 @@ struct MemberScansView: View {
         }
     }
 
-    private func row(_ scan: Scan, isBest: Bool) -> some View {
+    private func row(_ scan: Scan) -> some View {
         HStack(spacing: Spacing.s) {
             Color.surfaceRaised
                 .frame(width: 56, height: 56)
@@ -155,11 +153,6 @@ struct MemberScansView: View {
                 Text(scan.createdAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
-                if isBest {
-                    Text("Best of the night")
-                        .textStyle(.caption)
-                        .foregroundStyle(.foamMuted)
-                }
             }
             Spacer(minLength: 0)
             if let score = scan.score, let tier = scan.tier {

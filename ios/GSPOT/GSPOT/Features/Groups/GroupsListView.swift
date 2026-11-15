@@ -85,12 +85,20 @@ struct GroupsListView: View {
         }
         .task(id: "\(model == nil)-\(refreshToken)-\(path.isEmpty)") {
             // Refresh when the tab opens, when the scanner closes, and on the way back from a crew.
-            if path.isEmpty { await model?.load() }
+            if path.isEmpty {
+                await model?.load()
+                if let crews = model?.crews {
+                    await environment.reminders.syncRoundEnds(crews: crews, me: profile.id)
+                }
+            }
         }
         .sheet(isPresented: Binding(get: { model?.isCreatePresented ?? false }, set: { model?.isCreatePresented = $0 })) {
-            CreateCrewSheet(model: CreateCrewModel(groups: environment.groups)) { crew in
+            CreateCrewSheet(model: CreateCrewModel(groups: environment.groups, photos: environment.photos)) { crew in
                 model?.isCreatePresented = false
                 open(crew)
+                if crew.roundLength == .custom {
+                    Task { await environment.reminders.refreshRoundEnds(groups: environment.groups, me: profile.id) }
+                }
             }
         }
         .sheet(isPresented: Binding(get: { model?.isJoinPresented ?? false }, set: { model?.isJoinPresented = $0 })) {
@@ -131,7 +139,7 @@ struct GroupsListView: View {
             .accessibilityLabel("Loading your crews")
         case .failed(let message):
             VStack {
-                ErrorBanner(message: message) { Task { await model.load() } }
+                ErrorBanner(message: message) { await model.load() }
                 Spacer()
             }
             .padding(Spacing.screen)
@@ -255,15 +263,19 @@ struct CompetitionStatusLine: View {
         if let competition {
             VStack(alignment: .leading, spacing: 2) {
                 Label {
-                    Text(competition.title).lineLimit(2)
+                    Text(competition.isOngoing ? "Ongoing leaderboard" : competition.title).lineLimit(2)
                 } icon: {
                     Image(systemName: "trophy.fill").foregroundStyle(.gold)
                 }
                 .labelStyle(.titleAndIcon)
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    let upcoming = competition.status(at: context.date) == .upcoming
-                    CountdownText(target: upcoming ? competition.startsAt : competition.endsAt, prefix: upcoming ? "Starts in" : "Ends in")
-                        .lineLimit(2)
+                if competition.isOngoing {
+                    Text("No end date")
+                } else {
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        let upcoming = competition.status(at: context.date) == .upcoming
+                        CountdownText(target: upcoming ? competition.startsAt : competition.endsAt, prefix: upcoming ? "Starts in" : "Ends in")
+                            .lineLimit(2)
+                    }
                 }
             }
             .textStyle(.callout)

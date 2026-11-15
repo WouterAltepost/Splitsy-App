@@ -20,16 +20,9 @@ struct GamificationTests {
         #expect(duel(status: "declined", createdAgo: 60).phase() == .closed)
     }
 
-    @Test func skillLevelsClimbInOrder() {
-        #expect(SkillLevel.rookie.next == .regular)
-        #expect(SkillLevel.legend.next == nil)
-        let minimums = SkillLevel.allCases.map(\.minimumAverage)
-        #expect(minimums == minimums.sorted())
-    }
-
-    @Test func unknownLevelsAndBadgesDontBreakDecoding() throws {
+    @Test func extraFieldsAndUnknownBadgesDontBreakDecoding() throws {
         let stats = try JSONDecoder().decode(ProfileStats.self, from: Data(#"{"best_score":90,"perfect_count":0,"recent_average":82.5,"scored_count":4,"skill_level":"grandmaster"}"#.utf8))
-        #expect(stats.skillLevel == nil)
+        #expect(stats.scoredCount == 4)
         let badge = EarnedBadge(badge: "night_owl", earnedAt: .now)
         #expect(badge.kind == nil)
     }

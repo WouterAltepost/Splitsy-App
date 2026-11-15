@@ -14,6 +14,13 @@ nonisolated struct Competition: Codable, Hashable, Identifiable, Sendable {
     let createdBy: UUID?
     let createdAt: Date
     let roundNumber: Int
+    /// Nil from rows written before feedback round 4: those are timed.
+    var roundKind: RoundKind? = nil
+
+    /// A timed round (week, two weeks, month), one with owner-picked dates, or a leaderboard without an end.
+    nonisolated enum RoundKind: String, Codable, Sendable {
+        case timed, custom, ongoing
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -27,7 +34,14 @@ nonisolated struct Competition: Codable, Hashable, Identifiable, Sendable {
         case createdBy = "created_by"
         case createdAt = "created_at"
         case roundNumber = "round_number"
+        case roundKind = "round_kind"
     }
+
+    /// No end date: one long leaderboard.
+    var isOngoing: Bool { roundKind == .ongoing }
+
+    /// "Round 3", or "Ongoing" for a leaderboard without an end.
+    var displayTitle: String { isOngoing ? "Ongoing" : title }
 
     enum Status: Equatable, Sendable {
         case upcoming, active, ended
@@ -48,11 +62,11 @@ nonisolated struct Standing: Codable, Hashable, Identifiable, Sendable {
     let username: String
     let displayName: String
     let avatarColor: AvatarColor
-    /// Capped at `top_n` by the server.
+    /// Nights with a counted scan. Not shown since feedback round 4.
     let nightsCounted: Int
-    /// The round score: the sum of the best `top_n` nightly bests. Nil without counted nights.
+    /// The round score: every counted scan's score added up (feedback round 4). Nil without counted scans.
     let points: Int?
-    /// Nights ≥ `min_nights`. No longer ranks (2026-11-12): fewer nights already means fewer points.
+    /// Has a counted scan. Not ranked on.
     let qualified: Bool
     let perfectCount: Int
     let bestScore: Int?
@@ -141,9 +155,42 @@ nonisolated enum CompetitionCopy {
         return value == 1 ? "1 point" : "\(points(value)) points"
     }
 
-    /// "3 of 5 nights": the nights that count so far, out of the most that can.
-    static func nights(_ standing: Standing, topN: Int) -> String {
-        "\(standing.nightsCounted) of \(topN) nights"
+    /// "6 splits" or "1 split".
+    static func splits(_ count: Int) -> String {
+        count == 1 ? "1 split" : "\(count.formatted()) splits"
+    }
+
+    /// The scoring rule, said the same way everywhere.
+    static let pointsRule = "Every scored split at a bar adds its score to your points."
+
+    /// How the crew plays, for the crew info: "Rounds of 1 week, back to back", "Custom: 14 Nov – 21 Nov" or
+    /// "Ongoing, no end date".
+    static func rounds(_ length: RoundLength, current: Competition?) -> String {
+        switch length {
+        case .week, .twoWeeks, .month:
+            return "Rounds of \(length.label), back to back"
+        case .custom:
+            guard let current, current.roundKind == .custom else { return "Custom dates" }
+            return "Custom: \(customRange(current))"
+        case .ongoing:
+            return "Ongoing, no end date"
+        }
+    }
+
+    /// "14 Nov – 21 Nov": the first and last day of a round.
+    static func customRange(_ competition: Competition) -> String {
+        let lastDay = competition.endsAt.addingTimeInterval(-1)
+        let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        return "\(competition.startsAt.formatted(style)) – \(lastDay.formatted(style))"
+    }
+
+    /// "Ends in 5 days · Prize", "Starts in 2 days · Prize" or "Ongoing · Prize".
+    static func roundSubtitle(_ competition: Competition, at now: Date = .now) -> String {
+        if competition.isOngoing { return "Ongoing, no end date · \(competition.prizeLabel)" }
+        let upcoming = competition.status(at: now) == .upcoming
+        let target = upcoming ? competition.startsAt : competition.endsAt
+        let left = timeLeft(until: target, from: now)
+        return "\(upcoming ? "Starts in" : "Ends in") \(left) · \(competition.prizeLabel)"
     }
 
     /// "Sam won", "Sam and Noor share the win", or "You won!".
@@ -182,8 +229,9 @@ extension Competition {
     static func firstRound(crewId: UUID, prizeText: String?, length: RoundLength) -> Competition {
         Competition(
             id: UUID(), groupId: crewId, title: "Round 1", prizeText: prizeText, startsAt: .now,
-            endsAt: .now.addingTimeInterval(length.approximateDuration), topN: length.topN, minNights: length.minNights,
-            createdBy: nil, createdAt: .now, roundNumber: 1
+            endsAt: .now.addingTimeInterval(length.approximateDuration), topN: 5, minNights: 1,
+            createdBy: nil, createdAt: .now, roundNumber: 1,
+            roundKind: length == .ongoing ? .ongoing : length == .custom ? .custom : .timed
         )
     }
 
@@ -227,10 +275,10 @@ extension Standing {
             )
         }
         return [
-            row(1, nights: 4, points: 354, qualified: true, perfect: 1, best: 100, splits: 6, rank: 1),
-            row(0, nights: 3, points: 252, qualified: true, best: 93, splits: 5, rank: 2),
+            row(1, nights: 4, points: 311, qualified: true, perfect: 1, best: 100, splits: 4, rank: 1),
+            row(0, nights: 3, points: 302, qualified: true, best: 93, splits: 4, rank: 2),
             row(2, nights: 3, points: 238, qualified: true, best: 88, splits: 3, rank: 3),
-            row(3, nights: 2, points: 182, qualified: false, best: 96, splits: 2, rank: 4),
+            row(3, nights: 2, points: 182, qualified: true, best: 96, splits: 2, rank: 4),
             row(4, nights: 0, points: nil, qualified: false, best: nil, splits: 0, rank: 5),
         ]
     }()

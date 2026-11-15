@@ -43,7 +43,7 @@ struct WinnerCelebrationView: View {
                             .textStyle(.display)
                             .foregroundStyle(.foam)
                             .multilineTextAlignment(.center)
-                        Text(past.competition.title)
+                        Text(past.competition.isOngoing ? "Ongoing leaderboard" : past.competition.title)
                             .textStyle(.title)
                             .foregroundStyle(.foamMuted)
                             .multilineTextAlignment(.center)

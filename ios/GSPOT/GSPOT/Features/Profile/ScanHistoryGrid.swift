@@ -65,7 +65,7 @@ struct ScanHistoryGrid: View {
             .accessibilityElement()
             .accessibilityLabel("Loading your splits")
         case .failed(let message):
-            ErrorBanner(message: message) { Task { await model.load() } }
+            ErrorBanner(message: message) { await model.load() }
         case .loaded(let scans) where scans.isEmpty:
             Card {
                 HStack(alignment: .top, spacing: Spacing.s) {

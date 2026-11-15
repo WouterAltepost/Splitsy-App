@@ -83,7 +83,7 @@ struct BadgesCard: View {
                 .accessibilityElement()
                 .accessibilityLabel("Loading badges")
             case .failed(let message):
-                ErrorBanner(message: message) { Task { await model.load() } }
+                ErrorBanner(message: message) { await model.load() }
             case .loaded:
                 LazyVGrid(columns: columns, spacing: Spacing.xs) {
                     ForEach(BadgeKind.allCases, id: \.self) { kind in

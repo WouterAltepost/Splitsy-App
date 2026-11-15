@@ -159,7 +159,7 @@ struct CrewLeaderboard: View {
                 VStack(spacing: Spacing.xxs) {
                     ForEach(standings) { standing in
                         NavigationLink(value: CrewRoute.memberScans(competition, standing)) {
-                            CrewStandingRow(standing: standing, topN: competition.topN, isMe: standing.userId == me)
+                            CrewStandingRow(standing: standing, isMe: standing.userId == me)
                         }
                         .buttonStyle(.plain)
                     }
@@ -190,7 +190,7 @@ struct CrewLeaderboard: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 2) {
-                    Text(competition.title)
+                    Text(competition.isOngoing ? "All time" : competition.title)
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                 }
@@ -205,17 +205,13 @@ struct CrewLeaderboard: View {
     }
 
     private func subtitle(at now: Date) -> String {
-        let target = competition.status(at: now) == .upcoming ? competition.startsAt : competition.endsAt
-        let left = CompetitionCopy.timeLeft(until: target, from: now)
-        let verb = competition.status(at: now) == .upcoming ? "Starts in" : "Ends in"
-        return "\(verb) \(left) · \(competition.prizeLabel)"
+        CompetitionCopy.roundSubtitle(competition, at: now)
     }
 }
 
 /// Rank, avatar, name and splits on the left; the round's points on the right.
 struct CrewStandingRow: View {
     let standing: Standing
-    let topN: Int
     let isMe: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -261,11 +257,11 @@ struct CrewStandingRow: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// "6 splits · 3 of 5 nights": the nights that count so far, out of the most that can.
+    /// "6 splits · best 92".
     private var detail: String {
-        let splits = standing.splitCount == 1 ? "1 split" : "\(standing.splitCount) splits"
-        guard standing.hasScored else { return splits }
-        return "\(splits) · \(CompetitionCopy.nights(standing, topN: topN))"
+        let splits = CompetitionCopy.splits(standing.splitCount)
+        guard let best = standing.bestScore else { return splits }
+        return "\(splits) · best \(best)"
     }
 
     private var accessibilityText: String {

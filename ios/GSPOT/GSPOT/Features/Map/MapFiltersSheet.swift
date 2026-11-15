@@ -20,6 +20,16 @@ struct MapFiltersSheet: View {
                             isOn: model.topRatedOnly,
                             action: model.toggleTopRated
                         )
+                        Rectangle().fill(.hairline).frame(height: 1)
+                        FilterRow(
+                            title: "Favourites",
+                            detail: model.favorites.ids.isEmpty
+                                ? "Tap the heart on a bar to save it"
+                                : "Only the bars you saved with the heart",
+                            systemImage: "heart",
+                            isOn: model.favoritesOnly,
+                            action: model.toggleFavoritesOnly
+                        )
                     }
                     section("At the bar") {
                         ForEach(Array(BarFeature.allCases.enumerated()), id: \.element) { index, feature in
