@@ -40,7 +40,7 @@ The script passes `-GSPOTMarketing YES`, a DEBUG-only flag (`Features/Debug/Mark
 
 ## Real photos and phone screenshots
 
-`screens-device/` holds Wouter's iPhone screenshots exactly as taken. The originals live in `prototype-screenshots/` at the repo root (not in git).
+`screens-device/` holds Wouter's iPhone screenshots exactly as taken. The originals live in `prototype-screenshots/` and, for the maps, filters and favourites retaken on 15 Nov 2026, `new-screenshots/`, both at the repo root and not in git.
 `tools/retouch/device-screens.sh` copies them in, and makes the one edited image, `photos/pint-1.jpg`: the pint photo with the glass print removed, used on the hero post and the poll story.
 
 ```sh

@@ -36,7 +36,7 @@ Early evening on weekdays and midday at the weekend are good defaults. Move post
 
 ## Photos and phone screenshots
 
-Most posts use Wouter's own iPhone screenshots exactly as taken (`screens-device/`): the scan, the score, the Europe and Amsterdam maps, the filters and the bar page. The bar page is shown without its Google Maps photo (it shows strangers): that slide is cropped, not edited. The crew leaderboards (posts 05, 09 and S3) are Simulator captures with made-up names, because the real crew screenshot shows faces and real names. Only the pint photo on posts 01 and S1 (`photos/pint-1.jpg`) has the glass print removed (`tools/retouch/clean_pint.py`).
+Most posts use Wouter's own iPhone screenshots exactly as taken (`screens-device/`): the scan, the score, the Europe and Amsterdam maps, the filters, the favourites and the bar page. The maps, filters and favourites were retaken on 15 Nov 2026, after Café Vrijdag left the map; the crown on post 08 is now Dopey's Elixer's. The bar page is shown without its Google Maps photo (it shows strangers): that slide is cropped, not edited. The crew leaderboards (posts 05, 09 and S3) are Simulator captures with made-up names, because the real crew screenshot shows faces and real names. Only the pint photo on posts 01 and S1 (`photos/pint-1.jpg`) has the glass print removed (`tools/retouch/clean_pint.py`).
 
 ---
 
@@ -113,7 +113,7 @@ Avoid brand hashtags, and anything about volume or speed (`#pintoftheday`, `#dri
 
 **Extra tags:** `#pubs #europe #citybreak`
 
-**Alt text:** Two iPhones with the Splitsy map. Left: Europe with bar counts per city, 374 in Dublin, 1,535 in London, 75 in the Low Countries, 54 in Paris, 59 in Madrid, 45 in Barcelona and 18 in Berlin. Right: Amsterdam with stout bars as pins. Text: "The map. 2,000+ stout bars. Zoom out for Europe. Find the best-rated stouts in your city."
+**Alt text:** Two iPhones with the Splitsy map. Left: Europe with bar counts per region, 361 in Ireland, 1,660 in Britain, 72 and 9 in the Low Countries, 67 in Paris, 61 in Madrid, 45 in Barcelona and 19 in Berlin. Right: Amsterdam with stout bars as pins. Text: "The map. 2,000+ stout bars. Zoom out for Europe. Find the best-rated stouts in your city."
 
 Note: the bar count comes from the live map on 12 Nov 2026 (2,148 bars). "2,000+" stays true as it grows.
 
@@ -143,16 +143,16 @@ Note: the bar count comes from the live map on 12 Nov 2026 (2,148 bars). "2,000+
 **Caption**
 > Splitsy is better with your crew.
 >
-> Start a private crew with your friends and you're in a round straight away: a live leaderboard, a deadline, and a winner at the end. Your score is your average over your best nights, so it's about splitting well, not going out more.
+> Start a private crew with your friends and you're in a round straight away: a live leaderboard, a deadline, and a winner at the end. Every split at a bar adds its score to your points, so a clean 92 counts for double a sloppy 45.
 >
 > Set a prize if you like (ours: loser picks the next bar), or challenge a mate to a duel.
 
 **Extra tags:** `#friends #pubgames`
 
 **Alt text**
-1. Two iPhones. Left: a round leaderboard with a podium, Sam first on 88.5, you second on 84, Noor third on 79.3, ending in 2 days 3 hours. Right: the crew page of Thursday Club with its leaderboard. Title: "One crew. One leaderboard. One winner."
-2. A crew leaderboard: Sam de Vries 88.5, Daan Visser 84, Noor Bakker 79.3, Joris Jansen 91 with one more night to qualify, Eva Smit no splits yet. Title: "Every split counts."
-3. A winner screen: Noor won September Showdown with an 86.2 average, wearing a gold crown. Title: "Someone gets the crown."
+1. Two iPhones. Left: a round leaderboard with a podium, Sam first on 311 points, you second on 302, Noor third on 238, ending in 2 days 3 hours. Right: the crew page of Thursday Club with its leaderboard. Title: "One crew. One leaderboard. One winner."
+2. A crew leaderboard in points: Sam de Vries 311 (4 splits, best 100), Daan Visser 302, Noor Bakker 238, Joris Jansen 182, Eva Smit no splits yet. Title: "Every split counts."
+3. A winner screen: Noor won September Showdown with 431 points, wearing a gold crown, prize: bragging rights. Title: "Someone gets the crown."
 
 ---
 
@@ -168,9 +168,9 @@ Note: the bar count comes from the live map on 12 Nov 2026 (2,148 bars). "2,000+
 **Extra tags:** `#pubs #amsterdam #citybreak`
 
 **Alt text**
-1. Two iPhones. Left: the Splitsy map of Amsterdam with stout bars as pins, one rated 9.3 and one wearing a crown. Right: the filter sheet with Terrace and Serves food switched on. Title: "Find a proper pour."
+1. Two iPhones. Left: the Splitsy map of Amsterdam with stout bars as pins, Dopey's Elixer rated 9.5 and wearing a crown. Right: the filter sheet: Top rated, Favourites (on), Terrace, Football, Serves food and Live music. Title: "Find a proper pour."
 2. A bar page for Dopey's Elixer in Amsterdam: pour rating 9.3 out of 10 from 3 ratings, Directions and Plan here buttons, and "Crown: 100 to beat". Title: "Rate the pour."
-3. An iPhone with the map's filter sheet: Top rated, Terrace, Football, Serves food and Live music, and a "Show 2 bars" button. Title: "Terrace? Food? Sorted."
+3. Two iPhones. Left: the filter sheet with Favourites switched on and a "Show 5 bars" button. Right: the map with the "Your favourites" panel: Weber, Café Helmers, Dopey's Elixer (9.5), De Brabantse Aap and Parck. Title: "Terrace? Food? Sorted."
 4. A dotted map of western Europe with glowing gold clusters at Dublin, London, Amsterdam, Brussels, Paris, Berlin, Barcelona and Madrid. Title: "From Dublin to Madrid. 2,000+ stout bars so far, and growing wherever you open the map."
 
 ---
@@ -178,17 +178,15 @@ Note: the bar count comes from the live map on 12 Nov 2026 (2,148 bars). "2,000+
 ## 07 · Skill, measured (carousel, 3 slides)
 
 **Caption**
-> Your level is the average of your last 10 splits. Nothing else.
+> Every split at a bar adds its score to your points. A clean 92 is worth double a sloppy 45, so the better you split, the faster you climb your crew's leaderboard.
 >
-> Rookie → Regular → Steady hand → Sharp eye → Master of the split → Legend.
->
-> Plus five badges to earn: Clean split, Perfect split, Hat-trick, Five bars and Crowned. All about how well you split, never how many pints you've had.
+> Plus badges to earn: Clean split, Perfect split, Hat-trick, Five bars and Crowned. All about how well you split, never how many pints you've had.
 
-**Extra tags:** `#levelup`
+**Extra tags:** `#skill`
 
 **Alt text**
-1. Two iPhones: the scanner finding the G on a pint, and the score screen showing 93. Title: "Skill, measured. Every scan counts. Your level is the average of your last 10 splits."
-2. The six skill levels with progress pips: Rookie 0+, Regular 40+, Steady hand 60+, Sharp eye 75+, Master of the split 85+, Legend 95+ in gold. Title: "Six levels. All skill."
+1. Two iPhones: the scanner finding the G on a pint, and the score screen showing 93. Title: "Skill, measured. Every split adds its score to your points. A clean 92 is worth double a sloppy 45."
+2. A sum: a sloppy split scores 45, a clean split adds 92, your points: 137, live on your crew's leaderboard. Title: "Better splits, bigger points."
 3. Five badges with their rules: Clean split (85 or more), Perfect split (a perfect 100), Hat-trick (three 85+ splits in a row), Five bars (65+ at five bars) and Crowned (hold a bar's best split ever). Title: "Earned, not handed out."
 
 ---
@@ -204,7 +202,7 @@ Note: the bar count comes from the live map on 12 Nov 2026 (2,148 bars). "2,000+
 
 **Extra tags:** `#localpub #challenge`
 
-**Alt text:** An iPhone with the Splitsy map of Amsterdam, a gold ring around Café Vrijdag's pin, which wears a crown. Text: "Bar crowns. Hold the crown. The best split ever at a bar wears the crown on the map. Until someone splits it better."
+**Alt text:** An iPhone with the Splitsy map of Amsterdam, a gold ring around Dopey's Elixer's pin, rated 9.5 and wearing a crown. Text: "Bar crowns. Hold the crown. The best split ever at a bar wears the crown on the map. Until someone splits it better."
 
 ---
 
@@ -238,7 +236,7 @@ Upload from `export/stories/`. The dashed boxes you saw in review mark where to 
 
 **S3 · Who's on top?** (`s3-leaderboard.png`)
 - Optional: add a mention sticker for @splitsy.app or a "Follow" prompt.
-- Alt text: An iPhone showing a crew round leaderboard with a podium: Sam first on 88.5, you second on 84, Noor third on 79.3. Text: "With your crew. Who's on top? One round, one leaderboard. Coming soon, @splitsy.app."
+- Alt text: An iPhone showing a crew round leaderboard with a podium: Sam first on 311 points, you second on 302, Noor third on 238. Text: "With your crew. Who's on top? One round, one leaderboard. Every split adds its score to your points. Coming soon, @splitsy.app."
 
 ---
 
