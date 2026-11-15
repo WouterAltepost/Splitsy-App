@@ -150,7 +150,7 @@ Note: the bar count comes from the live map on 12 Nov 2026 (2,148 bars). "2,000+
 **Extra tags:** `#friends #pubgames`
 
 **Alt text**
-1. Two iPhones. Left: a round leaderboard with a podium, Sam first on 311 points, you second on 302, Noor third on 238, ending in 2 days 3 hours. Right: the crew page of Thursday Club with its leaderboard. Title: "One crew. One leaderboard. One winner."
+1. Two iPhones. Left: a round leaderboard with a podium, Sam first on 311 points, you second on 302, Noor third on 238, ending in 2 days 3 hours. Right: the crew page of Thursday Club with its leaderboard. Title: "One leaderboard. One winner."
 2. A crew leaderboard in points: Sam de Vries 311 (4 splits, best 100), Daan Visser 302, Noor Bakker 238, Joris Jansen 182, Eva Smit no splits yet. Title: "Every split counts."
 3. A winner screen: Noor won September Showdown with 431 points, wearing a gold crown, prize: bragging rights. Title: "Someone gets the crown."
 
