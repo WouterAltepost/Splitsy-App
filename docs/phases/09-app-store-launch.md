@@ -47,6 +47,33 @@ Added on 12 Nov 2026, **updated 16 Nov 2026** with the current state and Wouter'
 - Wouter's checklist for this phase is in the chat of 16 Nov 2026 and mirrored under "Wouter needs to do" below. Check at the start that each item is done, and ask only for what's missing.
 
 
+## Done on 16 Nov 2026 (phase 09 session)
+
+Built, tested and live: Sign in with Apple with token revoke, content reports with hide-for-reporter, blocks that reach into shared crews ("Blocked player"), the Dutch/English word filter, terms of use at sign-up and once for existing users, the founders' Reports queue (dismiss, remove, warn, ban) with notices, report emails (`notify-report`), the $50/month scan cap with "Scoring is paused", policy, terms and support pages at https://wouteraltepost.github.io/splitsy/ (public repo `WouterAltepost/splitsy`), and the listing through `ios/scripts/asc.ts`. Version 1.0.0 (10) was uploaded and set up for review. Details: SPEC 4.1, 4.7b, 5.5a; API section 3 "App Store launch" and 5d.
+
+**Decisions made in the session (not in the brief):**
+- The store name stays "Splitsy: All Round Stout App", as Wouter set it in App Store Connect (plain "Splitsy" is taken); subtitle "Split the G with your crew".
+- A block hides splits both ways (also from the blocked person); the "Blocked player" leaderboard row only for the blocker, so the blocked person isn't told.
+- A reported plan is hidden whole for the reporter; a reported crew only loses its photo for the reporter (they can leave the crew).
+- Admin actions run in an edge function (`moderate`) with the service role, so photos are deleted and bans reach Auth.
+- Age rating: alcohol references "frequent", user-generated content and social media "yes", override 18+. Contests, gambling: none.
+
+### Wouter: what's left to click (App Store Connect)
+
+1. **App Privacy** (Apps → Splitsy → sidebar **App Privacy** → **Get Started**):
+   - "Yes, we collect data from this app" → **Next**.
+   - Tick: **Contact Info → Name, Email Address**; **Location → Precise Location**; **User Content → Photos or Videos, Other User Content**; **Identifiers → User ID** → **Save**.
+   - For each of the six types: purpose **App Functionality** only; **linked to the user: Yes**; **used for tracking: No** → **Save**.
+   - Top right **Publish** → **Publish**.
+2. **EU trader status** (top of the page **Business** → **Agreements** tab → **Compliance** → next to **Digital Services Act** click **Complete Compliance Requirements** → **"This is not a trader account."** → **Done**). Splitsy is free without income, so non-trader is the honest answer; if unsure, Apple suggests a legal advisor.
+3. If the session couldn't submit (App Store Connect refuses a submission until 1 and 2 are done): Apps → Splitsy → **1.0.0 Prepare for Submission** → **Add for Review** → **Submit for Review**. Or run `deno run -A ios/scripts/asc.ts submit`.
+4. **Make yourself a founder** (Supabase dashboard → SQL Editor):
+   `update public.profiles set is_admin = true where id = (select id from auth.users where email = 'wout.altepost@gmail.com');`
+   (use the email you sign in to Splitsy with). Settings → Reports then appears in the app.
+5. **Report emails:** Gmail refused `REPORT_SMTP_USER` / `REPORT_SMTP_PASS` ("Username and Password not accepted"). Make a new app password at https://myaccount.google.com/apppasswords (2-step verification must be on) and run in Terminal:
+   `supabase secrets set --project-ref behrghxycoekezovzdjx REPORT_SMTP_USER=wout.altepost@gmail.com REPORT_SMTP_PASS=<16 letters, no spaces>`
+   Reports work without it (the in-app queue), but the email is how you hear about them within 24 hours.
+
 ## Where things stand
 
 - **TestFlight works.**

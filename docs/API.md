@@ -415,6 +415,34 @@ Who sees whose splits is one helper, `can_view_profile(viewer, owner)`: yourself
 
 Service role only: `claim_bar_report_check`, `finish_bar_report_check`, `open_bar_reports` (one row per reported bar with the verdict and its split count), `remove_reported_bar(bar_id) → [photo_path]` (deletes the bar and its scans, marks the candidate `no`, closes the reports; the caller deletes the returned photos from storage), `keep_reported_bar(bar_id)`. Founder tool: `supabase/scripts/bar_reports.ts`.
 
+### App Store launch (phase 09, migrations `20261116120000_app_store_launch.sql` and `20261116130000_hide_reported_plans.sql`)
+
+**Profiles.** New columns `is_admin` (founder), `banned_at` (suspended), `terms_accepted_at`, `terms_version`. Clients can't write them (the column grants are unchanged). `require_uid()` now raises `account_suspended` (42501) for a banned account, so every RPC refuses it.
+
+#### `accept_terms(version int = 1) → void`
+- Records that the caller accepted the terms of use; the app calls it after creating a profile and from the terms screen. Errors: `invalid_terms_version`, `profile_required`.
+
+#### `report_content(kind text, target uuid, reason text, note text = null) → void`
+- `kind`: `scan` (target = scan id, must be visible to you), `avatar` (target = user id, must have a photo), `crew` (group id, you must be a member), `plan` (event id, you must be a member). `reason`: `spam`, `offensive`, `impersonation`, `other`. Your own content is `not_found`.
+- Stores a snapshot (photo path, names, text) in `content_reports` and hides it for you in `content_hides` (select your own rows; `photo_path` is the reported photo). Reported scans and plans disappear from your selects (RLS).
+- 20 reports a day, `report_user` included (`rate_limited`). Errors: `not_found` (P0002), `invalid_report`.
+
+#### `my_blocks() → [{ id, username, display_name, avatar_color, avatar_path, blocked_at }]` · `mark_notices_seen(ids uuid[])`
+- `user_notices` (select your own rows where `seen_at is null`): `kind` `warning` or `removed`, `message`.
+
+#### `admin_open_report_count() → int`
+- Founders only (`not_allowed` otherwise): open user and content reports.
+
+**Blocks in shared crews.** `can_view_profile` is false when either person blocked the other (crew mates included), so splits and their photos are hidden both ways. For the blocker: `events` and `event_rsvps` by the blocked person are hidden, `duels` and `crew_duels` leave out duels involving them, `competition_standings` returns their row as `display_name = 'Blocked player'`, `username = ''`, `avatar_path = null` with the new column `is_blocked = true` (rank and points stay), and `bar_crown` names them "Blocked player". `create_duel` raises `invalid_opponent` when either blocked the other. The app also shows blocked crew mates as "Blocked player" (`LiveGroupService` reads `user_blocks`).
+
+**Word filter.** Triggers on `profiles` (username, display_name), `groups` (name, prize_text), `competitions` (title, prize_text) and `events` (title, location_text, note) raise `inappropriate_text` (P0001) when a changed value contains a word from `blocked_words` (`text_is_inappropriate(text)`, callable by clients).
+
+**Moderation (service role).** `moderation_queue()` (one JSON item per open report, oldest first) and `moderation_resolve(admin, report_type, report_id, action, message)` with `dismiss`, `remove`, `warn`, `ban`; returns the storage objects to delete and the user to ban in Auth. Errors: `not_allowed`, `not_found`, `already_handled`, `invalid_action`. Used by the `moderate` function. Trigger `notify_new_report` posts each new `user_reports` / `content_reports` row to `notify-report` through `pg_net` (URL derived from Vault's `import_bars_url`, worker secret `import_worker_secret`); a failure never blocks the report.
+
+**Scan cap.** `paid_usage.kind` adds `scan`; `score-scan` uses `reserve_paid_spend` / `settle_paid_spend` (section 5).
+
+**Sign in with Apple.** `apple_tokens (user_id, client_id, refresh_token, updated_at)`, no client access.
+
 ---
 
 ## 4. Storage
@@ -434,7 +462,7 @@ Service role only: `claim_bar_report_check`, `finish_bar_report_check`, `open_ba
 
 ### Preflight
 
-`{ "preflight": true, "timezone": "Europe/Amsterdam" }` → `200 { "cooldown_until": iso|null, "attempts_left": int }`. Nothing is scored or stored. The scanner calls it when it opens.
+`{ "preflight": true, "timezone": "Europe/Amsterdam" }` → `200 { "cooldown_until": iso|null, "attempts_left": int, "scoring_paused_until": iso|null }` (the last since phase 09: the monthly cap is reached). Nothing is scored or stored. The scanner calls it when it opens.
 
 ### Score
 
@@ -450,6 +478,7 @@ Request:
 | Status | Body | Meaning |
 |---|---|---|
 | 200 | `{ scan, display, cooldown_until }` | `scan.status` is `scored` (with `display`) or `rejected` (`display` null, `scan.reject_reason` set). |
+| 503 | `{ error: "scoring_paused", message, resumes_at }` | Phase 09: the global monthly cap (`MONTHLY_SCAN_CAP_USD = 50`) is reached. No model call, nothing stored, the attempt doesn't count. Each scan reserves `SCAN_RESERVE_USD` in `paid_usage` (kind `scan`) first and settles to the real cost from the response's token usage (`MODEL_PRICES`). |
 | 429 | `{ retry_after_seconds, reason }` | `reason` is `cooldown` (20 min after the last scored scan) or `nightly_limit` (30 attempts per night, rejected and failed included). |
 | 502 | `{ error: "scoring_unavailable", message, scan }` | The model call failed (timeout, API error, refusal, bad output). A `failed` row is stored. |
 | 400 | `{ error, message }` | `invalid_request`, `invalid_timezone`, `unknown_bar`, `profile_required` |
@@ -463,7 +492,7 @@ Request:
 
 **Other behaviour:** `night_key` is computed from the request time in `timezone` (nights start at 06:00). `at_bar` = distance to `bar_id` ≤ 150 m (false without a location). The first scored scan with `at_bar = true` confirms an unconfirmed bar.
 
-**Model call:** structured outputs (`output_config.format` with the SPEC 5.2 schema), not forced tool use, because the default model `claude-sonnet-5-5` rejects forced `tool_choice`. Secrets: `ANTHROPIC_API_KEY` (required), `SCORING_MODEL` (default `claude-sonnet-5-5`), `SCORING_EFFORT` (default `medium`), and for testing only `RATE_LIMIT_EXEMPT_USER_IDS` (comma-separated user ids that skip the cooldown and nightly limit; remove before launch). 30 s timeout, one retry, and Anthropic's server-side refusal fallback (`fallbacks: "default"`).
+**Model call:** structured outputs (`output_config.format` with the SPEC 5.2 schema), not forced tool use, because the default model `claude-sonnet-5-5` rejects forced `tool_choice`. Secrets: `ANTHROPIC_API_KEY` (required), `SCORING_MODEL` (default `claude-sonnet-5-5`), `SCORING_EFFORT` (default `medium`), and for testing only `RATE_LIMIT_EXEMPT_USER_IDS` (comma-separated user ids that skip the cooldown and nightly limit; removed from gspot before launch). 30 s timeout, one retry, and Anthropic's server-side refusal fallback (`fallbacks: "default"`).
 
 ## 5a. Edge function `delete-account`
 
@@ -482,6 +511,14 @@ Request:
 | 500 | `{ error: "storage_failed" \| "delete_failed" \| "internal_error", message }` | Nothing was signed out; safe to call again. |
 
 The app calls it from Settings > Delete account (typed `DELETE` confirmation), then clears the local session, the cached profile, reminders and cached photos, and shows onboarding.
+
+## 5d. Edge functions `apple-token`, `moderate`, `notify-report` (phase 09)
+
+All three check the caller themselves (`verify_jwt = false`).
+
+- **`apple-token`** (user JWT): `{ authorization_code, client_id }` (`client_id` is the app's bundle ID, `com.altepost.GSPOT` or `.dev`) → `{ stored: true }`; `502 apple_failed` when Apple refuses the code. Signs an ES256 client secret with the Sign in with Apple key (secrets `APPLE_TEAM_ID`, `APPLE_SIWA_KEY_ID`, `APPLE_SIWA_PRIVATE_KEY`; code in `functions/_shared/apple.ts`) and stores the refresh token in `apple_tokens`. `delete-account` revokes it at `https://appleid.apple.com/auth/revoke` before deleting the user (a failed revoke is logged; the account is still deleted).
+- **`moderate`** (user JWT, founders only, else `403 not_allowed`): `{ action: "list" }` → `{ reports: [...] }` (each `moderation_queue` item plus `photo_url`, a 10-minute signed link); `{ action: "resolve", report_type, report_id, decision, message? }` → `{ resolved: true }`, `404 not_found`, `409 already_handled`.
+- **`notify-report`** (`x-worker-secret`): `{ report_type, id }` emails `REPORT_NOTIFY_EMAIL` through Gmail SMTP on port 465 (Supabase blocks 25 and 587) with `REPORT_SMTP_USER` / `REPORT_SMTP_PASS`. `{ "test": true }` sends a test email and returns the SMTP error if it fails.
 
 ## 5c. Edge function `bar-photos`
 

@@ -42,18 +42,21 @@ The MVP is for Wouter and his friends via TestFlight. If it works, an App Store 
   GSPOT/DesignSystem/            Colors, typography, spacing, motion, haptics, reusable components
   GSPOT/Features/<Feature>/      Auth, Onboarding, Map, Scan, Groups, Competitions, Events, Profile
   GSPOT/Config/                  Secrets.xcconfig (gitignored), Secrets.example.xcconfig
+/ios/scripts/                    App Store Connect API scripts (asc.ts: listing, screenshots, build, submit)
 /supabase/
   config.toml
   migrations/                    SQL migrations. Never edit an applied migration; add a new one.
   functions/score-scan/
   functions/delete-account/
+  functions/apple-token/, moderate/, notify-report/, import-bars/, bar-photos/
+  functions/_shared/             Code shared by functions (Sign in with Apple client secret, revoke)
   tests/                         pgTAP tests where feasible
 ```
 
 ## Architecture rules
 
 - **Feature folders**: each screen has a SwiftUI view plus an `@Observable @MainActor` model. Views stay presentational; logic lives in the model.
-- **Services**: backend access goes through protocol-based services (`AuthService`, `ProfileService`, `BarService`, `ScanService`, `GroupService`, `CompetitionService`, `EventService`), each with a live implementation and a mock for previews. Views never call Supabase directly.
+- **Services**: backend access goes through protocol-based services (`AuthService`, `ProfileService`, `SocialService`, `ModerationService`, `BarService`, `ScanService`, `GroupService`, `CompetitionService`, `EventService`), each with a live implementation and a mock for previews. Views never call Supabase directly.
 - **Dependency container**: a single `AppEnvironment` holding the services, injected via SwiftUI environment.
 - **Models**: `Codable` structs mirroring the database rows. snake_case mapping: **explicit `CodingKeys` on every model** (no `convertFromSnakeCase`), because PostgREST, Functions and Realtime each use their own decoder. Mark models `nonisolated` (the app target defaults to `@MainActor` isolation).
 - **All scoring math lives in the edge function.** The app only displays results.
@@ -68,6 +71,7 @@ The MVP is for Wouter and his friends via TestFlight. If it works, an App Store 
 - Never use the word "Guinness", the harp, or the G logo artwork in UI text, assets, the app icon or any store material. Use generic words: "stout", "pint", "the G", "split".
 - Never write copy that encourages drinking more, faster or more often. Rewards are about the **quality** of the split, never the quantity of pints.
 - The app is 18+. Users confirm at onboarding.
+- User-generated content (App Store guideline 1.2, phase 09): anything users can post must be reportable from its ⋯ menu, hidden for the reporter, checked by the word filter where it's text, and hidden by blocks. Policy, terms and support pages live in the public repo `WouterAltepost/splitsy` (GitHub Pages); links are in `Core/Legal.swift`.
 
 ## Workflow rules
 

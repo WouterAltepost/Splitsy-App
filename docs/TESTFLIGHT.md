@@ -27,6 +27,17 @@ How a build gets from this repo to testers' phones. First done on 12 Nov 2026 (b
 3. Apple processes the build in 10–30 minutes and emails Wouter.
    With automatic distribution on, the "Friends" group gets the build without any further step.
 
+## App Store (phase 09)
+
+- **Version 1.0.0, build 10** was uploaded on 16 Nov 2026 and submitted for review. The next build number is **11**; raise `MARKETING_VERSION` for the next store version (1.0.1 or 1.1.0).
+- The listing is set from code with the App Store Connect API: `ios/scripts/asc.ts` (`metadata`, `pricing`, `screenshots`, `build <n>`, `submit`; `asc_inspect.ts` prints the current state). The API key is `~/.appstoreconnect/private_keys/AuthKey_BCFK7L5766.p8` (Admin, issuer `7bcd4bd0-…`), never in the repo.
+- Store name: "Splitsy: All Round Stout App" (set by Wouter; plain "Splitsy" isn't free), subtitle "Split the G with your crew", primary language English (UK), Food & Drink + Social Networking, free, 31 countries in Europe (EU, UK, Norway, Switzerland, Iceland), age rating 18+.
+- **Screenshots** (6.9", 1320×2868) come from the iPhone 17 Pro Max Simulator in marketing mode, with a 9:41 status bar:
+  `xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4`, then
+  `xcrun simctl launch booted com.altepost.GSPOT.dev -GSPOTScreen <scanPerfect|groupDetail|map|profileInsights|leaderboard> -GSPOTMarketing YES`
+  and `xcrun simctl io booted screenshot build/appstore/screenshots/0N_<screen>.png`, then `deno run -A ios/scripts/asc.ts screenshots`.
+- App Privacy and the EU trader status can't be set through the API; the answers are in `docs/phases/09-app-store-launch.md`.
+
 ## When the upload fails
 
 - **`errSecInternalComponent` while signing:** the Mac's keychain is locked, for example after sleep. Wouter runs
@@ -43,7 +54,7 @@ How a build gets from this repo to testers' phones. First done on 12 Nov 2026 (b
   - They install the TestFlight app and accept the email invite on their iPhone.
 - **Builds expire after 90 days.** Upload a new one before then.
 - **Testers need iOS 26.**
-- **External testers or a public link** (later): this needs Beta App Review, a privacy policy URL and a way for the reviewer to sign in. Email codes don't work for Apple's reviewers, so add Sign in with Apple first (phase 07, step 8).
+- **External testers or a public link** (later): this needs Beta App Review. Since phase 09 there is a privacy policy URL and Sign in with Apple for the reviewer.
 
 ## Before each upload
 

@@ -26,7 +26,7 @@ Status: v0.1, written 22 Oct 2026. Values marked **[TUNE]** are deliberate first
 - Group "recent splits" list
 
 **Out (later):**
-- Sign in with Apple and push notifications (both need the paid Apple Developer account; planned in phase 07 or after)
+- Push notifications (Sign in with Apple was added in phase 09)
 - Global leaderboards, public social feed, chat (badges, bar crowns and duels were added in feedback round 1, see 4.10; skill levels were removed again in round 4)
 - Any real money handling for prizes
 - On-device ML scoring
@@ -49,8 +49,12 @@ The app is **dark mode only** for the MVP.
 
 ### 4.1 Onboarding and auth
 
+**Sign in with Apple (phase 09, 16 Nov 2026):** "Continue with Apple" (the native button) sits on the sign-up email screen and on log in. It signs in through Supabase with Apple's identity token and a hashed nonce; a new Apple account then gets the age gate (if not passed on this phone) and profile setup like an email account, with the display name Apple sends prefilled. The one-time authorization code goes to the `apple-token` function, which stores Apple's refresh token server-side so deleting the account revokes it (guideline 5.1.1(v)). A private relay address is never remembered as the log in email.
+
+**Terms of use (phase 09):** the email screen and profile setup say "By continuing you agree to the Terms of Use and Privacy Policy" with links; creating the profile records `terms_version` 1 (`accept_terms`). Accounts that haven't accepted the current version (`Legal.termsVersion`) see a one-time terms screen ("I agree" or Sign out) before the app. A suspended account (`banned_at`) sees only "Your account is suspended" with Email support and Sign out.
+
 **Log in screen (feedback round 4):** "Welcome back" with a pint pouring in over a warm glow, the remembered email in a card ("Log in as …", "Change" swaps it for an email field), "Send my code", and "New to Splitsy? Create an account".
-**Signing out:** the screen fills like a pint (a tan surge rising under its cream head), settles dark, says "Cheers. You're signed out. See you next round.", and fades to the log in screen.
+**Signing out:** the screen fills like a pint (a tan surge rising under its cream head), settles dark, says "Cheers. You're signed out. See you next time.", and fades to the log in screen.
 
 **Returning users (12 Nov 2026):** the phone remembers the email of the last account that signed in on it (`LocalStore.lastSignInEmail`, set on every sign-in, kept on sign out, cleared when the account is deleted). When it's there, a signed-out app opens on **"Welcome back"**: the email prefilled, "Log in" sends a code without creating an account (a new email gets "There's no Splitsy account with this email…"), then the code screen. "New to Splitsy? Create an account" goes to the first-time flow below. The welcome screen has "I already have an account" for someone on a new phone. Log in skips the age gate; an account without a profile still gets it in profile setup.
 
@@ -264,7 +268,7 @@ Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody 
 - **Follow** sends a request; their profile shows "Requested" until they accept. Tapping Requested takes it back; tapping Following unfollows (with a confirmation).
 - **Requests** (from the profile chip): Accept or decline. Accepting lets them see your splits, stats, charts, bars and badges; it doesn't make you follow them (their page offers "Follow back").
 - **Someone's profile** (from search, a list, or a crew member's page → Profile): avatar, name, "Follows you", counts, the follow button, and once you may see it (you follow them and they accepted, or you share a crew) the same stats, charts, bars, badges and split grid as your own profile, worded for them ("Sam's last 20 splits"). Otherwise a locked card. Lists of someone's followers and following are only for people who may see their profile.
-- The ⋯ menu: **Remove follower**, **Report** (spam, offensive, impersonation, something else; stored for the founders) and **Block** (both follows end, they can't find or follow you, they aren't told; crews you share are unaffected).
+- The ⋯ menu: **Remove follower**, **Report** (spam, offensive, impersonation, something else; stored for the founders) and **Block** (both follows end, they can't find or follow you, they aren't told). Since phase 09 a block also reaches into crews you share: neither of you sees the other's splits or photos, you don't see their plans, RSVPs or duels, they show as "Blocked player" without a photo (leaderboard rows keep their rank but can't be opened), and neither can challenge the other to a duel. You can still leave the crew.
 - No push notifications yet: requests show as the chip and the tab badge.
 
 **Stats** (feedback round 2; since round 6 the "Bars split at" tile opens a panel with a pan-and-zoom map of those bars, fitted to all of them, and the list):
@@ -286,7 +290,18 @@ Do not show or celebrate pint counts beyond "splits scored"; nothing ranks or re
 - Sign out
 - **Delete account**: required for the App Store. It calls the `delete-account` function, with a confirmation step.
 - About and "Enjoy responsibly" text
+- **Blocked people** (phase 09): everyone you blocked, with Unblock
+- **Help and legal**: Help and support, Privacy Policy, Terms of Use (the public pages, `Legal`)
+- **Reports** (founders only, `profiles.is_admin`): the moderation queue (4.7b)
 - DEBUG section
+
+### 4.7b Reporting content and moderation (phase 09, guideline 1.2)
+
+- **Report** a split (scan detail ⋯), a profile photo (profile ⋯), a crew (crew info, not for its owner) or a plan (plan ⋯, not for its creator): a reason (spam, offensive, impersonation for people and photos, something else) and an optional note. The item is hidden for the reporter at once: reported splits and plans by the server, reported profile and crew photos on the phone (the initials or emoji show instead; a new photo shows again). People are still reported from their profile (`report_user`). 20 reports a day, people and content together.
+- **Word filter:** usernames, display names, crew names, prizes and plan text are checked against a short Dutch and English list (`blocked_words`, `text_is_inappropriate`): "Let's keep it friendly. Try other words."
+- **Founders** (`profiles.is_admin`, set by hand) see Settings > Reports: each open report with who reported whom, the reason and note, the reported photo or text, and how often that person was reported. **Dismiss**, **Remove** (deletes the split and its photo, clears the photo, renames the crew to "Crew" and clears its prize, or clears the plan's text; for a person: name "Splitsy player", a neutral username, no photo), **Warn**, or **Ban** (asks first; the account leaves its crews, loses its follows, is banned in Auth and sees the suspended screen). One decision closes every open report about the same thing.
+- The owner of removed content gets a notice ("Something you posted was removed…"), a warned user a warning; each shows once when the app opens.
+- **Every new report emails a founder** (`notify-report`, Gmail SMTP); Apple expects action within 24 hours.
 
 ### 4.7a Reporting a bar (feedback round 5)
 
@@ -479,6 +494,10 @@ Add this query as `supabase/sql/calibrate_unbranded.sql`.
 
 **Known trade-off:** more scans mean more points. Bounded only by the 20-minute cooldown and 30 attempts per night (section 5.6). Flagged as an App Store 1.4.3 risk; re-check before review.
 
+### 5.5a Global monthly scan cap (phase 09)
+
+Scoring costs about $0.03–0.05 per scan. `MONTHLY_SCAN_CAP_USD = 50` (Wouter, 16 Nov 2026) in `score-scan/config.ts` caps the month's total for all users together: each scan reserves `SCAN_RESERVE_USD` in `paid_usage` (kind `scan`) before the model call and settles to the real cost from the API's token usage afterwards (list prices in `MODEL_PRICES`). At the cap no model call is made and nothing is stored, so the attempt doesn't count; the scanner swaps the shutter for "Scoring is paused · Back on 1 December. Splits made before then still count." (preflight `scoring_paused_until`, or a 503 `scoring_paused`).
+
 ### 5.6 Rate limits and anti-cheat [TUNE]
 
 | Rule | Value |
@@ -611,6 +630,8 @@ event_rsvps
   primary key (event_id, user_id)
 ```
 
+**Phase 09 additions** (migrations `20261116120000_app_store_launch.sql`, `20261116130000_hide_reported_plans.sql`): `profiles.is_admin`, `banned_at`, `terms_accepted_at`, `terms_version`; `content_reports`, `content_hides`, `user_notices`, `blocked_words`, `apple_tokens`; `user_reports.resolution/handled_at/handled_by`; `paid_usage.kind` adds `scan`. Details in `docs/API.md` section 3a.
+
 **Helper function:** `shares_group(a uuid, b uuid) returns boolean`, security definer. True if users `a` and `b` are both members of at least one common group.
 
 **RPCs** (SQL functions, `security definer` where needed, always checking `auth.uid()`):
@@ -706,6 +727,12 @@ Deletes the user's storage folders (scans and profile photo), then the auth user
 - Crews: the user leaves every crew; ownership passes to the longest-standing member, and a crew left empty is deleted.
 - Plans the user created that haven't started are deleted with the account (decided in phase 07, so nothing is left that nobody can edit or cancel). Past ones stay as crew history without a creator. Crew rounds belong to the crew and always stay (feedback round 1).
 - Bars the user added stay, with `created_by = null`.
+
+### `apple-token`, `moderate`, `notify-report` (phase 09)
+
+- `apple-token` (POST, authenticated): `{ authorization_code, client_id }` → exchanges the code with Apple and stores the refresh token in `apple_tokens` (no client access). `delete-account` revokes it before deleting the user.
+- `moderate` (POST, authenticated, founders only): `list` (open reports with short-lived photo links) and `resolve` (dismiss, remove, warn, ban; deletes removed photos and bans in Auth).
+- `notify-report` (worker secret, from the `notify_new_report` trigger): emails `REPORT_NOTIFY_EMAIL` about each new report.
 
 ## 9. Notifications
 
