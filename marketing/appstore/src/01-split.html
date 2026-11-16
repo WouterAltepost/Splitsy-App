@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="store.css"></head>
+<style>
+  .photo img { width: 1900px; left: -520px; top: 380px; }
+  .photo { --fade-from: 70%; --fade-to: 92%; }
+  .photo::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, var(--stout) 0%, var(--stout) 22%, rgba(14,12,10,0) 40%); }
+</style>
+<body>
+  <div class="bg"></div>
+  <div class="photo"><img src="../../instagram/photos/pint-1.jpg" alt=""></div>
+  <div class="top">
+    <h1 class="display" style="font-size: 168px">Split the G.</h1>
+    <div class="split left"></div>
+    <p class="body">Snap your pint after the first sip and get a score from 0 to 100.</p>
+  </div>
+  <div class="phone" style="--w: 700px; left: 520px; top: 1060px; transform: rotate(5deg); z-index: 3"><img src="../screens/scan-8301.png" alt=""></div>
+</body></html>
