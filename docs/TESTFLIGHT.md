@@ -31,11 +31,8 @@ How a build gets from this repo to testers' phones. First done on 12 Nov 2026 (b
 
 - **Version 1.0.0, build 10** was uploaded on 16 Nov 2026 and submitted for review. The next build number is **11**; raise `MARKETING_VERSION` for the next store version (1.0.1 or 1.1.0).
 - The listing is set from code with the App Store Connect API: `ios/scripts/asc.ts` (`metadata`, `pricing`, `screenshots`, `build <n>`, `submit`; `asc_inspect.ts` prints the current state). The API key is `~/.appstoreconnect/private_keys/AuthKey_BCFK7L5766.p8` (Admin, issuer `7bcd4bd0-…`), never in the repo.
-- Store name: "Splitsy: All Round Stout App" (set by Wouter; plain "Splitsy" isn't free), subtitle "Split the G with your crew", primary language English (UK), Food & Drink + Social Networking, free, 31 countries in Europe (EU, UK, Norway, Switzerland, Iceland), age rating 18+.
-- **Screenshots** (6.9", 1320×2868) come from the iPhone 17 Pro Max Simulator in marketing mode, with a 9:41 status bar:
-  `xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4`, then
-  `xcrun simctl launch booted com.altepost.GSPOT.dev -GSPOTScreen <scanPerfect|groupDetail|map|profileInsights|leaderboard> -GSPOTMarketing YES`
-  and `xcrun simctl io booted screenshot build/appstore/screenshots/0N_<screen>.png`, then `deno run -A ios/scripts/asc.ts screenshots`.
+- Store name: "Splitsy: All Round Stout App" (set by Wouter; plain "Splitsy" isn't free), subtitle "Splitsy Group" (Wouter, 16 Nov 2026), primary language English (UK), Food & Drink + Social Networking, free, 31 countries in Europe (EU, UK, Norway, Switzerland, Iceland), age rating 18+.
+- **Screenshots** (6.9", 1320×2868): six slides in the Instagram look, built in `marketing/appstore/` (see its README: HTML slides rendered with headless Chrome; scan screens with the brand print replaced by a plain G). Upload with `deno run -A ios/scripts/asc.ts screenshots` from `build/appstore/screenshots/`.
 - App Privacy and the EU trader status can't be set through the API; the answers are in `docs/phases/09-app-store-launch.md`.
 
 ## When the upload fails

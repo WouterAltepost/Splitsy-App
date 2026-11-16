@@ -16,7 +16,7 @@ const VERSION = "1.0.0";
 const SITE = "https://wouteraltepost.github.io/splitsy";
 
 const LISTING = {
-  subtitle: "Split the G with your crew",
+  subtitle: "Splitsy Group",
   promotionalText:
     "Photograph your pint after the first sip and see how close you split the G. Play your crew in rounds, hold the crown at your local and plan the next night out.",
   description: `Splitsy is a game about the perfect split. After the first sip of a stout, the line between the dark body and the creamy head should sit right in the middle of the G on the glass. Take a photo, and Splitsy measures how close you got and scores it from 0 to 100.

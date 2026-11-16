@@ -52,7 +52,7 @@ Added on 12 Nov 2026, **updated 16 Nov 2026** with the current state and Wouter'
 Built, tested and live: Sign in with Apple with token revoke, content reports with hide-for-reporter, blocks that reach into shared crews ("Blocked player"), the Dutch/English word filter, terms of use at sign-up and once for existing users, the founders' Reports queue (dismiss, remove, warn, ban) with notices, report emails (`notify-report`), the $50/month scan cap with "Scoring is paused", policy, terms and support pages at https://wouteraltepost.github.io/splitsy/ (public repo `WouterAltepost/splitsy`), and the listing through `ios/scripts/asc.ts`. Version 1.0.0 (10) was uploaded and set up for review. Details: SPEC 4.1, 4.7b, 5.5a; API section 3 "App Store launch" and 5d.
 
 **Decisions made in the session (not in the brief):**
-- The store name stays "Splitsy: All Round Stout App", as Wouter set it in App Store Connect (plain "Splitsy" is taken); subtitle "Split the G with your crew".
+- The store name stays "Splitsy: All Round Stout App", as Wouter set it in App Store Connect (plain "Splitsy" is taken); subtitle "Splitsy Group" (Wouter changed it from "Split the G with your crew").
 - A block hides splits both ways (also from the blocked person); the "Blocked player" leaderboard row only for the blocker, so the blocked person isn't told.
 - A reported plan is hidden whole for the reporter; a reported crew only loses its photo for the reporter (they can leave the crew).
 - Admin actions run in an edge function (`moderate`) with the service role, so photos are deleted and bans reach Auth.
