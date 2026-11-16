@@ -29,6 +29,8 @@ nonisolated enum ScoreOutcome: Equatable, Sendable {
     case rejected(Scan)
     /// 429: on cooldown or out of attempts for tonight.
     case limited(until: Date, isNightlyLimit: Bool)
+    /// 503 `scoring_paused`: the month's scoring budget is used up. Nothing was stored or counted.
+    case paused(until: Date)
 }
 
 /// Photo upload, `score-scan`, scan history and scan photos.
@@ -133,7 +135,12 @@ final class LiveScanService: ScanService {
                     until: .now.addingTimeInterval(TimeInterval(limit.retryAfterSeconds)),
                     isNightlyLimit: limit.reason == "nightly_limit"
                 )
-            case 502, 503, 504: throw .scoringUnavailable
+            case 503:
+                if let paused = try? decoder.decode(PausedResponse.self, from: data), paused.error == "scoring_paused" {
+                    return .paused(until: paused.resumesAt)
+                }
+                throw .scoringUnavailable
+            case 502, 504: throw .scoringUnavailable
             case 401: throw .notSignedIn
             default: throw Self.functionError(data)
             }
@@ -217,6 +224,16 @@ final class LiveScanService: ScanService {
         enum CodingKeys: String, CodingKey {
             case preflight
             case timezone
+        }
+    }
+
+    private nonisolated struct PausedResponse: Decodable {
+        let error: String
+        let resumesAt: Date
+
+        enum CodingKeys: String, CodingKey {
+            case error
+            case resumesAt = "resumes_at"
         }
     }
 

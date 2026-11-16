@@ -20,11 +20,17 @@ nonisolated enum AuthServiceError: LocalizedError, Equatable {
     case network
     /// `delete-account` failed; nothing was signed out. Safe to try again.
     case deleteFailed
+    /// A founder suspended the account (Auth answers `user_banned`).
+    case suspended
+    /// Sign in with Apple didn't go through (not a cancel).
+    case appleFailed
     case unknown(String)
 
     var errorDescription: String? {
         switch self {
         case .deleteFailed: "Couldn't delete your account. Try again in a moment."
+        case .suspended: "This account is suspended for breaking the Splitsy terms of use."
+        case .appleFailed: "Sign in with Apple didn't work. Try again, or use your email."
         case .invalidEmail: "That email address doesn't look right."
         case .wrongOrExpiredCode: "That code is wrong or has expired."
         case .rateLimited: "Too many tries. Wait a minute, then try again."
@@ -44,6 +50,9 @@ protocol AuthService: AnyObject {
     func sendCode(to email: String, createAccount: Bool) async throws(AuthServiceError)
     /// Exchanges the emailed code for a session.
     func verifyCode(_ code: String, email: String) async throws(AuthServiceError)
+    /// Signs in (or up) with Apple's identity token. `authorizationCode` goes to `apple-token`, so deleting the
+    /// account can revoke the Apple sign-in later.
+    func signInWithApple(idToken: String, nonce: String, authorizationCode: String?) async throws(AuthServiceError)
     /// The stored session, if any. It may be expired; the SDK refreshes it on the next request.
     func currentSession() -> AuthSession?
     /// Emits the stored session (or `nil`) first, then every change: sign in, sign out, refresh.
@@ -83,6 +92,30 @@ final class LiveAuthService: AuthService {
             _ = try await client.auth.verifyOTP(email: email, token: code, type: .email)
         } catch {
             throw Self.map(error, validationFailure: .wrongOrExpiredCode)
+        }
+    }
+
+    func signInWithApple(idToken: String, nonce: String, authorizationCode: String?) async throws(AuthServiceError) {
+        do {
+            _ = try await client.auth.signInWithIdToken(credentials: OpenIDConnectCredentials(
+                provider: .apple, idToken: idToken, nonce: nonce
+            ))
+        } catch {
+            throw Self.map(error, validationFailure: .appleFailed)
+        }
+        // Best effort: without the stored token, deleting the account still works, only the revoke is skipped.
+        guard let authorizationCode else { return }
+        let body = AppleTokenBody(authorizationCode: authorizationCode, clientId: Bundle.main.bundleIdentifier ?? "")
+        try? await client.functions.invoke("apple-token", options: FunctionInvokeOptions(method: .post, body: body))
+    }
+
+    private nonisolated struct AppleTokenBody: Encodable, Sendable {
+        let authorizationCode: String
+        let clientId: String
+
+        enum CodingKeys: String, CodingKey {
+            case authorizationCode = "authorization_code"
+            case clientId = "client_id"
         }
     }
 
@@ -148,6 +181,7 @@ final class LiveAuthService: AuthService {
         case .overEmailSendRateLimit, .overRequestRateLimit: return .rateLimited
         case .invalidCredentials: return .invalidCredentials
         case .emailAddressNotAuthorized: return .emailNotAllowed
+        case .userBanned: return .suspended
         case .validationFailed: return validationFailure
         case let code where code.rawValue == "email_address_invalid": return .invalidEmail
         default: return .unknown(authError.message)
@@ -179,6 +213,11 @@ final class MockAuthService: AuthService {
         try? await Task.sleep(for: latency)
         guard code == Self.validCode else { throw .wrongOrExpiredCode }
         setSession(AuthSession(userId: Profile.sample.id, email: email))
+    }
+
+    func signInWithApple(idToken: String, nonce: String, authorizationCode: String?) async throws(AuthServiceError) {
+        try? await Task.sleep(for: latency)
+        setSession(AuthSession(userId: Profile.sample.id, email: "relay@privaterelay.appleid.com"))
     }
 
     func currentSession() -> AuthSession? { session }

@@ -137,7 +137,10 @@ final class SessionModel {
         // A token refresh for the same user changes nothing on screen (unless the last load failed: then it retries).
         if newSession.userId == session?.userId, !isLaunchFailed { return }
         session = newSession
-        if let email = newSession.email { store.lastSignInEmail = email }
+        // An Apple private relay address can't receive our codes; those accounts log in with Apple again.
+        if let email = newSession.email, !email.lowercased().hasSuffix("privaterelay.appleid.com") {
+            store.lastSignInEmail = email
+        }
         loadProfile(for: newSession)
     }
 

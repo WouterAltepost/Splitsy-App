@@ -34,6 +34,7 @@ enum DebugLaunchScreen: String {
     case mapImporting, mapOutside, mapFilters, mapFiltered
     case userProfile, userProfileLocked, userProfileRequested, findPeople, followRequests, followers, barReport
     case barsSplitAt, tipNotice, suggestBar
+    case scanPaused, termsGate, suspended
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -187,6 +188,21 @@ private struct DebugLaunchScreenHost: View {
                         return model
                     }())
                 }
+        case .scanPaused:
+            ScanFlowView(model: ScanModel(
+                scans: MockScanService(allowance: ScanAllowance(
+                    cooldownUntil: nil, attemptsLeft: 30,
+                    scoringPausedUntil: Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 1))
+                )),
+                bars: mock.bars,
+                location: MockLocationService(permission: .allowed),
+                store: mock.store,
+                userId: Profile.sample.id
+            ))
+        case .termsGate:
+            TermsGateView(profile: .sample)
+        case .suspended:
+            SuspendedView()
         case .settings:
             NavigationStack { SettingsView(profile: .sample) }
         case .editProfile:

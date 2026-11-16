@@ -166,6 +166,8 @@ struct LogInView: View {
                 .textStyle(.caption)
                 .foregroundStyle(.foamMuted)
                 .multilineTextAlignment(.center)
+            OrDivider(text: "or")
+            AppleSignInButton()
             Button(action: onCreateAccount) {
                 Text("New to Splitsy? \(Text("Create an account").foregroundStyle(Color.foam).bold())")
                     .foregroundStyle(Color.foamMuted)

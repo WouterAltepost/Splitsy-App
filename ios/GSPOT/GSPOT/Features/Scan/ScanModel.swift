@@ -66,6 +66,8 @@ final class ScanModel {
     private(set) var barChoice: BarChoice = .locating
     private(set) var cooldownUntil: Date?
     private(set) var isNightlyLimitReached = false
+    /// The month's scoring budget is used up until this time (the 1st of next month).
+    private(set) var scoringPausedUntil: Date?
     private(set) var cameraUnavailable = false
     /// The feed is running. The viewfinder is on screen before this (Scan opens instantly); the feed fades in
     /// and the shutter wakes up once it's true.
@@ -185,6 +187,11 @@ final class ScanModel {
         guard let allowance = try? await scans.allowance() else { return }
         cooldownUntil = allowance.cooldownUntil
         isNightlyLimitReached = allowance.attemptsLeft == 0
+        scoringPausedUntil = allowance.scoringPausedUntil
+    }
+
+    func isScoringPaused(at date: Date) -> Bool {
+        if let scoringPausedUntil { scoringPausedUntil > date } else { false }
     }
 
     /// Picks the nearest known bar within 150 m; otherwise "Not at a bar" until the user picks one.
@@ -210,7 +217,8 @@ final class ScanModel {
     // MARK: Capture
 
     func shutter() async {
-        guard phase == .idle, isCameraLive, !isCoolingDown(at: .now), !isNightlyLimitReached else { return }
+        guard phase == .idle, isCameraLive, !isCoolingDown(at: .now), !isNightlyLimitReached,
+              !isScoringPaused(at: .now) else { return }
         captureError = nil
         phase = .capturing
         shutterCount += 1
@@ -227,7 +235,7 @@ final class ScanModel {
 
     /// A photo from the library instead of the camera (every build). Works without camera access.
     func usePickedPhoto(_ image: UIImage) {
-        guard [.idle, .primer, .cameraDenied].contains(phase) else { return }
+        guard [.idle, .primer, .cameraDenied].contains(phase), !isScoringPaused(at: .now) else { return }
         attempt = Attempt(image: image)
         phase = .preview
         Task { await locatePint(in: image) }
@@ -296,6 +304,10 @@ final class ScanModel {
             case .limited(let until, let isNightly):
                 cooldownUntil = isNightly ? nil : until
                 isNightlyLimitReached = isNightly
+                attempt = nil
+                await enterIdle()
+            case .paused(let until):
+                scoringPausedUntil = until
                 attempt = nil
                 await enterIdle()
             }

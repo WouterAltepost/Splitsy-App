@@ -27,7 +27,13 @@ struct RootView: View {
             case .settingUp(let profile):
                 SetupStepsFlowView(profile: profile)
             case .ready(let profile):
-                MainTabView(profile: profile)
+                if profile.bannedAt != nil {
+                    SuspendedView()
+                } else if profile.needsTerms {
+                    TermsGateView(profile: profile)
+                } else {
+                    MainTabView(profile: profile)
+                }
             }
 
             if showsSplash {
@@ -62,7 +68,7 @@ struct RootView: View {
         case .signedOut: 2
         case .needsProfile: 3
         case .settingUp: 4
-        case .ready: 5
+        case .ready(let profile): profile.bannedAt != nil ? 7 : profile.needsTerms ? 6 : 5
         }
     }
 }

@@ -41,10 +41,22 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Help and legal") {
+                Link(destination: Legal.supportURL) {
+                    Label("Help and support", systemImage: "questionmark.circle")
+                }
+                Link(destination: Legal.privacyURL) {
+                    Label("Privacy Policy", systemImage: "hand.raised")
+                }
+                Link(destination: Legal.termsURL) {
+                    Label("Terms of Use", systemImage: "doc.text")
+                }
+            }
+
             Section {
                 signOutRow
             } footer: {
-                Text("Your scans and crews stay safe. Sign back in with your email any time.")
+                Text("Your scans and crews stay safe. Sign back in any time.")
             }
 
             Section {
@@ -98,7 +110,7 @@ struct SettingsView: View {
                     Task { await model.signOut() }
                 }
             } message: {
-                Text("Your scans and crews stay safe. Sign back in with your email any time.")
+                Text("Your scans and crews stay safe. Sign back in any time.")
             }
         }
     }

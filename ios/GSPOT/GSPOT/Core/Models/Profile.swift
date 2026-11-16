@@ -10,6 +10,12 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
     var avatarPath: String?
     let ageConfirmedAt: Date
     let createdAt: Date
+    /// The version of the terms this account accepted (`Legal.termsVersion`); `nil` before phase 09.
+    var termsVersion: Int?
+    /// A founder: sees Settings > Reports.
+    var isAdmin = false
+    /// Suspended by a founder: the app shows only the suspended screen.
+    var bannedAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -19,7 +25,13 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         case avatarPath = "avatar_path"
         case ageConfirmedAt = "age_confirmed_at"
         case createdAt = "created_at"
+        case termsVersion = "terms_version"
+        case isAdmin = "is_admin"
+        case bannedAt = "banned_at"
     }
+
+    /// Hasn't accepted the current terms yet.
+    var needsTerms: Bool { (termsVersion ?? 0) < Legal.termsVersion }
 
     init(
         id: UUID,
@@ -28,7 +40,10 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         avatarColor: AvatarColor,
         avatarPath: String? = nil,
         ageConfirmedAt: Date,
-        createdAt: Date
+        createdAt: Date,
+        termsVersion: Int? = Legal.termsVersion,
+        isAdmin: Bool = false,
+        bannedAt: Date? = nil
     ) {
         self.id = id
         self.username = username
@@ -37,6 +52,9 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         self.avatarPath = avatarPath
         self.ageConfirmedAt = ageConfirmedAt
         self.createdAt = createdAt
+        self.termsVersion = termsVersion
+        self.isAdmin = isAdmin
+        self.bannedAt = bannedAt
     }
 
     init(from decoder: any Decoder) throws {
@@ -50,6 +68,10 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         avatarPath = try container.decodeIfPresent(String.self, forKey: .avatarPath)
         ageConfirmedAt = try container.decode(Date.self, forKey: .ageConfirmedAt)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
+        // Added in phase 09; a cached profile from an older build has none of them.
+        termsVersion = try container.decodeIfPresent(Int.self, forKey: .termsVersion)
+        isAdmin = try container.decodeIfPresent(Bool.self, forKey: .isAdmin) ?? false
+        bannedAt = try container.decodeIfPresent(Date.self, forKey: .bannedAt)
     }
 }
 

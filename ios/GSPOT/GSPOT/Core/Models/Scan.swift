@@ -220,10 +220,13 @@ nonisolated struct RateLimitResponse: Decodable, Sendable {
 nonisolated struct ScanAllowance: Decodable, Hashable, Sendable {
     let cooldownUntil: Date?
     let attemptsLeft: Int
+    /// The month's scoring budget is used up (phase 09): no scans until this time, the 1st of next month.
+    var scoringPausedUntil: Date? = nil
 
     enum CodingKeys: String, CodingKey {
         case cooldownUntil = "cooldown_until"
         case attemptsLeft = "attempts_left"
+        case scoringPausedUntil = "scoring_paused_until"
     }
 }
 

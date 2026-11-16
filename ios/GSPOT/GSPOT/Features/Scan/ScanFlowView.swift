@@ -360,7 +360,14 @@ private struct CaptureOverlay: View {
                     .padding(.horizontal, Spacing.screen)
             }
             HStack {
-                libraryButton.frame(width: 64)
+                Group {
+                    if model.isScoringPaused(at: .now) {
+                        Color.clear.frame(height: 1)
+                    } else {
+                        libraryButton
+                    }
+                }
+                .frame(width: 64)
                 Spacer()
                 ShutterButton(model: model)
                 Spacer()
@@ -406,7 +413,17 @@ private struct ShutterButton: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let coolingDown = model.isCoolingDown(at: context.date)
             Group {
-                if model.isNightlyLimitReached {
+                if model.isScoringPaused(at: context.date), let until = model.scoringPausedUntil {
+                    VStack(spacing: Spacing.xs) {
+                        limitLabel("Scoring is paused")
+                        Text("Back on \(until.formatted(.dateTime.day().month(.wide))). Splits made before then still count.")
+                            .textStyle(.caption)
+                            .foregroundStyle(.foamMuted)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else if model.isNightlyLimitReached {
                     limitLabel("That's it for tonight")
                 } else if coolingDown, let until = model.cooldownUntil {
                     VStack(spacing: Spacing.xs) {

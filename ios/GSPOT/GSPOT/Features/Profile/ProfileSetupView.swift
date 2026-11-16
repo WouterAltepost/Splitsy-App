@@ -51,11 +51,12 @@ final class ProfileSetupModel {
     private var checkTask: Task<Void, Never>?
 
     init(userId: UUID, ageConfirmedAt: Date, profiles: any ProfileService, photos: any PhotoService,
-         avatarColor: AvatarColor = AvatarColor.allCases.randomElement()!) {
+         avatarColor: AvatarColor = AvatarColor.allCases.randomElement()!, displayName: String = "") {
         self.mode = .create(userId: userId, ageConfirmedAt: ageConfirmedAt)
         self.profiles = profiles
         self.photos = photos
         self.avatarColor = avatarColor
+        self.displayName = displayName
     }
 
     /// Starts from the current profile; the user's own username counts as available.
@@ -190,14 +191,20 @@ final class ProfileSetupModel {
                     avatarColor: avatarColor,
                     ageConfirmedAt: ageConfirmedAt
                 ))
-                guard let photo, let photos else { return created }
+                // "By continuing you agree…" sits on this screen. If recording it fails, the terms screen shows
+                // once on the next launch instead.
+                var accepted = created
+                if (try? await profiles.acceptTerms(version: Legal.termsVersion)) != nil {
+                    accepted.termsVersion = Legal.termsVersion
+                }
+                guard let photo, let photos else { return accepted }
                 // The profile exists now; a failed upload doesn't block sign-up; the photo can be added
                 // later from the profile page.
                 do {
                     let path = try await photos.upload(photo, to: .avatars, folder: userId)
                     return try await profiles.setAvatar(userId: userId, path: path)
                 } catch {
-                    return created
+                    return accepted
                 }
             case .edit(let profile):
                 return try await profiles.updateProfile(id: profile.id, update)
@@ -294,11 +301,16 @@ struct ProfileSetupView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
-            PrimaryButton(model.isEditing ? "Save" : "Continue", isLoading: model.isSaving, action: save)
-                .disabled(!model.canSave && !model.isSaving)
-                .padding(.horizontal, Spacing.screen)
-                .padding(.vertical, Spacing.m)
-                .background(Color.stout)
+            VStack(spacing: Spacing.xs) {
+                PrimaryButton(model.isEditing ? "Save" : "Continue", isLoading: model.isSaving, action: save)
+                    .disabled(!model.canSave && !model.isSaving)
+                if !model.isEditing {
+                    TermsNotice()
+                }
+            }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.m)
+            .background(Color.stout)
         }
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
@@ -465,7 +477,8 @@ struct ProfileSetupFlowView: View {
                     ProfileSetupView(
                         model: ProfileSetupModel(
                             userId: authSession.userId, ageConfirmedAt: ageConfirmedAt,
-                            profiles: environment.profiles, photos: environment.photos
+                            profiles: environment.profiles, photos: environment.photos,
+                            displayName: environment.store.appleDisplayName ?? ""
                         ),
                         onCreated: session.profileCreated
                     )

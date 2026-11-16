@@ -40,6 +40,13 @@ final class LocalStore {
         static let seenBadges = "gspot.seenBadges"
         static let hasSeenReminderPrimer = "gspot.hasSeenReminderPrimer"
         static let lastSignInEmail = "gspot.lastSignInEmail"
+        static let appleDisplayName = "gspot.appleDisplayName"
+    }
+
+    /// The name Apple gave on the first Sign in with Apple (it's only sent once), to prefill profile setup.
+    var appleDisplayName: String? {
+        get { defaults.string(forKey: Key.appleDisplayName) }
+        set { defaults.set(newValue, forKey: Key.appleDisplayName) }
     }
 
     /// The email of the last account that signed in on this phone. Kept on sign out, so the app opens on

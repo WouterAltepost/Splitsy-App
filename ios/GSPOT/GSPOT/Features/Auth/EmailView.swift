@@ -61,10 +61,14 @@ struct EmailView: View {
                     Text("What's your email?")
                         .textStyle(.display)
                         .foregroundStyle(.foam)
-                    Text("We'll send you a 6-digit code to sign in. No password needed.")
+                    Text("Continue with Apple, or get a 6-digit code by email. No password needed.")
                         .textStyle(.body)
                         .foregroundStyle(.foamMuted)
                 }
+
+                AppleSignInButton()
+
+                OrDivider(text: "or use your email")
 
                 FormField("Email", status: model.errorMessage.map(FieldStatus.error) ?? .none) {
                     TextField("you@example.com", text: $model.email)
@@ -89,8 +93,11 @@ struct EmailView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
-            PrimaryButton("Send code", isLoading: model.isSending, action: submit)
-                .disabled(!model.canSubmit && !model.isSending)
+            VStack(spacing: Spacing.xs) {
+                PrimaryButton("Send code", isLoading: model.isSending, action: submit)
+                    .disabled(!model.canSubmit && !model.isSending)
+                TermsNotice()
+            }
                 .padding(.horizontal, Spacing.screen)
                 .padding(.bottom, Spacing.m)
                 .padding(.top, Spacing.s)
@@ -114,6 +121,23 @@ struct EmailView: View {
                 onCodeSent(email)
             }
         }
+    }
+}
+
+/// A hairline with a word in the middle, between two ways to sign in.
+struct OrDivider: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: Spacing.s) {
+            Rectangle().fill(.hairline).frame(height: 1)
+            Text(text)
+                .textStyle(.caption)
+                .foregroundStyle(.foamMuted)
+                .fixedSize()
+            Rectangle().fill(.hairline).frame(height: 1)
+        }
+        .accessibilityHidden(true)
     }
 }
 

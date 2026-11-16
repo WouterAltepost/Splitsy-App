@@ -5,6 +5,8 @@ nonisolated enum ProfileServiceError: LocalizedError, Equatable {
     case usernameTaken
     /// A check constraint failed: bad username format, display name length or color.
     case invalid
+    /// The word filter (`inappropriate_text`).
+    case inappropriate
     case network
     case unknown(String)
 
@@ -12,6 +14,7 @@ nonisolated enum ProfileServiceError: LocalizedError, Equatable {
         switch self {
         case .usernameTaken: "That username is taken."
         case .invalid: "Something in your profile isn't valid. Check the fields and try again."
+        case .inappropriate: "Let's keep it friendly. Try other words."
         case .network: "You're offline. Check your connection and try again."
         case .unknown(let message): message
         }
@@ -35,6 +38,8 @@ protocol ProfileService: AnyObject {
     func setAvatar(userId: UUID, path: String?) async throws(ProfileServiceError) -> Profile
     /// `profile_split_history` and `profile_bars`, for the charts and "Your bars".
     func insights(userId: UUID) async throws(ProfileServiceError) -> ProfileInsights
+    /// `accept_terms`: the caller accepts this version of the terms of use.
+    func acceptTerms(version: Int) async throws(ProfileServiceError)
 }
 
 final class LiveProfileService: ProfileService {
@@ -145,6 +150,14 @@ final class LiveProfileService: ProfileService {
         }
     }
 
+    func acceptTerms(version: Int) async throws(ProfileServiceError) {
+        do {
+            try await client.rpc("accept_terms", params: ["version": version]).execute()
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
     /// Always sends the key, so `nil` clears the photo.
     private nonisolated struct AvatarUpdate: Encodable, Sendable {
         let avatarPath: String?
@@ -167,6 +180,7 @@ final class LiveProfileService: ProfileService {
             switch postgrest.code {
             case "23505": return .usernameTaken
             case "23514": return .invalid
+            case _ where postgrest.message == "inappropriate_text": return .inappropriate
             default: return .unknown(postgrest.message)
             }
         }
@@ -259,6 +273,11 @@ final class MockProfileService: ProfileService {
     func insights(userId: UUID) async throws(ProfileServiceError) -> ProfileInsights {
         try await simulate()
         return insightsValue
+    }
+
+    func acceptTerms(version: Int) async throws(ProfileServiceError) {
+        try await simulate()
+        for id in profiles.keys { profiles[id]?.termsVersion = version }
     }
 
     private func simulate() async throws(ProfileServiceError) {
