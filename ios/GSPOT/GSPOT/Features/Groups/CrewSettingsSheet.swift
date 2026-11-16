@@ -184,7 +184,7 @@ struct RoundSettingsFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
             FormField("Prize", status: prizeStatus) {
-                TextField("Loser buys the crisps", text: $prize, axis: .vertical)
+                TextField("Winner picks the next bar", text: $prize, axis: .vertical)
                     .lineLimit(1...3)
                     .textInputAutocapitalization(.sentences)
             }

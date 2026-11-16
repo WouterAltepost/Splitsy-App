@@ -44,7 +44,7 @@ struct SignOutCurtain: View {
                     Text("Cheers.")
                         .textStyle(.display)
                         .foregroundStyle(.foam)
-                    Text("You're signed out. See you next round.")
+                    Text("You're signed out. See you next time.")
                         .textStyle(.body)
                         .foregroundStyle(.foamMuted)
                 }

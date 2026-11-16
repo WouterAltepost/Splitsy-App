@@ -21,7 +21,7 @@ struct Card<Content: View>: View {
     Card {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text("October Split-off").textStyle(.title).foregroundStyle(.foam)
-            Text("Loser buys the first round").textStyle(.callout).foregroundStyle(.foamMuted)
+            Text("Loser picks the next bar").textStyle(.callout).foregroundStyle(.foamMuted)
         }
     }
     .padding(Spacing.screen)
