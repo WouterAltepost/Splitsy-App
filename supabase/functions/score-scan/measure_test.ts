@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { jpegSize, toFractions } from "./measure.ts";
 import { parseMeasurements } from "./score.ts";
 
@@ -37,4 +37,11 @@ Deno.test("missing rows stay null", () => {
   };
   const m = parseMeasurements(toFractions(raw, 1800))!;
   assertEquals([m.g_top_y, m.boundary_y], [null, 0.5]);
+});
+
+Deno.test("a scan's cost comes from its usage, unknown models on the high side", async () => {
+  const { responseCost } = await import("./measure.ts");
+  // 5,000 input and 2,000 output tokens on Sonnet 5.5: $0.01 + $0.02.
+  assertAlmostEquals(responseCost("claude-sonnet-5-5", { input_tokens: 5_000, output_tokens: 2_000 }), 0.03, 1e-9);
+  assertAlmostEquals(responseCost("some-fallback", { input_tokens: 1_000_000, output_tokens: 0 }), 5, 1e-9);
 });

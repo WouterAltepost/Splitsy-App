@@ -285,3 +285,9 @@ Deno.test("haversine distance", () => {
   assertEquals(haversineM(52.37, 4.89, 52.37, 4.89), 0);
   assertAlmostEquals(haversineM(52, 4.89, 53, 4.89), 111_195, 1);
 });
+
+Deno.test("scoring resumes on the 1st of next month, in UTC", async () => {
+  const { nextMonthStart } = await import("./score.ts");
+  assertEquals(nextMonthStart(new Date("2026-11-16T12:00:00Z")).toISOString(), "2026-12-01T00:00:00.000Z");
+  assertEquals(nextMonthStart(new Date("2026-12-31T23:59:00Z")).toISOString(), "2027-01-01T00:00:00.000Z");
+});

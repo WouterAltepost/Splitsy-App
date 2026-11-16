@@ -2,8 +2,10 @@
 // First the user's photos in Storage (scans and profile photo; the auth user can't be deleted while it owns
 // objects), then the auth user.
 // Every table row follows by cascade; see migration 20261029100000_account_deletion.sql for plans and competitions.
+// An account that signed in with Apple first has its Apple token revoked (guideline 5.1.1(v), phase 09).
 
 import { createClient } from "@supabase/supabase-js";
+import { revokeToken } from "../_shared/apple.ts";
 
 /// Buckets whose objects live in a "<user_id>/" folder.
 const BUCKETS = ["scans", "avatars"];
@@ -55,7 +57,19 @@ async function handle(req: Request): Promise<Response> {
     }
   }
 
-  // 2. The auth user. Profiles, scans, memberships, RSVPs and ratings go by cascade.
+  // 2. Sign in with Apple: revoke the stored refresh token. A failed revoke is logged and doesn't stop the
+  //    deletion: the account and its data still go, which is what the user asked for.
+  const { data: apple } = await admin.from("apple_tokens").select("client_id, refresh_token").eq("user_id", userId)
+    .maybeSingle();
+  if (apple) {
+    try {
+      await revokeToken(apple.refresh_token, apple.client_id);
+    } catch (e) {
+      console.error(`revoking the Apple token of ${userId} failed: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+
+  // 3. The auth user. Profiles, scans, memberships, RSVPs, ratings and the Apple token go by cascade.
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
   if (deleteError && deleteError.status !== 404) {
     console.error(`deleting user ${userId} failed: ${deleteError.message}`);

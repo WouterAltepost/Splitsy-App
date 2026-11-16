@@ -2,7 +2,7 @@
 // Only this function writes `scans`; it uses the service role, after checking the caller's JWT itself.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { BAR_RADIUS_M, MAX_ATTEMPTS_PER_NIGHT } from "./config.ts";
+import { BAR_RADIUS_M, MAX_ATTEMPTS_PER_NIGHT, MONTHLY_SCAN_CAP_USD, SCAN_RESERVE_USD } from "./config.ts";
 import { MeasureError, measure, scoringModel } from "./measure.ts";
 import {
   attemptsLeft,
@@ -10,6 +10,7 @@ import {
   displayFor,
   haversineM,
   isValidTimeZone,
+  nextMonthStart,
   nightKey,
   parseExemptUserIds,
   rateLimit,
@@ -81,6 +82,37 @@ async function usage(admin: SupabaseClient, userId: string, tonight: string) {
   };
 }
 
+/** When the monthly cap leaves no room for one more scan: the time scoring resumes, else null. */
+async function pausedUntil(admin: SupabaseClient, now: Date): Promise<Date | null> {
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
+  const { data, error } = await admin.from("paid_usage").select("cost_usd").eq("month", month).eq("kind", "scan").maybeSingle();
+  if (error) throw error;
+  const spent = Number(data?.cost_usd ?? 0);
+  return spent + SCAN_RESERVE_USD > MONTHLY_SCAN_CAP_USD ? nextMonthStart(now) : null;
+}
+
+/** Reserves one scan's worst case under the monthly cap. Returns the month to settle against, or null at the cap. */
+async function reserveScan(admin: SupabaseClient): Promise<string | null> {
+  const { data, error } = await admin.rpc("reserve_paid_spend", {
+    kind: "scan",
+    amount_usd: SCAN_RESERVE_USD,
+    cap_usd: MONTHLY_SCAN_CAP_USD,
+  });
+  if (error) throw error;
+  return (data as string | null) ?? null;
+}
+
+/** Replaces the reservation with the real cost. A failure is logged, never shown to the user. */
+async function settleScan(admin: SupabaseClient, month: string, actual: number) {
+  const { error } = await admin.rpc("settle_paid_spend", {
+    kind: "scan",
+    month,
+    reserved_usd: SCAN_RESERVE_USD,
+    actual_usd: Math.round(actual * 10_000) / 10_000,
+  });
+  if (error) console.error(`settling scan spend failed: ${error.message}`);
+}
+
 /** Inserts a new row, or overwrites the failed row being retried. Returns the stored row. */
 async function save(admin: SupabaseClient, existing: ScanRow | null, row: Record<string, unknown>): Promise<ScanRow> {
   const query = existing
@@ -120,9 +152,11 @@ async function handle(req: Request): Promise<Response> {
     const timeZone = typeof body.timezone === "string" && isValidTimeZone(body.timezone) ? body.timezone : "UTC";
     const { lastScoredAt, attemptsTonight } = await usage(admin, userId, nightKey(now, timeZone));
     const until = cooldownUntil(lastScoredAt);
+    const paused = await pausedUntil(admin, now);
     return json({
       cooldown_until: !isExempt && until && until > now ? until.toISOString() : null,
       attempts_left: isExempt ? MAX_ATTEMPTS_PER_NIGHT : attemptsLeft(attemptsTonight),
+      scoring_paused_until: paused?.toISOString() ?? null,
     });
   }
 
@@ -197,18 +231,31 @@ async function handle(req: Request): Promise<Response> {
     tier: null,
   };
 
-  // 6. Measure.
+  // 6. The monthly cap. At the cap nothing is called or stored, so the attempt doesn't count against the user.
+  const spendMonth = await reserveScan(admin);
+  if (!spendMonth) {
+    return json({
+      error: "scoring_paused",
+      message: "Scoring is paused until the start of next month.",
+      resumes_at: nextMonthStart(now).toISOString(),
+    }, 503);
+  }
+
+  // 7. Measure.
   let measured;
   try {
     measured = await measure(new Uint8Array(await photo.arrayBuffer()));
   } catch (e) {
+    await settleScan(admin, spendMonth, e instanceof MeasureError ? e.cost_usd : 0);
     if (!(e instanceof MeasureError)) throw e;
     console.error(`measure failed (${e.kind}): ${e.message}`);
     const failed = await save(admin, existing, { ...base, ...clearedResult, status: "failed", model: scoringModel() });
     return json({ error: "scoring_unavailable", message: "Scoring is unavailable right now. Try again.", scan: failed }, 502);
   }
 
-  // 7. Validate and score.
+  await settleScan(admin, spendMonth, measured.cost_usd);
+
+  // 8. Validate and score.
   const { measurements, model } = measured;
   const validation = validate(measurements);
   let row: ScanRow;
@@ -249,7 +296,7 @@ async function handle(req: Request): Promise<Response> {
     throw e;
   }
 
-  // 8. The first scored scan at a bar confirms it.
+  // 9. The first scored scan at a bar confirms it.
   if (row.status === "scored" && atBar && bar?.status === "unconfirmed") {
     const { error: confirmError } = await admin.from("bars")
       .update({ status: "confirmed", confirmed_at: now.toISOString() })
@@ -257,7 +304,7 @@ async function handle(req: Request): Promise<Response> {
     if (confirmError) console.error(`confirming bar ${bar.id} failed: ${confirmError.message}`);
   }
 
-  // 9. Respond.
+  // 10. Respond.
   const lastScored = row.status === "scored" ? new Date(row.created_at as string) : lastScoredAt;
   const until = isExempt ? null : cooldownUntil(lastScored);
   return json({ scan: row, display: displayForRow(row), cooldown_until: until?.toISOString() ?? null });

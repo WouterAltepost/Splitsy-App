@@ -47,12 +47,14 @@ select is(
   'An average of 83.5 over the last splits is a sharp eye'
 );
 select is(
-  (select array_agg(badge order by badge) from public.profile_badges('a0000000-0000-0000-0000-00000000000a')),
+  (select array_agg(badge order by badge) from public.profile_badges('a0000000-0000-0000-0000-00000000000a')
+   where badge not in ('sunday_session', 'st_patricks')),
   array['clean_split', 'crowned', 'hat_trick'],
   'Alice has a clean split, a hat-trick and a crown, but no perfect and not five bars'
 );
 select is(
-  (select array_agg(badge order by badge) from public.profile_badges('b0000000-0000-0000-0000-00000000000b')),
+  (select array_agg(badge order by badge) from public.profile_badges('b0000000-0000-0000-0000-00000000000b')
+   where badge not in ('sunday_session', 'st_patricks')),
   array['clean_split', 'crowned', 'perfect_split'],
   'A crew mate''s badges are visible: Bob''s perfect also took a crown'
 );

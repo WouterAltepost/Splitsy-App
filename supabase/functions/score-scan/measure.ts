@@ -8,7 +8,15 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { encodeBase64 } from "@std/encoding/base64";
-import { DEFAULT_EFFORT, DEFAULT_MODEL, MODEL_MAX_RETRIES, MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS } from "./config.ts";
+import {
+  DEFAULT_EFFORT,
+  DEFAULT_MODEL,
+  FALLBACK_PRICE,
+  MODEL_MAX_RETRIES,
+  MODEL_MAX_TOKENS,
+  MODEL_PRICES,
+  MODEL_TIMEOUT_MS,
+} from "./config.ts";
 import { ISSUES, type Measurements, parseMeasurements } from "./score.ts";
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -19,6 +27,8 @@ export class MeasureError extends Error {
   constructor(
     readonly kind: "timeout" | "unavailable" | "refusal" | "truncated" | "invalid_output",
     message: string,
+    /** What the call cost anyway (a refusal or a truncated answer is still billed); 0 without a response. */
+    readonly cost_usd = 0,
   ) {
     super(message);
     this.name = "MeasureError";
@@ -29,6 +39,18 @@ export interface MeasureResult {
   measurements: Measurements;
   /** The model that actually answered (can differ from the requested one after a fallback). */
   model: string;
+  /** List-price cost of the call, for the monthly cap. */
+  cost_usd: number;
+}
+
+/** List-price cost of one response, from its usage. Cache tokens are counted at the full input price (high side). */
+export function responseCost(
+  model: string,
+  usage: { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null },
+): number {
+  const price = MODEL_PRICES[model] ?? FALLBACK_PRICE;
+  const input = usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+  return (input * price.input + usage.output_tokens * price.output) / 1e6;
 }
 
 /** SPEC 5.2's `report_measurements` schema in pixel rows, as a structured-output format. Range limits are checked in score.ts. */
@@ -180,11 +202,12 @@ export async function measure(jpeg: Uint8Array): Promise<MeasureResult> {
     throw new MeasureError("unavailable", error instanceof Error ? error.message : String(error));
   }
 
+  const cost = responseCost(response.model, response.usage);
   if (response.stop_reason === "refusal") {
-    throw new MeasureError("refusal", "The model declined to measure this photo");
+    throw new MeasureError("refusal", "The model declined to measure this photo", cost);
   }
   if (response.stop_reason === "max_tokens") {
-    throw new MeasureError("truncated", "The measurement was cut off");
+    throw new MeasureError("truncated", "The measurement was cut off", cost);
   }
 
   const text = response.content.findLast((block) => block.type === "text");
@@ -196,7 +219,7 @@ export async function measure(jpeg: Uint8Array): Promise<MeasureResult> {
   }
   const measurements = parseMeasurements(toFractions(parsed, size.height));
   if (!measurements) {
-    throw new MeasureError("invalid_output", "The model's answer didn't match the measurement schema");
+    throw new MeasureError("invalid_output", "The model's answer didn't match the measurement schema", cost);
   }
-  return { measurements, model: response.model };
+  return { measurements, model: response.model, cost_usd: cost };
 }

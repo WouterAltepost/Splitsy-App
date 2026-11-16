@@ -309,3 +309,8 @@ export function parseExemptUserIds(raw: string | undefined): Set<string> {
 export function attemptsLeft(attemptsTonight: number): number {
   return Math.max(0, MAX_ATTEMPTS_PER_NIGHT - attemptsTonight);
 }
+
+/** The 1st of next month (UTC), when scoring paused by the monthly cap resumes. */
+export function nextMonthStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+}

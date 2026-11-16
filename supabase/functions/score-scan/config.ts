@@ -68,3 +68,31 @@ export const MODEL_MAX_RETRIES = 1;
 
 /** Output cap for the measurement JSON. Generous, so thinking never truncates it. */
 export const MODEL_MAX_TOKENS = 16_000;
+
+// --- Global monthly cap on scoring cost (phase 09) ---
+
+/**
+ * Hard cap on what scoring may cost per UTC month, in US dollars, for all users together (Wouter, 16 Nov 2026).
+ * At the cap no model call is made and the scanner says "Scoring is paused until <1st of next month>".
+ * A scan costs about $0.03–0.05 (a ~3.6 MP photo is ~5K input tokens, plus ~1–3K output tokens of thinking).
+ */
+export const MONTHLY_SCAN_CAP_USD = 50;
+
+/**
+ * Reserved in paid_usage (kind 'scan') before each model call, settled to the real cost after, so parallel scans
+ * can never pass the cap. Covers the worst case: two attempts (one retry) of ~8K input and the full output cap
+ * at the fallback price below.
+ */
+export const SCAN_RESERVE_USD = 0.9;
+
+/**
+ * List prices in US dollars per million tokens, from the Anthropic model table (checked 16 Nov 2026).
+ * A model not listed here (for example a refusal fallback) is charged at FALLBACK_PRICE, on the high side.
+ */
+export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-sonnet-5": { input: 2, output: 10 },
+  "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+};
+export const FALLBACK_PRICE = { input: 5, output: 25 };

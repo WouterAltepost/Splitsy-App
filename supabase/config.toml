@@ -441,3 +441,24 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/bar-photos/deno.json"
 entrypoint = "./functions/bar-photos/index.ts"
+
+[functions.apple-token]
+enabled = true
+# The function checks the caller's JWT itself (auth.getUser), like score-scan.
+verify_jwt = false
+import_map = "./functions/apple-token/deno.json"
+entrypoint = "./functions/apple-token/index.ts"
+
+[functions.moderate]
+enabled = true
+# The function checks the caller's JWT and is_admin itself.
+verify_jwt = false
+import_map = "./functions/moderate/deno.json"
+entrypoint = "./functions/moderate/index.ts"
+
+[functions.notify-report]
+enabled = true
+# Not for clients: called by the notify_new_report trigger with the x-worker-secret header.
+verify_jwt = false
+import_map = "./functions/notify-report/deno.json"
+entrypoint = "./functions/notify-report/index.ts"

@@ -1,0 +1,9 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.118.0",
+    "nodemailer": "npm:nodemailer@6.9.16"
+  },
+  "tasks": {
+    "check": "deno check index.ts"
+  }
+}
