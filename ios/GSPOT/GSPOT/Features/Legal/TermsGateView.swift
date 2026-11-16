@@ -5,28 +5,31 @@ final class TermsGateModel {
     private(set) var isAccepting = false
     private(set) var errorMessage: String?
 
-    private let profile: Profile
     private let profiles: any ProfileService
 
-    init(profile: Profile, profiles: any ProfileService) {
-        self.profile = profile
+    init(profiles: any ProfileService) {
         self.profiles = profiles
     }
 
-    /// Returns the profile with the accepted version, or nil (the error shows).
-    func accept() async -> Profile? {
+    /// Returns the profile with the accepted version, or nil (the error shows). `current` is the profile on screen
+    /// now: the screen can open on the cached profile from an older build and get the fresh one a moment later,
+    /// so the profile is reloaded after accepting rather than kept from when the screen opened.
+    func accept(current: Profile) async -> Profile? {
         isAccepting = true
         errorMessage = nil
         defer { isAccepting = false }
-        do {
+        do throws(ProfileServiceError) {
             try await profiles.acceptTerms(version: Legal.termsVersion)
-            var accepted = profile
-            accepted.termsVersion = Legal.termsVersion
-            return accepted
         } catch {
             errorMessage = error.errorDescription
             return nil
         }
+        if let fresh = try? await profiles.fetchProfile(id: current.id), !fresh.needsTerms {
+            return fresh
+        }
+        var accepted = current
+        accepted.termsVersion = Legal.termsVersion
+        return accepted
     }
 }
 
@@ -101,7 +104,7 @@ struct TermsGateView: View {
         }
         .screenBackground()
         .onAppear {
-            if model == nil { model = TermsGateModel(profile: profile, profiles: environment.profiles) }
+            if model == nil { model = TermsGateModel(profiles: environment.profiles) }
         }
     }
 
@@ -119,7 +122,7 @@ struct TermsGateView: View {
 
     private func accept() {
         Task {
-            if let accepted = await model?.accept() {
+            if let accepted = await model?.accept(current: profile) {
                 session.profileUpdated(accepted)
             }
         }

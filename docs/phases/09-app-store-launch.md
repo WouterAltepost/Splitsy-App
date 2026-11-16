@@ -58,6 +58,8 @@ Built, tested and live: Sign in with Apple with token revoke, content reports wi
 - Admin actions run in an edge function (`moderate`) with the service role, so photos are deleted and bans reach Auth.
 - Age rating: alcohol references "frequent", user-generated content and social media "yes", override 18+. Contests, gambling: none.
 
+**Known issue in 1.0.0 (10), fixed in code for build 11:** an existing user who gets the terms screen right after updating could keep the profile cached by the older build for that session (for a founder: no Reports section) until the app is reopened. The terms screen now reloads the profile after "I agree". Harmless for new accounts, so for App Review.
+
 ### Wouter: what's left to click (App Store Connect)
 
 1. **App Privacy** (Apps → Splitsy → sidebar **App Privacy** → **Get Started**):

@@ -77,6 +77,20 @@ struct Phase09Tests {
         #expect(AppleNonce.sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
 
+    @Test func acceptingTheTermsKeepsTheFreshProfile() async {
+        // The terms screen can open on a cached profile from an older build (no founder flag) and get the
+        // fresh one later; accepting must not put the stale copy back.
+        var fresh = Profile.sample
+        fresh.termsVersion = nil
+        fresh.isAdmin = true
+        let profiles = MockProfileService(profiles: [fresh], latency: .zero)
+        var stale = Profile.sample
+        stale.termsVersion = nil
+        let accepted = await TermsGateModel(profiles: profiles).accept(current: stale)
+        #expect(accepted?.isAdmin == true)
+        #expect(accepted?.needsTerms == false)
+    }
+
     @Test func serverMessagesBecomeFriendly() {
         #expect(ModerationCopy.message(for: "inappropriate_text") == ModerationCopy.inappropriateText)
         #expect(ModerationCopy.message(for: "group_full") == nil)
