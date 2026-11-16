@@ -1,6 +1,51 @@
 # Phase 09: App Store launch
 
-Added on 12 Nov 2026. Goal: Splitsy 1.0 submitted for App Store review, in one session where possible.
+Added on 12 Nov 2026, **updated 16 Nov 2026** with the current state and Wouter's decisions. Goal: Splitsy 1.0.0 submitted for App Store review, in one session where possible.
+
+## Update 16 Nov 2026: read this first
+
+**State since the brief was written:**
+- TestFlight is at **build 9** (0.1.0). Feedback rounds 4–6 and crew crowns are in. The next build is **1.0.0 (10)**.
+- **Already built, reuse it, don't rebuild it:**
+  - `user_reports` + `report_user` (spam, offensive, impersonation, something else; 20 a day). These are stored only; no admin view yet.
+  - `user_blocks` + `block_user` / `unblock_user`: both follows end, the blocked person can't find or follow you, and **crews you share are unaffected**.
+  - `bar_reports` and bar suggestions, checked by Claude under a $3/month cap. A founder decides with `supabase/scripts/bar_reports.ts`.
+  - Following with requests and `can_view_profile(viewer, owner)` (section 4.7 of SPEC.md).
+- **Still missing** (all of section 1–5 below, adjusted):
+  1. Sign in with Apple, plus token revoke on account deletion.
+  2. Reporting **content**, not just people: a split (with its photo), a profile photo, a crew (name and photo), a plan note. The reporter stops seeing it right away.
+  3. **Blocks must hide content in shared crews too.** Apple expects a block to hide the abuser's content: their splits, plans and duels. Keep leaderboard rows but anonymise them ("Blocked player"). The blocker can still leave the crew.
+  4. A word filter (Dutch and English) on usernames, display names, crew names, prize text and plan notes.
+  5. Terms of use (EULA) accepted at sign-up ("By continuing you agree to the Terms and Privacy Policy" with links), and also for existing users once, on the next launch.
+  6. **An in-app admin queue** for founders, for user reports and content reports: hide or remove the content, warn, or ban the account. Founders are marked with a new `profiles.is_admin`, set by hand for Wouter.
+  7. **Email to Wouter for each new report**, through Gmail SMTP (decided). Wouter gives the credentials as Supabase secrets `REPORT_SMTP_USER`, `REPORT_SMTP_PASS` (a Gmail app password) and `REPORT_NOTIFY_EMAIL`. Use one small, well-known Deno SMTP module or `npm:nodemailer`. Wouter OK'd this dependency on 16 Nov 2026. Send from a trigger or a webhook into an edge function `notify-report`. Never block reporting on a failed email.
+  8. A **global monthly scan cap of $50** (decided).
+     - Count real cost from the API's `usage` (input and output tokens times the model's price; look the price up, never from memory) in a `paid_usage`-style table.
+     - Claim before the call, the same pattern as `claim_google_call`.
+     - At the cap: no API call, and the scan screen shows "Scoring is paused until <1st of next month>". The scan isn't charged against the user's attempts.
+     - Put the constant in `supabase/functions/score-scan/config.ts`.
+  9. Privacy policy, terms and support pages: public URLs, linked in the app (onboarding and Settings) and in App Store Connect.
+  10. The App Store listing via the App Store Connect API, screenshots, review notes, version 1.0.0, upload and **submit**.
+- **Points stay uncapped (Wouter, 16 Nov 2026):** every counted scan adds its score, knowingly risking guideline 1.4.3.
+  - Mitigate in the copy and the review notes:
+    - the 20-minute cooldown and 30 attempts per night
+    - points measure how well you split, not how much you drink
+    - no copy that urges more scans
+  - Re-read every leaderboard and notification string with 1.4.3 in mind.
+  - If Apple rejects for 1.4.3, the fallback is the best split per night (build 5 rule, migration `20261112190000`). Report the rejection to Wouter before switching.
+- **Decisions (16 Nov 2026):**
+
+  | Decision | Answer |
+  |---|---|
+  | Scan cap | **$50 a month** |
+  | Countries | **Europe**: EU, UK, Ireland, Norway, Switzerland, Iceland |
+  | Report alerts | **email via Gmail SMTP** plus the in-app admin queue |
+  | Photo moderation | **reports only**, no AI check |
+  | Reviewer scan | the photo library, available in every build |
+
+- **Copy for screenshots:** use `MarketingMode` samples. Never "Loser buys the first round" in store material.
+- Wouter's checklist for this phase is in the chat of 16 Nov 2026 and mirrored under "Wouter needs to do" below. Check at the start that each item is done, and ask only for what's missing.
+
 
 ## Where things stand
 
@@ -131,6 +176,8 @@ Every scan calls the Anthropic API, and the limits today are only per user.
    - **Client IDs:** `com.altepost.GSPOT,com.altepost.GSPOT.dev`. Leave the secret empty, because the app uses native sign-in only.
    - Click **Save**.
 5. **Provide:** a support or contact email for the policy and the store, and a phone number and email for App Review's contact details (these aren't public).
+5b. **Report emails (16 Nov 2026):** a Gmail app password set as Supabase secrets with `supabase secrets set REPORT_SMTP_USER=… REPORT_SMTP_PASS=… REPORT_NOTIFY_EMAIL=…`, run by Wouter in Terminal, never pasted in chat.
+5c. **Legal details for the policy:** the controller's name and contact email. Wouter as a private person is fine; no home address is needed in the policy.
 6. **In App Store Connect, the steps the API can't do**, with exact answers from the session:
    - App Privacy.
    - EU trader status. As a free app without income, Wouter can declare himself a non-trader, so his address isn't shown publicly.
