@@ -74,6 +74,11 @@ struct ScanDetailView: View {
     let service: any ScanService
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Optional, so previews without them still work.
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+    @Environment(SessionModel.self) private var session: SessionModel?
+    @Environment(\.dismiss) private var dismiss
+    @State private var isReportPresented = false
     #if DEBUG
     @State private var showsMeasurements = false
     #endif
@@ -94,6 +99,28 @@ struct ScanDetailView: View {
         .screenBackground()
         .navigationTitle(scan.bar?.name ?? "Split")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if canReport {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("More", systemImage: "ellipsis") {
+                        Button("Report this split", systemImage: "flag") { isReportPresented = true }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $isReportPresented) {
+            if let environment {
+                ReportSheet(model: ReportModel(
+                    kind: .scan, targetId: scan.id, moderation: environment.moderation, filter: environment.contentFilter
+                )) { dismiss() }
+            }
+        }
+    }
+
+    /// Someone else's split (yours can only be yours).
+    private var canReport: Bool {
+        guard let me = session?.profile?.id else { return false }
+        return scan.userId != me
     }
 
     private var photo: some View {

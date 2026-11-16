@@ -25,6 +25,7 @@ struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(SessionModel.self) private var session
     @State private var model: SettingsModel?
+    @State private var openReports = 0
 
     var body: some View {
         List {
@@ -38,6 +39,35 @@ struct SettingsView: View {
                     AboutView()
                 } label: {
                     Label("About and enjoy responsibly", systemImage: "info.circle")
+                }
+                NavigationLink {
+                    BlockedPeopleView(model: BlockedPeopleModel(moderation: environment.moderation, social: environment.social))
+                } label: {
+                    Label("Blocked people", systemImage: "hand.raised")
+                }
+            }
+
+            if profile.isAdmin {
+                Section {
+                    NavigationLink {
+                        AdminReportsView(model: AdminReportsModel(moderation: environment.moderation))
+                    } label: {
+                        HStack {
+                            Label("Reports", systemImage: "flag")
+                            Spacer()
+                            if openReports > 0 {
+                                Text("\(openReports)")
+                                    .textStyle(.caption)
+                                    .foregroundStyle(.stout)
+                                    .padding(.horizontal, Spacing.xs)
+                                    .background(Color.gold, in: Capsule())
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Founders")
+                } footer: {
+                    Text("Open reports about people and content. Handle them within 24 hours.")
                 }
             }
 
@@ -88,6 +118,10 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if model == nil { model = SettingsModel(session: session) }
+        }
+        .task {
+            guard profile.isAdmin else { return }
+            openReports = (try? await environment.moderation.openReportCount()) ?? 0
         }
     }
 

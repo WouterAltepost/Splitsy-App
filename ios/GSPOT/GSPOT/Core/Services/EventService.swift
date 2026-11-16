@@ -288,6 +288,7 @@ final class LiveEventService: EventService {
             case "starts_in_past": return .startsInPast
             case "not_a_member": return .notMember
             default:
+                if let copy = ModerationCopy.message(for: postgrest.message) { return .unknown(copy) }
                 if postgrest.code == "23514" { return .invalid }
                 if postgrest.code == "42501" { return .notAllowed }
                 return .unknown(postgrest.message)

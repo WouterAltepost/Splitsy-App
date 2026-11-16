@@ -21,6 +21,8 @@ final class MainTabModel {
     var followRequests = 0
     /// How your bar suggestions and reports turned out, shown one at a time (feedback round 6).
     var tipNotices: [MapTipNotice] = []
+    /// Messages from the founders (a warning, or that a post was removed), shown one at a time (phase 09).
+    var founderNotices: [UserNotice] = []
 
     init(selectedTab: AppTab = .map) {
         self.selectedTab = selectedTab
@@ -100,6 +102,11 @@ struct MainTabView: View {
             if let social = try? await environment.social.profile(userId: profile.id) {
                 model.followRequests = social.pendingRequests
             }
+            await environment.contentFilter.load(from: environment.moderation)
+            if model.founderNotices.isEmpty, let notices = try? await environment.moderation.notices(), !notices.isEmpty {
+                model.founderNotices = notices
+                try? await environment.moderation.markNoticesSeen(notices.map(\.id))
+            }
             if model.tipNotices.isEmpty, let notices = try? await environment.bars.mapTipNotices(), !notices.isEmpty {
                 model.tipNotices = notices
                 // Marked seen once fetched: each outcome is told once, even if the app closes before it's read.
@@ -129,6 +136,19 @@ struct MainTabView: View {
             presenting: model.tipNotices.first
         ) { _ in
             Button("OK", role: .cancel) {}
+        } message: { notice in
+            Text(notice.message)
+        }
+        .alert(
+            model.founderNotices.first?.title ?? "",
+            isPresented: Binding(
+                get: { model.tipNotices.isEmpty && !model.founderNotices.isEmpty },
+                set: { if !$0, !model.founderNotices.isEmpty { model.founderNotices.removeFirst() } }
+            ),
+            presenting: model.founderNotices.first
+        ) { _ in
+            Button("OK", role: .cancel) {}
+            Link("Terms of Use", destination: Legal.termsURL)
         } message: { notice in
             Text(notice.message)
         }

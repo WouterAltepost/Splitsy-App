@@ -50,6 +50,10 @@ struct Avatar: View {
             }
             .animation(Motion.quick, value: photo != nil)
             .task(id: photoPath) { await loadPhoto() }
+            // A photo reported by this user disappears at once.
+            .onChange(of: environment?.contentFilter.hidesPhoto(photoPath) ?? false) { _, hidden in
+                if hidden { photo = nil }
+            }
             .accessibilityElement()
             .accessibilityLabel(showsWinnerRing ? "\(name), winner" : name)
     }
@@ -57,7 +61,8 @@ struct Avatar: View {
     private var ringWidth: CGFloat { max(2, size.rawValue / 18) }
 
     private func loadPhoto() async {
-        guard let photoPath, let photos = environment?.photos else {
+        guard let photoPath, let photos = environment?.photos,
+              environment?.contentFilter.hidesPhoto(photoPath) != true else {
             photo = nil
             return
         }

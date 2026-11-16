@@ -8,6 +8,8 @@ struct UserProfileView: View {
 
     @State private var model: UserProfileModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
+    @State private var isPhotoReportPresented = false
 
     init(person: PersonSummary, me: UUID, scanZoom: Namespace.ID, environment: AppEnvironment) {
         self.scanZoom = scanZoom
@@ -28,6 +30,12 @@ struct UserProfileView: View {
         .navigationTitle(model.firstName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
+        .sheet(isPresented: $isPhotoReportPresented) {
+            ReportSheet(model: ReportModel(
+                kind: .avatar, targetId: model.person.id, photoPath: model.person.avatarPath,
+                moderation: environment.moderation, filter: environment.contentFilter
+            ))
+        }
         .task { await model.load() }
         .refreshable { await model.load() }
         .environment(\.profileSubject, .person(model.firstName))
@@ -230,6 +238,9 @@ struct UserProfileView: View {
                     Label("Reported. Thanks", systemImage: "checkmark")
                 } else {
                     Button("Report…", systemImage: "flag") { model.isReportPresented = true }
+                }
+                if model.person.avatarPath != nil, !environment.contentFilter.hidesPhoto(model.person.avatarPath) {
+                    Button("Report profile photo", systemImage: "photo.badge.exclamationmark") { isPhotoReportPresented = true }
                 }
                 if model.profile?.isBlocked == true {
                     Button("Unblock", systemImage: "hand.raised.slash") { Task { await model.unblock() } }

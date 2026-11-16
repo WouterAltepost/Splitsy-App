@@ -174,7 +174,7 @@ final class LiveCompetitionService: CompetitionService {
             case "duel_already_open": return .duelOpen
             case "duel_not_pending", "duel_not_found": return .duelGone
             case "invalid_opponent", "invalid_duel_length", "not_allowed", "profile_required": return .invalid
-            default: return .unknown(postgrest.message)
+            default: return .unknown(ModerationCopy.message(for: postgrest.message) ?? postgrest.message)
             }
         }
         return .unknown(error.localizedDescription)

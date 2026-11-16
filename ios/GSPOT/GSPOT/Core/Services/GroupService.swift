@@ -88,12 +88,14 @@ final class LiveGroupService: GroupService {
         do {
             // Rounds start on demand: make sure every crew in the list has its running round.
             try await client.rpc("ensure_my_rounds").execute()
-            return try await client.from("groups")
+            async let crews: [Crew] = client.from("groups")
                 .select(Self.crewSelect)
                 .gt("competitions.ends_at", value: Self.nowString())
                 .order("created_at", ascending: false)
                 .execute()
                 .value
+            async let blocked = blockedIds()
+            return try await Self.hidingBlocked(crews, blocked: blocked)
         } catch {
             throw Self.map(error)
         }
@@ -101,16 +103,44 @@ final class LiveGroupService: GroupService {
 
     func crew(id: UUID) async throws(GroupServiceError) -> Crew? {
         do {
-            let rows: [Crew] = try await client.from("groups")
+            async let rows: [Crew] = client.from("groups")
                 .select(Self.crewSelect)
                 .eq("id", value: id)
                 .gt("competitions.ends_at", value: Self.nowString())
                 .limit(1)
                 .execute()
                 .value
-            return rows.first
+            async let blocked = blockedIds()
+            return try await Self.hidingBlocked(rows, blocked: blocked).first
         } catch {
             throw Self.map(error)
+        }
+    }
+
+    /// People you blocked (phase 09). A failure shows them as they are rather than failing the crew.
+    private func blockedIds() async -> Set<UUID> {
+        let rows: [BlockedRow]? = try? await client.from("user_blocks").select("blocked_id").execute().value
+        return Set(rows?.map(\.blockedId) ?? [])
+    }
+
+    private nonisolated struct BlockedRow: Decodable, Sendable {
+        let blockedId: UUID
+        enum CodingKeys: String, CodingKey { case blockedId = "blocked_id" }
+    }
+
+    /// Crew mates you blocked stay in the crew (you can leave it), shown as "Blocked player" without a photo.
+    nonisolated static func hidingBlocked(_ crews: [Crew], blocked: Set<UUID>) -> [Crew] {
+        guard !blocked.isEmpty else { return crews }
+        return crews.map { crew in
+            var crew = crew
+            crew.members = crew.members.map { member in
+                guard blocked.contains(member.userId) else { return member }
+                return CrewMember(
+                    userId: member.userId, role: member.role, joinedAt: member.joinedAt,
+                    profile: member.profile.anonymisedAsBlocked()
+                )
+            }
+            return crew
         }
     }
 
@@ -380,7 +410,7 @@ final class LiveGroupService: GroupService {
             case "invalid_prize", "invalid_round_length": return .invalidSettings
             case "invalid_round_dates": return .invalidDates
             case "member_not_found": return .unknown("That person already left the crew.")
-            default: return .unknown(postgrest.message)
+            default: return .unknown(ModerationCopy.message(for: postgrest.message) ?? postgrest.message)
             }
         }
         return .unknown(error.localizedDescription)

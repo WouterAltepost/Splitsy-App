@@ -34,7 +34,7 @@ enum DebugLaunchScreen: String {
     case mapImporting, mapOutside, mapFilters, mapFiltered
     case userProfile, userProfileLocked, userProfileRequested, findPeople, followRequests, followers, barReport
     case barsSplitAt, tipNotice, suggestBar
-    case scanPaused, termsGate, suspended
+    case scanPaused, termsGate, suspended, reportSplit, blockedPeople, adminReports
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -199,6 +199,12 @@ private struct DebugLaunchScreenHost: View {
                 store: mock.store,
                 userId: Profile.sample.id
             ))
+        case .reportSplit:
+            ReportSheet(model: ReportModel(kind: .scan, targetId: UUID(), moderation: mock.moderation, filter: mock.contentFilter))
+        case .blockedPeople:
+            NavigationStack { BlockedPeopleView(model: BlockedPeopleModel(moderation: mock.moderation, social: mock.social)) }
+        case .adminReports:
+            NavigationStack { AdminReportsView(model: AdminReportsModel(moderation: mock.moderation)) }
         case .termsGate:
             TermsGateView(profile: .sample)
         case .suspended:

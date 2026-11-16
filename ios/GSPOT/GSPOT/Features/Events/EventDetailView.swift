@@ -202,6 +202,8 @@ struct EventDetailView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(AppEnvironment.self) private var environment
+    @State private var isReportPresented = false
 
     init(eventId: UUID, crewId: UUID, me: UUID, environment: AppEnvironment) {
         _model = State(initialValue: EventDetailModel(
@@ -224,6 +226,13 @@ struct EventDetailView: View {
             .refreshable { await model.refresh(showsErrors: true) }
             .onChange(of: model.didDelete) { _, deleted in
                 if deleted { dismiss() }
+            }
+            .sheet(isPresented: $isReportPresented) {
+                if let event = model.event {
+                    ReportSheet(model: ReportModel(
+                        kind: .plan, targetId: event.id, moderation: environment.moderation, filter: environment.contentFilter
+                    )) { dismiss() }
+                }
             }
             .sheet(item: $model.form) { request in
                 EventFormSheet(model: EventFormModel(mode: request.mode, service: model.events)) { saved in
@@ -452,6 +461,16 @@ struct EventDetailView: View {
                 }
                 .accessibilityLabel("Plan options")
                 .disabled(model.isWorking)
+            }
+        } else if model.event?.createdBy != nil, model.state == .loaded {
+            // Someone else's plan: its text can be reported.
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Report this plan", systemImage: "flag") { isReportPresented = true }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel("Plan options")
             }
         }
     }

@@ -9,6 +9,7 @@ final class AppEnvironment {
     let auth: any AuthService
     let profiles: any ProfileService
     let social: any SocialService
+    let moderation: any ModerationService
     let bars: any BarService
     let scans: any ScanService
     let groups: any GroupService
@@ -23,11 +24,14 @@ final class AppEnvironment {
     let favorites: BarFavorites
     /// The back camera, kept for the app's life so the Scan tab opens instantly (see `CameraController`).
     let camera = CameraController()
+    /// What this user reported (hidden on this phone at once). Loaded when the app opens.
+    let contentFilter = ContentFilter()
 
     init(
         auth: any AuthService,
         profiles: any ProfileService,
         social: any SocialService,
+        moderation: any ModerationService,
         bars: any BarService,
         scans: any ScanService,
         groups: any GroupService,
@@ -42,6 +46,7 @@ final class AppEnvironment {
         self.auth = auth
         self.profiles = profiles
         self.social = social
+        self.moderation = moderation
         self.bars = bars
         self.scans = scans
         self.groups = groups
@@ -63,6 +68,7 @@ final class AppEnvironment {
             auth: LiveAuthService(client: client),
             profiles: LiveProfileService(client: client),
             social: LiveSocialService(client: client),
+            moderation: LiveModerationService(client: client),
             bars: LiveBarService(client: client),
             scans: LiveScanService(client: client),
             groups: LiveGroupService(client: client),
@@ -81,6 +87,7 @@ final class AppEnvironment {
         auth: any AuthService = MockAuthService(),
         profiles: any ProfileService = MockProfileService(),
         social: any SocialService = MockSocialService(),
+        moderation: any ModerationService = MockModerationService(),
         bars: any BarService = MockBarService(),
         scans: any ScanService = MockScanService(),
         groups: any GroupService = MockGroupService(),
@@ -96,6 +103,7 @@ final class AppEnvironment {
             auth: auth,
             profiles: profiles,
             social: social,
+            moderation: moderation,
             bars: bars,
             scans: scans,
             groups: groups,

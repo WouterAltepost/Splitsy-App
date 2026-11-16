@@ -10,6 +10,7 @@ struct CrewPlansSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         @Bindable var events = events
@@ -69,7 +70,7 @@ struct CrewPlansSheet: View {
             if events.upcoming.isEmpty {
                 NoPlansCard(action: events.planNew)
             }
-            ForEach(events.upcoming) { event in
+            ForEach(events.upcoming.filter { !environment.contentFilter.hiddenPlanIds.contains($0.id) }) { event in
                 EventCard(
                     event: event,
                     members: members,

@@ -100,7 +100,7 @@ struct CrewHero: View {
     }
 
     private func loadPhoto() async {
-        guard let path = crew.photoPath else {
+        guard let path = crew.photoPath, !environment.contentFilter.hidesPhoto(path) else {
             photo = nil
             return
         }
@@ -134,7 +134,7 @@ struct CrewThumbnail: View {
             .clipShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
             .accessibilityHidden(true)
             .task(id: crew.photoPath) {
-                guard let path = crew.photoPath else { photo = nil; return }
+                guard let path = crew.photoPath, !environment.contentFilter.hidesPhoto(path) else { photo = nil; return }
                 photo = try? await environment.photos.image(bucket: .crewPhotos, path: path, maxPixelSize: size * displayScale * 2)
             }
     }
@@ -162,6 +162,7 @@ struct CrewLeaderboard: View {
                             CrewStandingRow(standing: standing, isMe: standing.userId == me)
                         }
                         .buttonStyle(.plain)
+                        .disabled(standing.isBlockedPlayer)
                     }
                 }
                 .animation(Motion.respecting(reduceMotion, Motion.standard), value: standings)

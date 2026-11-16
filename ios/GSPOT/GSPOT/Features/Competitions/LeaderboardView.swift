@@ -200,6 +200,7 @@ struct LeaderboardView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .disabled(standing.isBlockedPlayer)
                     }
                 }
                 .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.standings)
@@ -292,6 +293,7 @@ struct Podium: View {
                     column(standing, place: index)
                 }
                 .buttonStyle(.plain)
+                .disabled(standing.isBlockedPlayer)
             }
         }
         .frame(maxWidth: .infinity)

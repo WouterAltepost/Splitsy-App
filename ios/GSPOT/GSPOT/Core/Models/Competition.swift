@@ -74,8 +74,12 @@ nonisolated struct Standing: Codable, Hashable, Identifiable, Sendable {
     var avatarPath: String? = nil
     /// Counted splits in the round (scored, at a bar). Shown, never ranked on.
     var splitCount: Int = 0
+    /// Someone you blocked (phase 09): the server sends them as "Blocked player" without a photo.
+    var isBlocked: Bool? = nil
 
     var id: UUID { userId }
+    /// Their row can't be opened.
+    var isBlockedPlayer: Bool { isBlocked == true }
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
@@ -90,6 +94,7 @@ nonisolated struct Standing: Codable, Hashable, Identifiable, Sendable {
         case rank
         case avatarPath = "avatar_path"
         case splitCount = "split_count"
+        case isBlocked = "is_blocked"
     }
 
     /// Someone with at least one counted night; only they go on the podium.

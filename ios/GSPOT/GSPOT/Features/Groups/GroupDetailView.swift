@@ -232,7 +232,8 @@ struct GroupDetailView: View {
 
     @ViewBuilder
     private var splitRows: some View {
-        switch model.splits {
+        // A split this user reported is gone at once, before the next refresh drops it on the server's side.
+        switch model.splits?.filter({ !environment.contentFilter.hiddenScanIds.contains($0.id) }) {
         case nil:
             ForEach(0..<3, id: \.self) { _ in
                 HStack(spacing: Spacing.s) {

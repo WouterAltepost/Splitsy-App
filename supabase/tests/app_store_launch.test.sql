@@ -1,7 +1,7 @@
 -- Phase 09: content reports, blocks in shared crews, the word filter, terms, moderation and the scan cap.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(49);
+select plan(50);
 
 insert into auth.users (id, email) values
   ('a0000000-0000-0000-0000-00000000000a', 'alice@test.local'),
@@ -93,14 +93,16 @@ select throws_ok($$select public.report_content('scan', gen_random_uuid(), 'spam
 select throws_ok($$select public.report_content('plan', 'e0000000-0000-0000-0000-0000000000b1', 'rude')$$,
                  'P0001', 'invalid_report', 'An unknown reason');
 select lives_ok($$select public.report_content('plan', 'e0000000-0000-0000-0000-0000000000b1', 'spam')$$, 'A plan');
+select is((select count(*)::int from public.events where id = 'e0000000-0000-0000-0000-0000000000b1'), 0,
+          'A reported plan is hidden for the reporter');
 select throws_ok($$select * from public.content_reports$$, '42501', null, 'Reports are not readable by users');
 select throws_ok($$select public.admin_open_report_count()$$, '42501', 'not_allowed', 'Only founders count reports');
 
 -- ---------------------------------------------------------------------------
 -- Blocks in a shared crew
 -- ---------------------------------------------------------------------------
-select is((select count(*)::int from public.events where id = 'e0000000-0000-0000-0000-0000000000b1'), 1,
-          'Before blocking, Alice sees Bob''s plan');
+select is((select count(*)::int from public.events where id = 'e0000000-0000-0000-0000-0000000000b1'), 0,
+          'Before blocking, the reported plan is already hidden');
 select lives_ok($$select public.block_user('b0000000-0000-0000-0000-00000000000b')$$, 'Alice blocks Bob');
 select is((select count(*)::int from public.scans where user_id = 'b0000000-0000-0000-0000-00000000000b'), 0,
           'His splits are hidden, crew or not');

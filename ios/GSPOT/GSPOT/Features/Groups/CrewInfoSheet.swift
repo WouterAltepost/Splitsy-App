@@ -18,6 +18,7 @@ struct CrewInfoSheet: View {
     @State private var memberToRemove: CrewMember?
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var didCopy = false
+    @State private var isReportPresented = false
 
     var body: some View {
         @Bindable var model = model
@@ -31,8 +32,16 @@ struct CrewInfoSheet: View {
                         DuelsSection(model: model)
                         members(crew)
                         pastRounds
-                        DestructiveButton("Leave crew") { isLeaveConfirmationPresented = true }
-                            .frame(maxWidth: .infinity)
+                        VStack(spacing: Spacing.xs) {
+                            DestructiveButton("Leave crew") { isLeaveConfirmationPresented = true }
+                            if !model.isOwner {
+                                Button("Report this crew", systemImage: "flag") { isReportPresented = true }
+                                    .textStyle(.callout)
+                                    .foregroundStyle(.foamMuted)
+                                    .frame(minHeight: Spacing.minTouchTarget)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .padding(.horizontal, Spacing.screen)
                     .padding(.vertical, Spacing.m)
@@ -56,6 +65,14 @@ struct CrewInfoSheet: View {
                     model.settingsSaved()
                     Task { await environment.reminders.refreshRoundEnds(groups: model.groups, me: model.me) }
                 }
+            }
+        }
+        .sheet(isPresented: $isReportPresented) {
+            if let crew = model.crew {
+                ReportSheet(model: ReportModel(
+                    kind: .crew, targetId: crew.id, photoPath: crew.photoPath,
+                    moderation: environment.moderation, filter: environment.contentFilter
+                ))
             }
         }
         .sheet(isPresented: $model.isChallengePresented) {

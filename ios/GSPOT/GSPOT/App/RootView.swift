@@ -50,7 +50,12 @@ struct RootView: View {
         }
         .animation(Motion.standard, value: phaseKey)
         // The next account on this phone starts without these favourites.
-        .onChange(of: phaseKey) { _, key in if key == 2 { environment.favorites.reset() } }
+        .onChange(of: phaseKey) { _, key in
+            if key == 2 {
+                environment.favorites.reset()
+                environment.contentFilter.reset()
+            }
+        }
         .animation(Motion.standard, value: showsSplash)
         .animation(.easeOut(duration: 0.5), value: session.isSigningOut)
         .task {
