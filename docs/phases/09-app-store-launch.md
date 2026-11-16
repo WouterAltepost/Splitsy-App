@@ -66,7 +66,7 @@ Built, tested and live: Sign in with Apple with token revoke, content reports wi
    - For each of the six types: purpose **App Functionality** only; **linked to the user: Yes**; **used for tracking: No** → **Save**.
    - Top right **Publish** → **Publish**.
 2. **EU trader status** (top of the page **Business** → **Agreements** tab → **Compliance** → next to **Digital Services Act** click **Complete Compliance Requirements** → **"This is not a trader account."** → **Done**). Splitsy is free without income, so non-trader is the honest answer; if unsure, Apple suggests a legal advisor.
-3. If the session couldn't submit (App Store Connect refuses a submission until 1 and 2 are done): Apps → Splitsy → **1.0.0 Prepare for Submission** → **Add for Review** → **Submit for Review**. Or run `deno run -A ios/scripts/asc.ts submit`.
+3. **Submit.** Build 10 is attached and everything else is filled in; on 16 Nov 2026 App Store Connect refused the submission only with `APP_DATA_USAGES_REQUIRED` (App Privacy not published). After step 1: Apps → Splitsy → **1.0.0 Prepare for Submission** → **Add for Review** → **Submit for Review**, or run `deno run -A ios/scripts/asc.ts submit` (it reuses the open draft submission).
 4. **Make yourself a founder** (Supabase dashboard → SQL Editor):
    `update public.profiles set is_admin = true where id = (select id from auth.users where email = 'wout.altepost@gmail.com');`
    (use the email you sign in to Splitsy with). Settings → Reports then appears in the app.
