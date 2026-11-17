@@ -1,5 +1,5 @@
 // A bar people reported as not pouring stout (feedback round 5): Claude looks it up on the web and reports a verdict
-// with its evidence. A founder decides (supabase/scripts/bar_reports.ts); nothing is removed automatically.
+// with its evidence. A founder or admin decides in the founders portal (Bar reports and tips); nothing is removed automatically.
 // The step order (claim, reserve under the monthly cap, call, settle, finish) is unit-tested in import_test.ts.
 // The brand name appears only in the prompt, never in the app.
 

@@ -519,6 +519,12 @@ struct BarDetailSheet: View {
                     .textStyle(.callout)
                     .foregroundStyle(.foamMuted)
             }
+            if let hours = model.bar.openingHours {
+                Label(hours, systemImage: "clock")
+                    .textStyle(.callout)
+                    .foregroundStyle(.foamMuted)
+                    .accessibilityLabel("Opening hours: \(hours)")
+            }
             BarStatusBadge(status: model.bar.status, isPending: model.bar.isPending)
                 .padding(.top, Spacing.xxs)
         }

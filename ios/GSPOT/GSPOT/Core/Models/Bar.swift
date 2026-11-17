@@ -38,6 +38,9 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
     /// A suggested bar still being checked (feedback round 6): only its suggester sees it, and splits there count
     /// once it's approved.
     var pendingReview: Bool? = nil
+    /// OpenStreetMap-style opening hours ("Mo-Th 16:00-01:00; Fr-Sa 12:00-03:00"), set in the founders portal or
+    /// seeded from OpenStreetMap (phase 10). Nil when unknown.
+    var openingHours: String? = nil
 
     var isPending: Bool { pendingReview == true }
 
@@ -64,6 +67,7 @@ nonisolated struct Bar: Codable, Hashable, Identifiable, Sendable {
         case servesFood = "serves_food"
         case hasLiveMusic = "has_live_music"
         case pendingReview = "pending_review"
+        case openingHours = "opening_hours"
     }
 
     func value(of feature: BarFeature) -> Bool? {

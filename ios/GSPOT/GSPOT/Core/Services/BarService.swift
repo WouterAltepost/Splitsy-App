@@ -185,7 +185,7 @@ final class LiveBarService: BarService {
 
     /// The columns `Bar` decodes, so the map's full copy stays small.
     private static let barColumns = "id,name,address,lat,lng,status,confirmed_at,created_by,created_at,source,"
-        + "rating_count,rating_avg,has_terrace,shows_football,serves_food,has_live_music,pending_review"
+        + "rating_count,rating_avg,has_terrace,shows_football,serves_food,has_live_music,pending_review,opening_hours"
     /// PostgREST's max rows per request on Supabase.
     private static let barPageSize = 1000
 
@@ -549,7 +549,12 @@ final class LiveBarService: BarService {
 extension LiveBarService {
     private nonisolated struct PhotoListRequest: Encodable, Sendable {
         let barId: UUID
-        enum CodingKeys: String, CodingKey { case barId = "bar_id" }
+        /// Phase 10: our own photos (added in the founders portal) come first. Older builds don't send it.
+        let includeUploads = true
+        enum CodingKeys: String, CodingKey {
+            case barId = "bar_id"
+            case includeUploads = "include_uploads"
+        }
     }
 
     private nonisolated struct PhotoListResponse: Decodable, Sendable {

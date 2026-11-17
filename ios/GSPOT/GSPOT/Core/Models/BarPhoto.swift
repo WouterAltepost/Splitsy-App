@@ -1,6 +1,6 @@
 import Foundation
 
-/// A Google Places photo of a bar (`bar-photos`), inside or out. Only its name comes back at first; the image
+/// A photo of a bar (`bar-photos`), inside or out: from Google Places, or since phase 10 one of Splitsy's own. Only its name comes back at first; the image
 /// is fetched when it's shown. Google's terms don't allow storing either, so nothing here is written to disk.
 nonisolated struct BarPhoto: Codable, Hashable, Identifiable, Sendable {
     /// "places/<id>/photos/<id>": what the function needs to fetch the image.
@@ -12,6 +12,9 @@ nonisolated struct BarPhoto: Codable, Hashable, Identifiable, Sendable {
     let authorURI: URL?
 
     var id: String { name }
+
+    /// One of Splitsy's own photos, added in the founders portal (phase 10), rather than one from Google Maps.
+    var isSplitsyPhoto: Bool { name.hasPrefix("splitsy/") }
 
     enum CodingKeys: String, CodingKey {
         case name

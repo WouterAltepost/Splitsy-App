@@ -149,15 +149,19 @@ private struct GooglePhotoPage: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(photo.author.map { "Photo of the bar by \($0), from Google Maps" } ?? "Photo of the bar, from Google Maps")
+            .accessibilityLabel(
+                photo.isSplitsyPhoto
+                    ? "Photo of the bar"
+                    : photo.author.map { "Photo of the bar by \($0), from Google Maps" } ?? "Photo of the bar, from Google Maps"
+            )
     }
 
-    /// "Google Maps · Author"; the author links to their profile, as Google asks.
+    /// "Google Maps · Author"; the author links to their profile, as Google asks. Splitsy's own photos say "Splitsy".
     private var credit: some View {
         Button {
             if let uri = photo.authorURI { openURL(uri) }
         } label: {
-            Text(photo.author.map { "Google Maps · \($0)" } ?? "Google Maps")
+            Text(photo.isSplitsyPhoto ? "Splitsy" : photo.author.map { "Google Maps · \($0)" } ?? "Google Maps")
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.white)
                 .lineLimit(1)

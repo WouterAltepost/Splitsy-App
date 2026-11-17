@@ -22,6 +22,10 @@ const COPY: Record<string, string> = {
   confirm_delete: "Type DELETE to confirm.",
   delete_failed: "Couldn't delete the account. Nothing was signed out; try again.",
   storage_failed: "Couldn't delete their photos, so the account was kept. Try again.",
+  photo_missing: "Pick a photo first.",
+  photo_too_big: "That photo is over 5 MB. Use a smaller one.",
+  photo_type: "Use a JPEG, PNG or WebP photo.",
+  photo_upload_failed: "The upload failed. Try again.",
   invalid_request: "Something in that request was off. Refresh and try again.",
 };
 
