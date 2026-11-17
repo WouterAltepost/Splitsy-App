@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+/* Splitsy design tokens (docs/DESIGN.md): stout dark, cream text, one gold accent for wins only. Dark only. */
+@theme {
+  --color-stout: #0e0c0a;
+  --color-surface: #1a1714;
+  --color-raised: #24201c;
+  --color-hairline: rgb(255 255 255 / 0.08);
+  --color-hairline-strong: rgb(255 255 255 / 0.14);
+  --color-foam: #f3e9d7;
+  --color-foam-muted: #a89f92;
+  --color-foam-faint: #6e665c;
+  --color-gold: #c9a24b;
+  --color-gold-glow: #e8c877;
+  --color-ruby: #c8553d;
+  --color-moss: #7fa06a;
+  --color-tier-good: #d6c7a8;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "New York", ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+
+  --radius-chip: 12px;
+  --radius-card: 20px;
+  --radius-hero: 28px;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-stout);
+  color: var(--color-foam);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgb(201 162 75 / 0.35);
+}
+
+/* Form controls in the Splitsy look. */
+.field {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-raised);
+  padding: 0.55rem 0.8rem;
+  color: var(--color-foam);
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.field::placeholder {
+  color: var(--color-foam-faint);
+}
+.field:focus {
+  border-color: rgb(243 233 215 / 0.45);
+  box-shadow: 0 0 0 3px rgb(243 233 215 / 0.08);
+}
+select.field {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--color-foam-muted) 50%),
+    linear-gradient(135deg, var(--color-foam-muted) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 2rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  border-radius: 12px;
+  padding: 0 0.95rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: transform 120ms ease, background-color 150ms ease, opacity 150ms ease;
+  white-space: nowrap;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--color-foam);
+  color: var(--color-stout);
+}
+.btn-primary:hover:not(:disabled) {
+  background: #fff6e6;
+}
+.btn-secondary {
+  background: var(--color-raised);
+  color: var(--color-foam);
+  border: 1px solid var(--color-hairline);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: #2d2823;
+}
+.btn-danger {
+  background: rgb(200 85 61 / 0.14);
+  color: #e7826c;
+  border: 1px solid rgb(200 85 61 / 0.35);
+}
+.btn-danger:hover:not(:disabled) {
+  background: rgb(200 85 61 / 0.22);
+}
+.btn-ghost {
+  color: var(--color-foam-muted);
+}
+.btn-ghost:hover:not(:disabled) {
+  color: var(--color-foam);
+  background: rgb(255 255 255 / 0.04);
+}
+
+.label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-foam-muted);
+  margin-bottom: 0.35rem;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+.skeleton {
+  border-radius: 12px;
+  background: linear-gradient(90deg, #1f1b17 0px, #2a2520 160px, #1f1b17 320px);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(2px);
+}
+
+/* Leaflet sits on the dark theme. */
+.leaflet-container {
+  background: var(--color-raised);
+  font-family: var(--font-sans);
+  border-radius: 20px;
+}

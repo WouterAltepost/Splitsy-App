@@ -14,7 +14,8 @@ insert into public.profiles (id, username, display_name, avatar_color, avatar_pa
   ('b0000000-0000-0000-0000-00000000000b', 'bob_b', 'Bob',   '#C9A24B', 'b0000000-0000-0000-0000-00000000000b/00000000-0000-0000-0000-0000000000f1.jpg'),
   ('c0000000-0000-0000-0000-00000000000c', 'cara',  'Cara',  '#C9A24B', null),
   ('d0000000-0000-0000-0000-00000000000d', 'dave',  'Dave',  '#C9A24B', null);
-update public.profiles set is_admin = true where id = 'd0000000-0000-0000-0000-00000000000d';
+-- Phase 10: admins come from staff_roles (profiles.is_admin follows by trigger).
+insert into public.staff_roles (user_id, role) values ('d0000000-0000-0000-0000-00000000000d', 'founder');
 
 -- ---------------------------------------------------------------------------
 -- Word filter

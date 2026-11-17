@@ -1,4 +1,4 @@
-// moderate: the founders' report queue (phase 09). Only for profiles with is_admin.
+// moderate: the in-app report queue (phase 09). For founders and admins (staff_roles since phase 10).
 //
 //   { "action": "list" }  → { reports: [...] }, each with a short-lived photo_url for the reported photo
 //   { "action": "resolve", "report_type": "user"|"content", "report_id": uuid,
@@ -47,8 +47,10 @@ async function handle(req: Request): Promise<Response> {
   if (!jwt) return error(401, "unauthorized", "Sign in first");
   const { data: auth, error: authError } = await admin.auth.getUser(jwt);
   if (authError || !auth.user) return error(401, "unauthorized", "Sign in first");
-  const { data: me } = await admin.from("profiles").select("is_admin, banned_at").eq("id", auth.user.id).maybeSingle();
-  if (!me?.is_admin || me.banned_at) return error(403, "not_allowed", "Only founders can moderate");
+  // Founders and admins (staff_roles, phase 10), not while suspended: the same rule as moderation_resolve.
+  const { data: allowed, error: roleError } = await admin.rpc("is_admin", { uid: auth.user.id });
+  if (roleError) throw roleError;
+  if (allowed !== true) return error(403, "not_allowed", "Only founders and admins can moderate");
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
 
