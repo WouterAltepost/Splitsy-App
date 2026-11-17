@@ -20,6 +20,7 @@ export async function setRole(_: ActionState, form: FormData): Promise<ActionSta
     });
     if (error) throw error;
     revalidatePath("/team");
+    revalidatePath(`/users/${target}`);
     return role ? `Now ${ROLE_LABELS[role].toLowerCase()}.` : "Role taken away.";
   });
 }

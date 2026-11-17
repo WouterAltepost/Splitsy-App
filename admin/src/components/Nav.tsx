@@ -6,6 +6,7 @@ import { useState } from "react";
 import { can, ROLE_LABELS, type Action, type Role } from "@/lib/permissions";
 import { initials } from "@/lib/format";
 import { signOut } from "@/app/login/actions";
+import { AppMark } from "./AppMark";
 
 interface Item {
   href: string;
@@ -44,11 +45,7 @@ function isActive(pathname: string, href: string) {
 function Wordmark() {
   return (
     <Link href="/" className="flex items-center gap-2.5 px-2">
-      <svg aria-hidden width="26" height="30" viewBox="0 0 26 30">
-        <path d="M3 2h20l-2.6 26H5.6z" fill="#0e0c0a" stroke="#f3e9d7" strokeWidth="1.6" strokeLinejoin="round" />
-        <path d="M3.5 2.8h19l-.6 6H4.1z" fill="#f3e9d7" />
-        <path d="M4.3 13.5h17.4" stroke="#c9a24b" strokeWidth="1.4" />
-      </svg>
+      <AppMark size={30} priority />
       <span className="font-serif text-xl font-bold tracking-tight text-foam">Splitsy</span>
       <span className="rounded-full border border-hairline px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-foam-muted">
         Portal

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ActionDialog } from "@/components/ActionDialog";
 import { Avatar, Card, EmptyState, ErrorNote, PageHeader, Pill } from "@/components/ui";
 import { When } from "@/components/When";
 import { requireStaff } from "@/lib/auth";
 import { firstParam } from "@/lib/format";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES, type Role } from "@/lib/permissions";
+import { RoleSelect } from "@/components/RoleSelect";
+import { ROLE_LABELS, type Role } from "@/lib/permissions";
 import { signedUrls } from "@/lib/photos";
 import { service } from "@/lib/supabase/service";
 import { setRole } from "./actions";
@@ -33,23 +35,6 @@ interface UserRow {
   email: string | null;
   role: Role | null;
   suspended: boolean;
-}
-
-function RoleSelect({ current }: { current: Role | null }) {
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="label">Role</legend>
-      {ROLES.map((role) => (
-        <label key={role} className="flex cursor-pointer gap-3 rounded-[12px] border border-hairline p-3 has-[:checked]:border-foam/40 has-[:checked]:bg-raised">
-          <input type="radio" name="role" value={role} defaultChecked={current === role} required className="mt-1 accent-[#f3e9d7]" />
-          <span>
-            <span className="block text-sm font-semibold">{ROLE_LABELS[role]}</span>
-            <span className="block text-xs text-foam-muted">{ROLE_DESCRIPTIONS[role]}</span>
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  );
 }
 
 export default async function TeamPage({ searchParams }: PageProps<"/team">) {
@@ -84,9 +69,9 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
                     <Avatar name={r.display_name} color={r.avatar_color} url={photos.get(r.avatar_path ?? "")} />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <a href={`/users/${r.user_id}`} className="font-semibold hover:underline">
+                        <Link href={`/users/${r.user_id}`} className="font-semibold hover:underline">
                           {r.display_name}
-                        </a>
+                        </Link>
                         <Pill tone={r.role === "founder" ? "gold" : "neutral"}>{ROLE_LABELS[r.role]}</Pill>
                         {r.suspended ? <Pill tone="ruby">Suspended</Pill> : null}
                         {r.user_id === staff.id ? <Pill tone="faint">You</Pill> : null}
@@ -149,7 +134,9 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
             <li key={u.id} className="flex items-center gap-3 py-3">
               <Avatar name={u.display_name} color={u.avatar_color} url={photos.get(u.avatar_path ?? "")} />
               <div className="min-w-0 flex-1">
-                <div className="font-semibold">{u.display_name}</div>
+                <Link href={`/users/${u.id}`} className="font-semibold hover:underline">
+                  {u.display_name}
+                </Link>
                 <div className="truncate text-sm text-foam-muted">
                   @{u.username} · {u.email ?? "no email"}
                 </div>

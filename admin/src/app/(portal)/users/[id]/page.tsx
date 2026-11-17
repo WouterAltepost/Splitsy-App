@@ -10,6 +10,8 @@ import { plural, REASON_LABELS, REJECT_LABELS } from "@/lib/format";
 import { can, ROLE_LABELS, type Role } from "@/lib/permissions";
 import { signedUrls } from "@/lib/photos";
 import { service } from "@/lib/supabase/service";
+import { RoleSelect } from "@/components/RoleSelect";
+import { setRole } from "../../team/actions";
 import { deleteAccount, suspend, unban } from "../actions";
 
 export const metadata: Metadata = { title: "User · Splitsy Portal" };
@@ -73,6 +75,7 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
   const isSelf = p.id === staff.id;
   const mayBan = can(staff.role, "ban") && !isSelf && !d.role;
   const mayDelete = can(staff.role, "delete_account") && !isSelf && !d.role;
+  const mayChangeRole = can(staff.role, "team");
 
   return (
     <>
@@ -102,6 +105,34 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
         }
         actions={
           <>
+            {mayChangeRole && !d.suspended ? (
+              <ActionDialog
+                action={setRole}
+                label={d.role ? "Change role" : "Give a portal role"}
+                title={d.role ? `Change ${p.display_name}'s role` : `Give ${p.display_name} a portal role`}
+                description={
+                  isSelf
+                    ? "This is your own account. You can't step down if you're the last founder."
+                    : "They sign in to the portal with their Splitsy email code. Founders and admins also get Reports in the app."
+                }
+                hidden={{ user_id: p.id }}
+                confirmLabel={d.role ? "Save role" : "Give role"}
+                confirmTone="primary"
+              >
+                <RoleSelect current={d.role} />
+              </ActionDialog>
+            ) : null}
+            {mayChangeRole && d.role ? (
+              <ActionDialog
+                action={setRole}
+                label="Take role away"
+                tone="danger"
+                title={`Take away ${p.display_name}'s role?`}
+                description="They can no longer sign in to the portal. Founders and admins also lose Reports in the app."
+                hidden={{ user_id: p.id, role: "none" }}
+                confirmLabel="Take away"
+              />
+            ) : null}
             {mayBan && d.suspended ? (
               <ActionDialog
                 action={unban}

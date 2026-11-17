@@ -39,5 +39,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|robots.txt).*)"],
+  // Icons stay public: the login page shows the app icon before anyone is signed in.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|app-icon.png|robots.txt).*)"],
 };
