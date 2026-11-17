@@ -413,11 +413,11 @@ Who sees whose splits is one helper, `can_view_profile(viewer, owner)`: yourself
 - `profile_badges` adds `abroad`, `st_patricks`, `sunday_session`, `explorer`, `clean_25`, `clean_50`, `clean_100`, `round_winner`, `dynasty`, `scout`, `pathfinder`, `cartographer`.
 - `score-scan`: a pending bar is `unknown_bar` for anyone but its suggester, and the suggester's split there gets `at_bar = false` until approval.
 
-Service role only: `claim_bar_report_check`, `finish_bar_report_check`, `open_bar_reports` (one row per reported bar with the verdict and its split count), `remove_reported_bar(bar_id) → [photo_path]` (deletes the bar and its scans, marks the candidate `no`, closes the reports; the caller deletes the returned photos from storage), `keep_reported_bar(bar_id)`. Founder tool: `supabase/scripts/bar_reports.ts`.
+Service role only: `claim_bar_report_check`, `finish_bar_report_check`, `open_bar_reports` (one row per reported bar with the verdict and its split count), `remove_reported_bar(bar_id) → [photo_path]` (deletes the bar and its scans, marks the candidate `no`, closes the reports; the caller deletes the returned photos from storage), `keep_reported_bar(bar_id)`. Decided in the founders portal since phase 10 (`admin_resolve_bar_report`, `admin_decide_suggestion`, section 3b); `supabase/scripts/bar_reports.ts` was removed.
 
 ### App Store launch (phase 09, migrations `20261116120000_app_store_launch.sql` and `20261116130000_hide_reported_plans.sql`)
 
-**Profiles.** New columns `is_admin` (founder), `banned_at` (suspended), `terms_accepted_at`, `terms_version`. Clients can't write them (the column grants are unchanged). `require_uid()` now raises `account_suspended` (42501) for a banned account, so every RPC refuses it.
+**Profiles.** New columns `is_admin` (founder; since phase 10 kept in sync with `staff_roles`: true for founders and admins), `banned_at` (suspended), `terms_accepted_at`, `terms_version`. Clients can't write them (the column grants are unchanged). `require_uid()` now raises `account_suspended` (42501) for a banned account, so every RPC refuses it.
 
 #### `accept_terms(version int = 1) → void`
 - Records that the caller accepted the terms of use; the app calls it after creating a profile and from the terms screen. Errors: `invalid_terms_version`, `profile_required`.
@@ -444,6 +444,59 @@ Service role only: `claim_bar_report_check`, `finish_bar_report_check`, `open_ba
 **Sign in with Apple.** `apple_tokens (user_id, client_id, refresh_token, updated_at)`, no client access.
 
 ---
+
+### Founders portal (phase 10, migrations `20261117120000_founders_portal.sql` … `20261117180000_portal_numbers.sql`)
+
+The portal (`/admin`, Next.js on Railway) reads and writes only through these. **Every `admin_*` function takes the
+acting user as its first argument (`actor`), is executable by `service_role` only, checks the actor's role itself
+(`staff_can`) and writes `admin_audit_log`.** The portal's server checks the session first and calls them with the
+service role. Clients can't call any of them, nor read `staff_roles`, `admin_audit_log`, `spend_caps` or `bar_uploads`.
+
+**Roles.** `staff_roles (user_id pk, role 'founder'|'admin'|'manager', granted_by, granted_at)`. A trigger keeps
+`profiles.is_admin = role in (founder, admin)`. Helpers (service role): `staff_role(uid) → text|null` (null while
+suspended), `staff_can(uid, action) → boolean` (the matrix: `view` for all three; `moderate`, `ban`, `bar_tips`,
+`edit_bars`, `remove_scan` for founders and admins; `merge_bars`, `delete_bar`, `override_score`, `delete_account`,
+`spend_caps`, `team` for founders), `require_staff(actor, action)` (raises `not_allowed`), `is_admin(uid)` (founder or
+admin, not suspended), `is_suspended(uid)`, `staff_login_allowed(email)`.
+
+**Suspensions.** `profiles.banned_until` (null with `banned_at` set = permanent). `require_uid()` and
+`is_suspended()` stop counting a suspension at `banned_until`; cron `clear-ended-suspensions` (every 10 minutes,
+`clear_ended_suspensions()`) then clears `banned_at` too, for app builds that only read `banned_at`.
+
+**Audit log.** `admin_audit_log (id, actor_id, actor_label, actor_role, action 'group.verb', target_type, target_id,
+target_label, reason, details jsonb, source 'portal'|'app', created_at)`. `moderation_resolve` logs every decision,
+from the app (`source = 'app'`) and the portal. `log_admin_action(...)` writes a row.
+
+| RPC | Who | What |
+|---|---|---|
+| `admin_overview(actor) → jsonb` | all | Open reports (and the oldest), open bar reports, waiting suggestions, suspended users, users, signups and scans in 7 days |
+| `admin_set_role(actor, target, new_role\|null, reason)` | founder | Give, change or take a role. Errors `invalid_role`, `not_found`, `target_suspended`, `last_founder` |
+| `admin_staff_list(actor)` | all | Everyone with a role, with email |
+| `admin_search_users(actor, query, filter 'all'\|'banned'\|'reported'\|'strikes'\|'staff', max_rows, skip)` | all | Username, name or email; with `total_count` |
+| `admin_user_detail(actor, target) → jsonb` | all | Profile, email, providers, sign-in and activity, scans, crews, follows, reports both ways, notices, map tips, log |
+| `admin_moderation_queue(actor)` | all | `moderation_queue()` plus `owner_suspended`, `owner_role` |
+| `admin_moderate(actor, report_type, report_id, decision, message, reason) → jsonb` | founder, admin (`ban`: ban) | `moderation_resolve` with the reason logged; returns `{ objects, banned_user }` for the server to delete and ban in Auth |
+| `admin_suspend(actor, target, days 1\|7\|30\|null, reason) → { ban_duration, banned_until }` | founder, admin | Timed suspension (keeps crews and follows) or permanent ban (removes them). Errors `invalid_days`, `reason_required`, `cannot_target_self`, `staff_target` |
+| `admin_unban(actor, target, reason)` | founder, admin | Clears the ban; the server sets Auth `ban_duration = 'none'` |
+| `admin_override_score(actor, scan_id, new_score, reason)` | founder | New `score` and `tier` (`tier_for_score`); `original_score` keeps the model's. Errors `invalid_score`, `not_scored`, `reason_required` |
+| `admin_remove_scan(actor, scan_id, reason) → text` | founder, admin | Deletes the scan, notices the owner, closes its reports; returns the photo key in `scans` |
+| `admin_crews(actor, query, max_rows, skip)`, `admin_crew_detail(actor, crew_id)`, `admin_round_standings(actor, competition_id)` | all | Crews, members, rounds, plans, duels; a round's points as `competition_standings` counts them |
+| `admin_scans(actor, user_query, bar_query, crew_id, from_at, to_at, min_score, max_score, status_filter, adjusted, max_rows, skip)`, `admin_scan_detail(actor, scan_id)` | all | Scan look-ups |
+| `admin_bar_tips(actor) → { reports, suggestions, offenders }` | all | The open bar reports with Claude's check, waiting suggestions, people with strikes |
+| `admin_resolve_bar_report(actor, bar_id, 'keep'\|'remove', reason) → { objects }` | founder, admin | `keep_reported_bar` / `remove_reported_bar` (remove needs a reason) |
+| `admin_decide_suggestion(actor, bar_id, 'approve'\|'reject', reason) → { objects }` | founder, admin | `approve_suggested_bar` / `reject_suggested_bar` |
+| `admin_bars(actor, query, country_filter, stout_filter, reported_only, pending_only, max_rows, skip)`, `admin_bar_detail(actor, bar_id)` | all | Bar look-ups |
+| `admin_update_bar(actor, bar_id, fields jsonb, reason)` | founder, admin | Any of `name, address, lat, lng, country, opening_hours, serves_food, has_live_music, has_terrace, shows_football, stout ('yes'\|'likely'\|null)`; `invalid_bar` |
+| `admin_add_bar(actor, name, address, lat, lng, country, osm_ref, opening_hours, serves_food, has_live_music, pours_stout, reason) → { bar_id, duplicate }` | founder, admin | Public and confirmed; links the OSM candidate. Errors `invalid_bar`, `osm_ref_taken` |
+| `admin_merge_preview(actor, keep_id, drop_id)`, `admin_merge_bars(actor, keep_id, drop_id, reason)` | all / founder | Moves scans, ratings and favourites (keep's win on a clash), plans, reports, checks, tips, uploads and the candidate, then deletes drop. Errors `same_bar`, `pending_bar` |
+| `admin_delete_bar(actor, bar_id, reason) → { objects }` | founder | Deletes the bar and its scans; candidate becomes `no` |
+| `admin_add_bar_upload(actor, bar_id, path, width, height)`, `admin_set_bar_upload_hidden(actor, upload_id, hide, reason)`, `admin_set_google_photos(actor, bar_id, hidden int[], cover, reason)` | founder, admin | Bar photos |
+| `admin_set_spend_cap(actor, kind, cap, reason)` | founder | `spend_caps` (`usd` up to 500, `calls` up to 5,000, whole). `invalid_cap` |
+| `admin_stats_growth/scans/social(actor, from_day, to_day) → jsonb`, `admin_stats_money(actor, months)` | all | The Numbers page (days in Amsterdam time, at most 400 days; `invalid_range`) |
+
+**Spend caps.** `spend_caps (kind pk 'scan'|'cell_research'|'bar_report_check'|'google_photo'|'google_details'|'google_search', cap, unit 'usd'|'calls', updated_by, updated_at)`, seeded with the `config.ts` values. `score-scan`, `import-bars` and `bar-photos` read it with `_shared/caps.ts` (`spendCap`), falling back to `config.ts` if the row is missing or unreadable.
+
+**Bars.** New columns `opening_hours` (≤300, OSM syntax; seeded from `bar_candidates.tags`), `google_photos_hidden int[]`, `google_photo_cover int`. The app (build 11) selects `opening_hours`.
 
 ## 4. Storage
 
@@ -478,7 +531,7 @@ Request:
 | Status | Body | Meaning |
 |---|---|---|
 | 200 | `{ scan, display, cooldown_until }` | `scan.status` is `scored` (with `display`) or `rejected` (`display` null, `scan.reject_reason` set). |
-| 503 | `{ error: "scoring_paused", message, resumes_at }` | Phase 09: the global monthly cap (`MONTHLY_SCAN_CAP_USD = 50`) is reached. No model call, nothing stored, the attempt doesn't count. Each scan reserves `SCAN_RESERVE_USD` in `paid_usage` (kind `scan`) first and settles to the real cost from the response's token usage (`MODEL_PRICES`). |
+| 503 | `{ error: "scoring_paused", message, resumes_at }` | Phase 09: the global monthly cap is reached (`spend_caps` kind `scan`, editable in the portal since phase 10; `MONTHLY_SCAN_CAP_USD = 50` in `config.ts` is the fallback). No model call, nothing stored, the attempt doesn't count. Each scan reserves `SCAN_RESERVE_USD` in `paid_usage` (kind `scan`) first and settles to the real cost from the response's token usage (`MODEL_PRICES`). |
 | 429 | `{ retry_after_seconds, reason }` | `reason` is `cooldown` (20 min after the last scored scan) or `nightly_limit` (30 attempts per night, rejected and failed included). |
 | 502 | `{ error: "scoring_unavailable", message, scan }` | The model call failed (timeout, API error, refusal, bad output). A `failed` row is stored. |
 | 400 | `{ error, message }` | `invalid_request`, `invalid_timezone`, `unknown_bar`, `profile_required` |
@@ -516,13 +569,19 @@ The app calls it from Settings > Delete account (typed `DELETE` confirmation), t
 
 All three check the caller themselves (`verify_jwt = false`).
 
+- **`delete-account`, founders' path** (phase 10): `{ user_id, reason }` with a founder's JWT deletes that account (same clean-up), after `staff_can(caller, 'delete_account')`; `400 cannot_target_self`, `409 staff_target`, `404 not_found`, `400 reason_required`. Logged as `user.delete`.
 - **`apple-token`** (user JWT): `{ authorization_code, client_id }` (`client_id` is the app's bundle ID, `com.altepost.GSPOT` or `.dev`) → `{ stored: true }`; `502 apple_failed` when Apple refuses the code. Signs an ES256 client secret with the Sign in with Apple key (secrets `APPLE_TEAM_ID`, `APPLE_SIWA_KEY_ID`, `APPLE_SIWA_PRIVATE_KEY`; code in `functions/_shared/apple.ts`) and stores the refresh token in `apple_tokens`. `delete-account` revokes it at `https://appleid.apple.com/auth/revoke` before deleting the user (a failed revoke is logged; the account is still deleted).
-- **`moderate`** (user JWT, founders only, else `403 not_allowed`): `{ action: "list" }` → `{ reports: [...] }` (each `moderation_queue` item plus `photo_url`, a 10-minute signed link); `{ action: "resolve", report_type, report_id, decision, message? }` → `{ resolved: true }`, `404 not_found`, `409 already_handled`.
-- **`notify-report`** (`x-worker-secret`): `{ report_type, id }` emails `REPORT_NOTIFY_EMAIL` through Gmail SMTP on port 465 (Supabase blocks 25 and 587) with `REPORT_SMTP_USER` / `REPORT_SMTP_PASS`. `{ "test": true }` sends a test email and returns the SMTP error if it fails.
+- **`moderate`** (user JWT, founders and admins (`is_admin()`, from `staff_roles` since phase 10), else `403 not_allowed`): `{ action: "list" }` → `{ reports: [...] }` (each `moderation_queue` item plus `photo_url`, a 10-minute signed link); `{ action: "resolve", report_type, report_id, decision, message? }` → `{ resolved: true }`, `404 not_found`, `409 already_handled`.
+- **`notify-report`** (`x-worker-secret`): `{ report_type, id }` emails `REPORT_NOTIFY_EMAIL` (with an "Open in portal" link to `PORTAL_URL/moderation?report=<id>` since phase 10) through Gmail SMTP on port 465 (Supabase blocks 25 and 587) with `REPORT_SMTP_USER` / `REPORT_SMTP_PASS`. `{ "test": true }` sends a test email and returns the SMTP error if it fails.
 
 ## 5c. Edge function `bar-photos`
 
-`POST /functions/v1/bar-photos` with the user's JWT (`verify_jwt = false`, checked in the function). Code: `supabase/functions/bar-photos/`, caps in `config.ts`.
+`POST /functions/v1/bar-photos` with the user's JWT (`verify_jwt = false`, checked in the function). Code: `supabase/functions/bar-photos/`, caps in `spend_caps` (phase 10; `config.ts` values are the fallback).
+
+Phase 10 additions:
+- Every list leaves out the Google photos a founder or admin hid (`bars.google_photos_hidden`, positions in Google's list) and puts `bars.google_photo_cover` first.
+- `"include_uploads": true` (build 11 and later) puts Splitsy's own photos (`bar_uploads`, private bucket `bar-photos`) first: `{ name: "splitsy/<upload id>", width, height, author: "Splitsy", author_uri: null }`, and `source` is `splitsy` when only those exist. `{ "photo_name": "splitsy/<id>" }` returns a one-hour signed link. Older builds never get uploads.
+- `"manage": true` (staff only, `403 not_allowed` otherwise): `{ google: [{ index, name, width, height, author, author_uri }], uploads: [{ id, path, width, height, hidden }], source, hidden, cover }`, every photo including hidden ones; `{ photo_name, manage: true }` also signs hidden uploads.
 
 - `{ "bar_id": "<uuid>" }` → `{ photos: [{ name, width, height, author, author_uri }], source }`, `source` one of `google`, `no_match`, `cap_reached`, `unavailable`, `not_configured` (no `GOOGLE_PLACES_API_KEY` secret). Photos is empty unless `google`.
 - `{ "photo_name": "places/…/photos/…" }` → `{ uri }`, a short-lived Google image URL without the key. `429 cap_reached` past the monthly photo cap.

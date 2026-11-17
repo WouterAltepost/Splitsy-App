@@ -108,3 +108,53 @@ One dashboard with a period picker (default: last 30 days).
 - `railway login` in the terminal (interactive), and pick or create the Railway project if the CLI can't.
 - Paste the Supabase service role key into Railway's variables if the session can't set it safely without printing it.
 - After deploy: log in at the Railway URL with the Splitsy email code and check that the Founders view appears.
+
+---
+
+## Status: built 17 Nov 2026 (one session, four batches)
+
+Live at **https://portal-production-c1d55154.up.railway.app** (Railway project `splitsy-portal`, service `portal`).
+Commits: 69c4349 (foundation), 84acc38 (moderation and look-ups), 1d0cdec (bars), 8e24012 (numbers), then docs.
+Migrations `20261117120000` … `20261117180000` are pushed to gspot; `moderate`, `delete-account`, `bar-photos`,
+`score-scan`, `import-bars` and `notify-report` are deployed; the `PORTAL_URL` secret is set. App build 11 is
+built (not uploaded). Tests: 507 pgTAP (4 new files), 38 Vitest (permission matrix), 63 Deno, iOS build with no
+warnings.
+
+### Decisions made while building
+- **Admins may remove a reported bar** from Bar reports (the matrix gives them keep/remove there, with Claude's
+  evidence). Deleting any bar from the editor and merging stay founder-only.
+- **A timed suspension keeps crews and follows**; a permanent ban removes them, as a ban from a report always did.
+  Lifting a ban doesn't restore crews.
+- **Staff can't be suspended or deleted** until a founder takes their role away. Nobody can act on their own account.
+- **Score override** changes `score` and `tier` in place and keeps the model's score in `original_score`, because
+  points, standings, crowns, duels and badges are all computed from `scans.score` when read.
+- **Google photo choices are stored as positions** in Google's list (their terms don't allow storing photo names).
+- **Uploads only reach build 11** (`include_uploads`), so build 10 never shows a Splitsy photo credited to Google.
+- **Spend caps** moved to the `spend_caps` table (seeded with the code values); the code constant is the fallback.
+  Bounds: $500 a month, 5,000 Google calls (above Google's free allowance they cost money).
+- **"Active"** on the Numbers page = a session refresh or any action that day (the app has no "opened" event).
+  Days are counted in Amsterdam time.
+- **Chart colours** (amber `#B3893A`, blue `#6C88D0`) were checked for contrast and colour blindness on the card
+  surface; the cream and gold of DESIGN.md read as grey or too light in charts.
+- Referrer-Policy is `strict-origin-when-cross-origin`: OpenStreetMap's tile servers refuse requests without a Referer.
+
+### Known issues and limits
+- I couldn't sign in to the live portal myself (the code goes to your email). Live checks: the login page, the
+  non-staff path reaching Supabase, the security headers, every function booting, the caps and the founder role in
+  the database. Every flow (all three roles) was tested end to end locally against a local Supabase with test data.
+- Login needs the Magic Link email template to contain the 6-digit code (`{{ .Token }}`), the same as the app.
+- A changed score keeps the measured line, so the app's scan detail text ("the line is 18% above the split") can
+  disagree with an overridden score.
+- Opening hours show in OpenStreetMap syntax in the app ("Mo-Th 16:00-01:00").
+- Loading Google photos on a bar page (and saving photo choices, which reloads them) uses up to 7 Google calls.
+- Nominatim's 1-per-second throttle is per server instance (Railway runs one).
+- Times in the portal show in the viewer's time zone once the page has loaded (the first paint shows UTC).
+
+### Wouter needs to do
+See the end-of-phase report in the chat; repeated here:
+1. Open https://portal-production-c1d55154.up.railway.app, type the email of your Splitsy account (the one that had
+   Reports in the app), and enter the 6-digit code from the email. You land on the Overview as **Founder**.
+2. If the email has no code in it: Supabase dashboard → Authentication → Emails → Templates → **Magic Link** → make
+   sure the body contains `{{ .Token }}` → Save.
+3. Team page → search a friend's username → **Give role** → Admin or Manager. They log in the same way.
+4. App build 11: when you next upload, archive and upload as in `docs/TESTFLIGHT.md` (build number is already 11).

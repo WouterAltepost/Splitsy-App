@@ -99,10 +99,10 @@ The app is **dark mode only** for the MVP.
 - A search sheet using `MKLocalSearch` (text query plus current region), filtered to nightlife, restaurant and brewery points of interest.
 - The user picks a result and RPC `add_bar` inserts it as a **suggestion** (feedback round 6, 15 Nov 2026; the + button and sheet now say "Suggest a bar"):
   - The bar is created with `pending_review = true`. Only the suggester sees it: a dashed pin with a gold clock, and "Your suggestion · being checked" on its sheet. They can pick it in the scanner. Those splits are stored with `at_bar = false` and count (at_bar set from the stored distance) once it's approved.
-  - Claude checks it through the report-check queue (kind `suggestion`, the same $3/month cap). "Serves stout" with high or medium confidence approves it at once; anything else waits for a founder (`bar_reports.ts suggestions | approve | reject`).
+  - Claude checks it through the report-check queue (kind `suggestion`, the same $3/month cap). "Serves stout" with high or medium confidence approves it at once; anything else waits for a founder or admin (the founders portal, Bar reports and tips: approve or reject).
   - Approved: public and confirmed. If someone else's suggestion of the same bar was approved first, the splits move to that bar. Rejected: the bar is deleted and its splits become "not at a bar".
   - 5 suggestions a day. Apple Maps' country code is stored on the bar (`bars.country`, else the imported cell's) for the Abroad badge.
-- **Map tips** (suggestions and "doesn't serve stout" reports, decided): confirmed tips earn the Scout badges (1, 5, 10) and show as "N bar tips checked out" on the profile; rejected ones are strikes, with an in-app warning ("1 of 3 … repeated false tips can lead to your account being removed"). 3 strikes within 90 days pause suggesting and reporting for 30 days and list the person for the founders (`bar_reports.ts offenders`). Removing an account stays a manual founder decision. Each outcome is shown once, as an alert when the app opens.
+- **Map tips** (suggestions and "doesn't serve stout" reports, decided): confirmed tips earn the Scout badges (1, 5, 10) and show as "N bar tips checked out" on the profile; rejected ones are strikes, with an in-app warning ("1 of 3 … repeated false tips can lead to your account being removed"). 3 strikes within 90 days pause suggesting and reporting for 30 days and list the person for the founders (the portal's "People with strikes"). Removing an account stays a manual founder decision. Each outcome is shown once, as an alert when the app opens.
 - Dedupe: the server rejects a new bar within 30 m of an existing bar with the same case-insensitive name, and returns the existing bar instead.
 
 **Confirmation:** a bar becomes confirmed automatically on its first scored scan with `at_bar = true`. On 2 Nov 2026 Wouter checked every bar then on the map by hand, and all of them were confirmed (migration `20261102120000_confirm_all_bars.sql`). On 12 Nov 2026 Wouter had every bar on the map confirmed again (1,632 more, migration `20261112150000_confirm_all_bars_again.sql`). Since then, imported bars (any bar with an OSM ref) are confirmed when they're inserted, by trigger `bars_confirm_imported` (migration `20261112170000_confirm_imported_bars.sql`). Bars added with "+ Add a bar" still start unconfirmed until their first scored scan at the bar.
@@ -292,14 +292,14 @@ Do not show or celebrate pint counts beyond "splits scored"; nothing ranks or re
 - About and "Enjoy responsibly" text
 - **Blocked people** (phase 09): everyone you blocked, with Unblock
 - **Help and legal**: Help and support, Privacy Policy, Terms of Use (the public pages, `Legal`)
-- **Reports** (founders only, `profiles.is_admin`): the moderation queue (4.7b)
+- **Reports** (founders and admins, `profiles.is_admin`, which follows the portal's roles since phase 10): the moderation queue (4.7b)
 - DEBUG section
 
 ### 4.7b Reporting content and moderation (phase 09, guideline 1.2)
 
 - **Report** a split (scan detail ⋯), a profile photo (profile ⋯), a crew (crew info, not for its owner) or a plan (plan ⋯, not for its creator): a reason (spam, offensive, impersonation for people and photos, something else) and an optional note. The item is hidden for the reporter at once: reported splits and plans by the server, reported profile and crew photos on the phone (the initials or emoji show instead; a new photo shows again). People are still reported from their profile (`report_user`). 20 reports a day, people and content together.
 - **Word filter:** usernames, display names, crew names, prizes and plan text are checked against a short Dutch and English list (`blocked_words`, `text_is_inappropriate`): "Let's keep it friendly. Try other words."
-- **Founders** (`profiles.is_admin`, set by hand) see Settings > Reports: each open report with who reported whom, the reason and note, the reported photo or text, and how often that person was reported. **Dismiss**, **Remove** (deletes the split and its photo, clears the photo, renames the crew to "Crew" and clears its prize, or clears the plan's text; for a person: name "Splitsy player", a neutral username, no photo), **Warn**, or **Ban** (asks first; the account leaves its crews, loses its follows, is banned in Auth and sees the suspended screen). One decision closes every open report about the same thing.
+- **Founders and admins** (`profiles.is_admin`; since phase 10 given on the portal's Team page) see Settings > Reports, and the same queue in the founders portal (section 11): each open report with who reported whom, the reason and note, the reported photo or text, and how often that person was reported. **Dismiss**, **Remove** (deletes the split and its photo, clears the photo, renames the crew to "Crew" and clears its prize, or clears the plan's text; for a person: name "Splitsy player", a neutral username, no photo), **Warn**, or **Ban** (asks first; the account leaves its crews, loses its follows, is banned in Auth and sees the suspended screen). One decision closes every open report about the same thing. Since phase 10 the portal can also suspend for 1, 7 or 30 days: the screen then says "Suspended until …" (build 11), the account keeps its crews and follows, and the suspension lifts itself.
 - The owner of removed content gets a notice ("Something you posted was removed…"), a warned user a warning; each shows once when the app opens.
 - **Every new report emails a founder** (`notify-report`, Gmail SMTP); Apple expects action within 24 hours.
 
@@ -307,7 +307,7 @@ Do not show or celebrate pint counts beyond "splits scored"; nothing ranks or re
 
 The bar sheet ends with a small "Doesn't serve stout? Report it" link. It asks for confirmation with an optional note ("What did you see?") and says what follows: the bar is checked, and if it doesn't pour stout it comes off the map along with the splits scanned there. One open report per person per bar, 10 reports a day.
 
-Behind it: Claude (Haiku 5.5, up to 3 web searches, its own hard cap of **$3 a month**) checks each reported bar once and stores a verdict (serves stout / no stout / unclear, confidence, evidence link, note). A founder then decides with `supabase/scripts/bar_reports.ts` (`list`, `remove <bar_id>`, `keep <bar_id>`). Nothing is removed automatically. Removing deletes the bar, every scan at it (rows and photos), its ratings and favourites; plans keep their time and lose the bar; the bar's import candidate becomes "no", so a later import doesn't bring it back. Keeping closes the reports, and a "serves stout" check marks the bar as confirmed pouring.
+Behind it: Claude (Haiku 5.5, up to 3 web searches, its own hard cap of **$3 a month**) checks each reported bar once and stores a verdict (serves stout / no stout / unclear, confidence, evidence link, note). A founder or admin then decides in the founders portal (Bar reports and tips: keep or remove; since phase 10, replacing `supabase/scripts/bar_reports.ts`). Nothing is removed automatically. Removing deletes the bar, every scan at it (rows and photos), its ratings and favourites; plans keep their time and lose the bar; the bar's import candidate becomes "no", so a later import doesn't bring it back. Keeping closes the reports, and a "serves stout" check marks the bar as confirmed pouring.
 
 ### 4.8 Scan detail (shared component)
 
@@ -496,7 +496,7 @@ Add this query as `supabase/sql/calibrate_unbranded.sql`.
 
 ### 5.5a Global monthly scan cap (phase 09)
 
-Scoring costs about $0.03–0.05 per scan. `MONTHLY_SCAN_CAP_USD = 50` (Wouter, 16 Nov 2026) in `score-scan/config.ts` caps the month's total for all users together: each scan reserves `SCAN_RESERVE_USD` in `paid_usage` (kind `scan`) before the model call and settles to the real cost from the API's token usage afterwards (list prices in `MODEL_PRICES`). At the cap no model call is made and nothing is stored, so the attempt doesn't count; the scanner swaps the shutter for "Scoring is paused · Back on 1 December. Splits made before then still count." (preflight `scoring_paused_until`, or a 503 `scoring_paused`).
+Scoring costs about $0.03–0.05 per scan. A monthly cap of $50 (Wouter, 16 Nov 2026) caps the month's total for all users together. Since phase 10 it lives in `spend_caps` (kind `scan`) and founders change it in the portal; `MONTHLY_SCAN_CAP_USD` in `score-scan/config.ts` is the fallback: each scan reserves `SCAN_RESERVE_USD` in `paid_usage` (kind `scan`) before the model call and settles to the real cost from the API's token usage afterwards (list prices in `MODEL_PRICES`). At the cap no model call is made and nothing is stored, so the attempt doesn't count; the scanner swaps the shutter for "Scoring is paused · Back on 1 December. Splits made before then still count." (preflight `scoring_paused_until`, or a 503 `scoring_paused`).
 
 ### 5.6 Rate limits and anti-cheat [TUNE]
 
@@ -630,6 +630,8 @@ event_rsvps
   primary key (event_id, user_id)
 ```
 
+**Phase 10 additions** (migrations `20261117120000_founders_portal.sql` to `20261117180000_portal_numbers.sql`): `staff_roles`, `admin_audit_log`, `spend_caps`, `bar_uploads`; `profiles.banned_until`; `scans.original_score/score_adjusted_at/score_adjusted_by/score_adjust_reason`; `bars.opening_hours/google_photos_hidden/google_photo_cover`. Details in `docs/API.md`, "Founders portal".
+
 **Phase 09 additions** (migrations `20261116120000_app_store_launch.sql`, `20261116130000_hide_reported_plans.sql`): `profiles.is_admin`, `banned_at`, `terms_accepted_at`, `terms_version`; `content_reports`, `content_hides`, `user_notices`, `blocked_words`, `apple_tokens`; `user_reports.resolution/handled_at/handled_by`; `paid_usage.kind` adds `scan`. Details in `docs/API.md` section 3a.
 
 **Helper function:** `shares_group(a uuid, b uuid) returns boolean`, security definer. True if users `a` and `b` are both members of at least one common group.
@@ -713,7 +715,7 @@ Enable RLS on every table.
 
 - `{ "bar_id": uuid }` returns up to 6 Google Places photos `{ name, width, height, author, author_uri }`. The first time, it finds the bar's place ID with an IDs-only Text Search near the bar (within 150 m) and stores it on `bars.google_place_id` (`''`: no match). Then one Place Details call for the photo names.
 - `{ "photo_name": "places/…/photos/…" }` returns `{ uri }`, a short-lived image URL without the key.
-- Every Google call is counted per month in `google_places_usage` (`claim_google_call`), with hard caps in `bar-photos/config.ts` (900 photos, 900 details, 500 searches). Past a cap, or without the `GOOGLE_PLACES_API_KEY` secret, it returns no photos.
+- Every Google call is counted per month in `google_places_usage` (`claim_google_call`), with hard caps (900 photos, 900 details, 500 searches; in `spend_caps` since phase 10, `bar-photos/config.ts` as the fallback). Since phase 10 it also serves Splitsy's own photos first to build 11 and later, and leaves out Google photos a founder hid. Past a cap, or without the `GOOGLE_PLACES_API_KEY` secret, it returns no photos.
 
 ### `import-bars` (POST, worker secret; phase 08)
 
@@ -731,7 +733,7 @@ Deletes the user's storage folders (scans and profile photo), then the auth user
 ### `apple-token`, `moderate`, `notify-report` (phase 09)
 
 - `apple-token` (POST, authenticated): `{ authorization_code, client_id }` → exchanges the code with Apple and stores the refresh token in `apple_tokens` (no client access). `delete-account` revokes it before deleting the user.
-- `moderate` (POST, authenticated, founders only): `list` (open reports with short-lived photo links) and `resolve` (dismiss, remove, warn, ban; deletes removed photos and bans in Auth).
+- `moderate` (POST, authenticated, founders and admins): `list` (open reports with short-lived photo links) and `resolve` (dismiss, remove, warn, ban; deletes removed photos and bans in Auth).
 - `notify-report` (worker secret, from the `notify_new_report` trigger): emails `REPORT_NOTIFY_EMAIL` about each new report.
 
 ## 9. Notifications
@@ -748,13 +750,32 @@ Deletes the user's storage folders (scans and profile photo), then the auth user
 5. A "call BS" button so group members can challenge a scan?
 6. ~~The app name~~ Decided 2026-11-03: Splitsy.
 
-## 11. Later: the founders web app (noted 15 Nov 2026)
+## 11. The founders portal (phase 10, built 17 Nov 2026)
 
-Wouter wants a web app for the founders, admins and managers, to run Splitsy from outside the app. Not planned yet; ideas so far:
-- the bar report queue with Claude's verdict, and one-click remove or keep (replacing `supabase/scripts/bar_reports.ts`);
-- user reports (`user_reports`) and moderation: look at a profile, warn, suspend, delete;
-- bars: edit, merge duplicates, confirm, add photos;
-- users, crews, rounds and scans: search and look up;
-- numbers: signups, active users, scans per day, scan rejections and scoring cost, paid API spend per month (`paid_usage`);
-- roles: founder, admin, manager.
-It needs its own auth and roles (an `admins` table and service-side checks), never the service role key in a browser.
+A web app for founders, admins and managers, in `/admin` (Next.js, on Railway: https://portal-production-c1d55154.up.railway.app). It uses the same Supabase project and the same backend rules as the app. Brief and decisions: `docs/phases/10-founders-portal.md`; how to run, deploy and give roles: `admin/README.md`.
+
+**Login:** the Splitsy account's 6-digit email code, the same as the app. Only people with a role get a code; there are no portal passwords. Sessions are httpOnly cookies.
+
+**Roles** (`staff_roles`, given on the Team page by founders; the last founder can't be removed):
+
+| | Founder | Admin | Manager |
+|---|---|---|---|
+| See everything (users with email, crews, rounds, scans, photos, bars, reports, numbers, money, log) | yes | yes | yes |
+| Moderation queue; ban, unban, suspend 1/7/30 days | yes | yes | no |
+| Bar reports and suggestions; edit, add and photograph bars; remove a scan | yes | yes | no |
+| Merge or delete bars, override a score, delete an account, change spend caps, the Team page | yes | no | no |
+
+Founders and admins also keep Settings > Reports in the app (`profiles.is_admin` follows the role). Every rule is checked on the server: every page, every server action, and again inside every `admin_*` RPC.
+
+**Pages:**
+- **Overview:** what's waiting (open reports and how old the oldest is, bar reports and suggestions), users, splits this week, suspended accounts.
+- **Moderation:** the app's queue (same data and decisions; a decision closes it in both places), with the photo or text, who reported whom, the reason and note, and how often that person was reported. Dismiss, remove, warn (with an optional message), ban. Works on a phone. Report emails link straight to the report.
+- **Users:** search by username, name or email; filters banned, reported, has strikes, portal roles. The user page shows the profile, email, sign-in method, joined, last sign-in and last active, splits, crews, follows and blocks, reports made and received, warnings and notices, bar-tip strikes and the log, with suspend (1, 7 or 30 days, or for good), lift ban, and delete account (founders). Staff accounts can't be suspended or deleted until their role is taken away.
+- **Crews and rounds:** search by name, invite code or a member; the crew page shows members, the round leaderboard (any round), rounds, plans and duels.
+- **Scans:** recent scans with photo, score, bar and user; filters for user, bar, dates, score range, status and adjusted. The scan page shows the photo with the target and measured lines, the measurements, crews and reports; remove (founders and admins) and change the score (founders: the model's score is kept as `original_score`, a reason is required, and points, leaderboards, crowns and badges follow because they're computed from `scans.score`).
+- **Bars:** search and filter (country, stout status, reported, suggestions). Edit name, address, pin, opening hours, food, music, terrace, football and "confirmed pours stout". Add a bar from an OpenStreetMap (Nominatim) search or a dropped pin. Merge duplicates with a preview (founders). Delete a bar with its splits (founders). Photos: upload Splitsy's own (shown first in build 11 and later, credited "Splitsy"), hide one, and hide or put first one of Google's photos (loading them uses the Google caps).
+- **Bar reports and tips:** "doesn't serve stout" reports and waiting suggestions with Claude's verdict; keep or remove, approve or reject, with the same strikes, Scout tips and notices as before; the people with strikes.
+- **Numbers:** a period picker (7, 30, 90 or 365 days, or dates). Growth (signups per day, daily and weekly active, who came back after 1 and 4 weeks), scans (per day, rejection reasons, average score, busiest bars and cities), money (this month's spend per kind against its cap; founders change caps, bounded at $500 or 5,000 Google calls) and social (crews, rounds running, plans, follow requests, reports). "Active" means a session refresh or any action that day; the app has no "opened" event.
+- **Team** (founders) and **Log** (every portal change and every report decision in the app, filterable by person, action and date).
+
+**In the app (build 11):** the suspended screen says "Suspended until …" for a timed suspension and lets the person back in once it ends; the bar sheet shows opening hours; Splitsy's own bar photos come first.

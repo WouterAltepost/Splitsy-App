@@ -24,6 +24,7 @@ The MVP is for Wouter and his friends via TestFlight. If it works, an App Store 
 - **Backend**: Supabase. Postgres, Auth (email OTP code), Storage, Realtime, Edge Functions (TypeScript on Deno).
 - **iOS client SDK**: `supabase-swift` via Swift Package Manager (`https://github.com/supabase/supabase-swift`, product `Supabase`).
 - **Scoring**: the Supabase Edge Function `score-scan` sends the photo to the Anthropic Messages API, gets structured measurements back via forced tool use, and computes the score deterministically in code. The model never decides the score.
+- **Founders portal** (`/admin`, phase 10): Next.js (App Router), React, TypeScript, Tailwind, `@supabase/supabase-js`, `@supabase/ssr`, `recharts`, `leaflet` + `react-leaflet` (OSM tiles), ESLint and Vitest. The service role key lives only in Railway variables and server code; never `NEXT_PUBLIC_`. Check `next build` and `npm run lint` with zero warnings, and that `.next/static` holds no key.
 - **No other third-party dependencies** without asking Wouter first.
 
 ## Repository layout
@@ -43,13 +44,18 @@ The MVP is for Wouter and his friends via TestFlight. If it works, an App Store 
   GSPOT/Features/<Feature>/      Auth, Onboarding, Map, Scan, Groups, Competitions, Events, Profile
   GSPOT/Config/                  Secrets.xcconfig (gitignored), Secrets.example.xcconfig
 /ios/scripts/                    App Store Connect API scripts (asc.ts: listing, screenshots, build, submit)
+/admin/                          Founders portal (phase 10): Next.js App Router + TypeScript + Tailwind, deployed on
+                                 Railway (project splitsy-portal, service portal). Own package.json; see admin/README.md
+  src/app/(portal)/<section>/    page.tsx + actions.ts per section (moderation, users, crews, scans, bars, bar-reports,
+                                 numbers, team, log); every write is an admin_* RPC (service role, role check inside)
+  src/lib/                       auth (requireStaff/guarded), permissions matrix (+ Vitest), Supabase clients, photos
 /supabase/
   config.toml
   migrations/                    SQL migrations. Never edit an applied migration; add a new one.
   functions/score-scan/
   functions/delete-account/
   functions/apple-token/, moderate/, notify-report/, import-bars/, bar-photos/
-  functions/_shared/             Code shared by functions (Sign in with Apple client secret, revoke)
+  functions/_shared/             Code shared by functions (Sign in with Apple client secret, revoke; spend caps)
   tests/                         pgTAP tests where feasible
 ```
 
@@ -61,7 +67,8 @@ The MVP is for Wouter and his friends via TestFlight. If it works, an App Store 
 - **Models**: `Codable` structs mirroring the database rows. snake_case mapping: **explicit `CodingKeys` on every model** (no `convertFromSnakeCase`), because PostgREST, Functions and Realtime each use their own decoder. Mark models `nonisolated` (the app target defaults to `@MainActor` isolation).
 - **All scoring math lives in the edge function.** The app only displays results.
 - **The client never writes score fields or scan rows directly.** Scans are created only by the `score-scan` function. RLS enforces this.
-- **Tunable constants** (scoring thresholds, cooldown, bar radius, attempt limits) live in one file: `supabase/functions/score-scan/config.ts`.
+- **Tunable constants** (scoring thresholds, cooldown, bar radius, attempt limits) live in one file: `supabase/functions/score-scan/config.ts`. Monthly spend caps are in the `spend_caps` table since phase 10 (founders edit them in the portal); the `config.ts` values are the fallback.
+- **Staff roles** (founder, admin, manager) live in `staff_roles`; `profiles.is_admin` follows them. Never set `is_admin` by hand: give the role on the portal's Team page.
 - Every screen has **loading, empty and error states**.
 - Every main view has a **SwiftUI preview** using mock services.
 - Dates are stored in UTC; display in the device's time zone.
