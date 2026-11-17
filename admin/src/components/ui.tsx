@@ -116,7 +116,7 @@ export function Avatar({ name, color, url, size = 36 }: { name: string; color?: 
   );
 }
 
-export function Photo({ url, alt, className = "" }: { url: string | null | undefined; alt: string; className?: string }) {
+export function Photo({ url, alt, className = "", link = true }: { url: string | null | undefined; alt: string; className?: string; link?: boolean }) {
   if (!url) {
     return (
       <div className={`flex items-center justify-center rounded-[16px] bg-raised text-xs text-foam-faint ${className}`}>
@@ -124,9 +124,11 @@ export function Photo({ url, alt, className = "" }: { url: string | null | undef
       </div>
     );
   }
+  const image = <Image src={url} alt={alt} fill unoptimized sizes="400px" className="object-cover" />;
+  if (!link) return <div className={`relative overflow-hidden rounded-[16px] bg-raised ${className}`}>{image}</div>;
   return (
     <a href={url} target="_blank" rel="noreferrer" className={`relative block overflow-hidden rounded-[16px] bg-raised ${className}`}>
-      <Image src={url} alt={alt} fill unoptimized sizes="400px" className="object-cover" />
+      {image}
     </a>
   );
 }

@@ -27,8 +27,8 @@ struct RootView: View {
             case .settingUp(let profile):
                 SetupStepsFlowView(profile: profile)
             case .ready(let profile):
-                if profile.bannedAt != nil {
-                    SuspendedView()
+                if profile.isSuspended() {
+                    SuspendedView(until: profile.bannedUntil)
                 } else if profile.needsTerms {
                     TermsGateView(profile: profile)
                 } else {
@@ -73,7 +73,7 @@ struct RootView: View {
         case .signedOut: 2
         case .needsProfile: 3
         case .settingUp: 4
-        case .ready(let profile): profile.bannedAt != nil ? 7 : profile.needsTerms ? 6 : 5
+        case .ready(let profile): profile.isSuspended() ? 7 : profile.needsTerms ? 6 : 5
         }
     }
 }

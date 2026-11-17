@@ -19,6 +19,10 @@ const COPY: Record<string, string> = {
   invalid_cap: "Caps are a number of 0 or more, within the safe maximum.",
   osm_ref_taken: "That OpenStreetMap place is already a bar in Splitsy.",
   pending_bar: "That bar is still a suggestion. Approve or reject it first.",
+  confirm_delete: "Type DELETE to confirm.",
+  delete_failed: "Couldn't delete the account. Nothing was signed out; try again.",
+  storage_failed: "Couldn't delete their photos, so the account was kept. Try again.",
+  invalid_request: "Something in that request was off. Refresh and try again.",
 };
 
 export function messageFor(error: unknown): string {

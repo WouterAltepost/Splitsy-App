@@ -129,10 +129,26 @@ struct TermsGateView: View {
     }
 }
 
-/// A founder suspended this account (`profiles.banned_at`).
+/// A founder suspended this account (`profiles.banned_at`), for good or until `until` (phase 10: timed suspensions
+/// of 1, 7 or 30 days that lift themselves).
 struct SuspendedView: View {
+    /// The end of a timed suspension; `nil`: a permanent ban.
+    var until: Date?
+
     @Environment(SessionModel.self) private var session
     @Environment(\.openURL) private var openURL
+
+    private var title: String {
+        guard let until else { return "Your account is suspended" }
+        return "Suspended until \(until.formatted(.dateTime.day().month(.abbreviated).hour().minute()))"
+    }
+
+    private var message: String {
+        if until != nil {
+            return "A founder suspended this account for breaking the Splitsy terms of use. It opens again by itself then: sign in and carry on. Think this is a mistake? Email \(Legal.supportEmail)."
+        }
+        return "A founder suspended this account for breaking the Splitsy terms of use. Think this is a mistake? Email \(Legal.supportEmail)."
+    }
 
     var body: some View {
         VStack(spacing: Spacing.l) {
@@ -142,10 +158,11 @@ struct SuspendedView: View {
                 .foregroundStyle(.foamMuted)
                 .accessibilityHidden(true)
             VStack(spacing: Spacing.xs) {
-                Text("Your account is suspended")
+                Text(title)
                     .textStyle(.title)
                     .foregroundStyle(.foam)
-                Text("A founder suspended this account for breaking the Splitsy terms of use. Think this is a mistake? Email \(Legal.supportEmail).")
+                    .multilineTextAlignment(.center)
+                Text(message)
                     .textStyle(.body)
                     .foregroundStyle(.foamMuted)
                     .multilineTextAlignment(.center)
@@ -177,7 +194,7 @@ struct SuspendedView: View {
 
 #Preview("Suspended") {
     let environment = AppEnvironment.mockSignedIn()
-    SuspendedView()
+    SuspendedView(until: .now.addingTimeInterval(7 * 86_400))
         .previewEnvironment(environment)
         .environment(SessionModel(auth: environment.auth, profiles: environment.profiles, store: environment.store))
         .preferredColorScheme(.dark)

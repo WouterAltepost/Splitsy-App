@@ -34,7 +34,7 @@ enum DebugLaunchScreen: String {
     case mapImporting, mapOutside, mapFilters, mapFiltered
     case userProfile, userProfileLocked, userProfileRequested, findPeople, followRequests, followers, barReport
     case barsSplitAt, tipNotice, suggestBar
-    case scanPaused, termsGate, suspended, reportSplit, blockedPeople, adminReports
+    case scanPaused, termsGate, suspended, suspendedTimed, reportSplit, blockedPeople, adminReports
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -209,6 +209,8 @@ private struct DebugLaunchScreenHost: View {
             TermsGateView(profile: .sample)
         case .suspended:
             SuspendedView()
+        case .suspendedTimed:
+            SuspendedView(until: .now.addingTimeInterval(7 * 86_400))
         case .settings:
             NavigationStack { SettingsView(profile: .sample) }
         case .editProfile:

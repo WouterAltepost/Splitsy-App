@@ -12,10 +12,12 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
     let createdAt: Date
     /// The version of the terms this account accepted (`Legal.termsVersion`); `nil` before phase 09.
     var termsVersion: Int?
-    /// A founder: sees Settings > Reports.
+    /// A founder or admin (phase 10: follows the portal's staff roles): sees Settings > Reports.
     var isAdmin = false
     /// Suspended by a founder: the app shows only the suspended screen.
     var bannedAt: Date?
+    /// The end of a timed suspension (phase 10); `nil` with `bannedAt` set is a permanent ban.
+    var bannedUntil: Date?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -28,6 +30,14 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         case termsVersion = "terms_version"
         case isAdmin = "is_admin"
         case bannedAt = "banned_at"
+        case bannedUntil = "banned_until"
+    }
+
+    /// Banned, or suspended and the suspension hasn't ended yet.
+    func isSuspended(at now: Date = .now) -> Bool {
+        guard bannedAt != nil else { return false }
+        guard let bannedUntil else { return true }
+        return bannedUntil > now
     }
 
     /// Hasn't accepted the current terms yet.
@@ -43,7 +53,8 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         createdAt: Date,
         termsVersion: Int? = Legal.termsVersion,
         isAdmin: Bool = false,
-        bannedAt: Date? = nil
+        bannedAt: Date? = nil,
+        bannedUntil: Date? = nil
     ) {
         self.id = id
         self.username = username
@@ -55,6 +66,7 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         self.termsVersion = termsVersion
         self.isAdmin = isAdmin
         self.bannedAt = bannedAt
+        self.bannedUntil = bannedUntil
     }
 
     init(from decoder: any Decoder) throws {
@@ -72,6 +84,7 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         termsVersion = try container.decodeIfPresent(Int.self, forKey: .termsVersion)
         isAdmin = try container.decodeIfPresent(Bool.self, forKey: .isAdmin) ?? false
         bannedAt = try container.decodeIfPresent(Date.self, forKey: .bannedAt)
+        bannedUntil = try container.decodeIfPresent(Date.self, forKey: .bannedUntil)
     }
 }
 
