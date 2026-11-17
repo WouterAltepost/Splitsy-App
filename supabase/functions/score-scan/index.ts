@@ -3,6 +3,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { BAR_RADIUS_M, MAX_ATTEMPTS_PER_NIGHT, MONTHLY_SCAN_CAP_USD, SCAN_RESERVE_USD } from "./config.ts";
+import { spendCap } from "../_shared/caps.ts";
 import { MeasureError, measure, scoringModel } from "./measure.ts";
 import {
   attemptsLeft,
@@ -88,7 +89,7 @@ async function pausedUntil(admin: SupabaseClient, now: Date): Promise<Date | nul
   const { data, error } = await admin.from("paid_usage").select("cost_usd").eq("month", month).eq("kind", "scan").maybeSingle();
   if (error) throw error;
   const spent = Number(data?.cost_usd ?? 0);
-  return spent + SCAN_RESERVE_USD > MONTHLY_SCAN_CAP_USD ? nextMonthStart(now) : null;
+  return spent + SCAN_RESERVE_USD > await spendCap(admin, "scan", MONTHLY_SCAN_CAP_USD) ? nextMonthStart(now) : null;
 }
 
 /** Reserves one scan's worst case under the monthly cap. Returns the month to settle against, or null at the cap. */
@@ -96,7 +97,7 @@ async function reserveScan(admin: SupabaseClient): Promise<string | null> {
   const { data, error } = await admin.rpc("reserve_paid_spend", {
     kind: "scan",
     amount_usd: SCAN_RESERVE_USD,
-    cap_usd: MONTHLY_SCAN_CAP_USD,
+    cap_usd: await spendCap(admin, "scan", MONTHLY_SCAN_CAP_USD),
   });
   if (error) throw error;
   return (data as string | null) ?? null;

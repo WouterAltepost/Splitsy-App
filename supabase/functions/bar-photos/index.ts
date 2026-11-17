@@ -24,6 +24,7 @@ import {
   MONTHLY_SEARCH_CAP,
   PHOTO_MAX_WIDTH,
 } from "./config.ts";
+import { spendCap } from "../_shared/caps.ts";
 
 const PLACES = "https://places.googleapis.com/v1";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,7 +69,7 @@ async function placeId(
   bar: { id: string; name: string; lat: number; lng: number; google_place_id: string | null },
 ): Promise<string | null> {
   if (bar.google_place_id !== null) return bar.google_place_id;
-  if (!(await claim(admin, "search", MONTHLY_SEARCH_CAP))) return null;
+  if (!(await claim(admin, "search", await spendCap(admin, "google_search", MONTHLY_SEARCH_CAP)))) return null;
 
   const response = await fetch(`${PLACES}/places:searchText`, {
     method: "POST",
@@ -148,7 +149,7 @@ async function listPhotos(admin: Admin, key: string | undefined, barId: string, 
   if (!key) return reply([], "not_configured");
   const id = await placeId(admin, key, bar);
   if (!id) return reply([], id === "" ? "no_match" : "unavailable");
-  if (!(await claim(admin, "details", MONTHLY_DETAILS_CAP))) return reply([], "cap_reached");
+  if (!(await claim(admin, "details", await spendCap(admin, "google_details", MONTHLY_DETAILS_CAP)))) return reply([], "cap_reached");
 
   const response = await fetch(`${PLACES}/places/${encodeURIComponent(id)}`, {
     headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "photos" },
@@ -194,7 +195,9 @@ async function uploadURI(admin: Admin, uploadId: string, manage: boolean): Promi
 }
 
 async function photoURI(admin: Admin, key: string, name: string): Promise<Response> {
-  if (!(await claim(admin, "photo", MONTHLY_PHOTO_CAP))) return error(429, "cap_reached", "No more photos this month.");
+  if (!(await claim(admin, "photo", await spendCap(admin, "google_photo", MONTHLY_PHOTO_CAP)))) {
+    return error(429, "cap_reached", "No more photos this month.");
+  }
   const url = `${PLACES}/${name}/media?maxWidthPx=${PHOTO_MAX_WIDTH}&skipHttpRedirect=true`;
   const response = await fetch(url, { headers: { "X-Goog-Api-Key": key } });
   if (!response.ok) {

@@ -26,6 +26,7 @@ const COPY: Record<string, string> = {
   photo_too_big: "That photo is over 5 MB. Use a smaller one.",
   photo_type: "Use a JPEG, PNG or WebP photo.",
   photo_upload_failed: "The upload failed. Try again.",
+  invalid_range: "Pick a start date before the end date, at most 400 days apart.",
   invalid_request: "Something in that request was off. Refresh and try again.",
 };
 

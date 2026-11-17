@@ -1,7 +1,8 @@
 // notify-report: emails a founder about each new report, so it's handled within 24 hours (App Store guideline 1.2).
 // Called by the notify_new_report trigger through pg_net with the worker secret; never by the app.
 // Gmail SMTP on port 465 (Supabase blocks outbound 25 and 587). Secrets: REPORT_SMTP_USER, REPORT_SMTP_PASS
-// (a Gmail app password), REPORT_NOTIFY_EMAIL, IMPORT_WORKER_SECRET (shared with import-bars).
+// (a Gmail app password), REPORT_NOTIFY_EMAIL, IMPORT_WORKER_SECRET (shared with import-bars). PORTAL_URL (phase 10,
+// the founders portal's address) adds an "Open in portal" link to the report.
 
 import { createClient } from "@supabase/supabase-js";
 import nodemailer from "nodemailer";
@@ -59,6 +60,7 @@ async function handle(req: Request): Promise<Response> {
   const who = (p: { username?: string; display_name?: string } | null) =>
     p ? `${p.display_name} (@${p.username})` : "a deleted account";
   const openCount = (items as unknown[]).length;
+  const portal = Deno.env.get("PORTAL_URL")?.trim().replace(/\/+$/, "");
   const lines = [
     `${who(item.reporter)} reported ${KIND_LABELS[item.kind] ?? item.kind} by ${who(item.owner)}.`,
     `Reason: ${item.reason}${item.note ? ` · "${item.note}"` : ""}`,
@@ -67,7 +69,8 @@ async function handle(req: Request): Promise<Response> {
     `This person has been reported ${item.reports_about_owner} time(s) in total.`,
     "",
     `Open reports now: ${openCount}. Apple expects action within 24 hours.`,
-    "Handle it in Splitsy: Profile → Settings → Reports.",
+    portal ? `Open in portal: ${portal}/moderation?report=${encodeURIComponent(item.id)}` : null,
+    portal ? "Or in the app: Profile → Settings → Reports." : "Handle it in Splitsy: Profile → Settings → Reports.",
   ].filter((line) => line !== null);
   await send(`Splitsy: new report (${KIND_LABELS[item.kind] ?? item.kind})`, lines.join("\n"));
   return json({ sent: true });

@@ -7,7 +7,17 @@
 // x-worker-secret (stored in Vault for pg_cron).
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { CELLS_PER_RUN, OVERPASS_TIMEOUT_MS, OVERPASS_URLS, OVERPASS_USER_AGENT, PRIOR_COUNTRIES, RUN_TIME_BUDGET_MS } from "./config.ts";
+import {
+  CELLS_PER_RUN,
+  MONTHLY_REPORT_CHECK_CAP_USD,
+  MONTHLY_RESEARCH_CAP_USD,
+  OVERPASS_TIMEOUT_MS,
+  OVERPASS_URLS,
+  OVERPASS_USER_AGENT,
+  PRIOR_COUNTRIES,
+  RUN_TIME_BUDGET_MS,
+} from "./config.ts";
+import { spendCap } from "../_shared/caps.ts";
 import { type Cell, cellQuery, isAllowedCountry, parseArea, parseCandidates } from "./import.ts";
 import { type ResearchCell, runCellResearch } from "./cell_research.ts";
 import { checkReportedBar, researchCell } from "./claude.ts";
@@ -112,6 +122,7 @@ async function importCells(admin: SupabaseClient): Promise<Response> {
 
 async function researchCells(admin: SupabaseClient): Promise<Response> {
   const result = await runCellResearch({
+    capUsd: await spendCap(admin, "cell_research", MONTHLY_RESEARCH_CAP_USD),
     async claimCell() {
       const { data, error } = await admin.rpc("claim_research_cell");
       if (error) throw error;
@@ -160,6 +171,7 @@ async function researchCells(admin: SupabaseClient): Promise<Response> {
 
 async function reviewReports(admin: SupabaseClient): Promise<Response> {
   const result = await runReportCheck({
+    capUsd: await spendCap(admin, "bar_report_check", MONTHLY_REPORT_CHECK_CAP_USD),
     async claim() {
       const { data, error } = await admin.rpc("claim_bar_report_check");
       if (error) throw error;
