@@ -388,13 +388,13 @@ struct BarDetailSheet: View {
                     highlights
                 }
 
-                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                VStack(alignment: .leading, spacing: Spacing.s) {
                     if model.bar.isPending {
                         Text("Only you see this bar while we check it. Your splits here count once it's approved.")
                             .textStyle(.caption)
                             .foregroundStyle(.foamMuted)
                     } else {
-                        reportButton
+                        reportCard
                     }
                     if model.bar.source == .osm {
                         Text("Bar data © OpenStreetMap contributors")
@@ -460,12 +460,12 @@ struct BarDetailSheet: View {
         .sheet(isPresented: $model.isPrimerPresented) {
             ReminderPrimerView(onAllow: model.primerAllowed, onNotNow: model.primerDeclined)
         }
-        .alert("No stout here?", isPresented: $model.isReportPresented) {
+        .alert("No stout on tap here?", isPresented: $model.isReportPresented) {
             TextField("What did you see? (optional)", text: $model.reportNote)
-            Button("Report") { Task { await model.report() } }
+            Button("Report no stout") { Task { await model.report() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("We'll check \(model.bar.name). If it doesn't pour stout, it comes off the map, along with the splits scanned there.")
+            Text("Only report what you've seen yourself. We'll check \(model.bar.name): if it doesn't pour stout, it comes off the map, along with the splits scanned there. Tips that check out count toward your Scout badge.")
         }
         .alert("Couldn't send your report", isPresented: Binding(get: { model.reportError != nil }, set: { if !$0 { model.reportError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -480,28 +480,71 @@ struct BarDetailSheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    /// Small on purpose: a way out for a wrong pin, not a call to action.
-    private var reportButton: some View {
+    /// "No stout?" next to the status badge, visible as soon as the sheet opens (users weed out wrong pins; founders confirm).
+    private var reportPill: some View {
         Button {
             model.isReportPresented = true
         } label: {
             HStack(spacing: Spacing.xxs) {
                 if model.isReporting {
-                    ProgressView().controlSize(.mini).tint(.foamMuted)
+                    ProgressView().controlSize(.mini).tint(.foam)
                 } else {
-                    Image(systemName: model.hasReported ? "checkmark" : "flag")
+                    Image(systemName: model.hasReported ? "checkmark" : "flag.fill")
                         .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
                 }
-                Text(model.hasReported ? "Reported. We'll check it" : "Doesn't serve stout? Report it")
+                Text(model.hasReported ? "Reported" : "No stout?")
                     .textStyle(.caption)
             }
-            .foregroundStyle(.foamMuted)
+            .foregroundStyle(model.hasReported ? Color.moss : Color.foam)
+            .padding(.horizontal, Spacing.s)
+            .padding(.vertical, Spacing.xxs)
+            .background(Color.foam.opacity(model.hasReported ? 0 : 0.08), in: Capsule())
+            .overlay { Capsule().strokeBorder((model.hasReported ? Color.moss : Color.foamFaint).opacity(0.7), lineWidth: 1) }
+            // A full-size touch target around the small pill.
             .frame(minHeight: Spacing.minTouchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(model.isReporting || model.hasReported)
         .accessibilityLabel(model.hasReported ? "You reported this bar" : "Report that this bar doesn't serve stout")
+    }
+
+    /// The same report at the end of the sheet, explained: what happens, and that it's checked.
+    private var reportCard: some View {
+        Card {
+            HStack(alignment: .top, spacing: Spacing.s) {
+                Image(systemName: model.hasReported ? "checkmark.circle.fill" : "flag.fill")
+                    .font(.title3)
+                    .foregroundStyle(model.hasReported ? Color.moss : Color.gold)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text(model.hasReported ? "Thanks, we'll check it" : "No stout on tap here?")
+                        .textStyle(.headline)
+                        .foregroundStyle(.foam)
+                    Text(model.hasReported
+                         ? "If \(model.bar.name) doesn't pour stout, it comes off the map. You'll hear how it turned out."
+                         : "Tell us and we'll check it. Bars without stout come off the map, so everyone's map stays right.")
+                        .textStyle(.callout)
+                        .foregroundStyle(.foamMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !model.hasReported {
+                        SecondaryButton("Report no stout", systemImage: "flag", isLoading: model.isReporting) {
+                            model.isReportPresented = true
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Radius.button, style: .continuous)
+                                .strokeBorder(.foamFaint, lineWidth: 1)
+                                .allowsHitTesting(false)
+                        }
+                        .padding(.top, Spacing.xxs)
+                        .accessibilityLabel("Report that this bar doesn't serve stout")
+                    }
+                }
+            }
+        }
+        .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.hasReported)
     }
 
     private var header: some View {
@@ -525,8 +568,13 @@ struct BarDetailSheet: View {
                     .foregroundStyle(.foamMuted)
                     .accessibilityLabel("Opening hours: \(hours)")
             }
-            BarStatusBadge(status: model.bar.status, isPending: model.bar.isPending)
-                .padding(.top, Spacing.xxs)
+            HStack(spacing: Spacing.xs) {
+                BarStatusBadge(status: model.bar.status, isPending: model.bar.isPending)
+                if !model.bar.isPending {
+                    reportPill
+                }
+            }
+            .padding(.top, Spacing.xxs)
         }
     }
 
