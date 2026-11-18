@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../styles.css">
+<style>
+  .icon { position: absolute; z-index: 4; left: 50%; top: 200px; transform: translateX(-50%); width: 132px; height: 132px; border-radius: 30px; overflow: hidden;
+    box-shadow: 0 0 0 1.5px rgba(255,255,255,.10), 0 24px 60px rgba(0,0,0,.6), 0 0 90px rgba(201,132,60,.3); }
+  .icon img { width: 100%; height: 100%; display: block; }
+  .head { position: absolute; left: var(--pad); right: var(--pad); top: 370px; z-index: 3; text-align: center; }
+  .head .display { font-size: 120px; margin-top: 22px; }
+  .head .body { margin-top: 20px; }
+  .head .age { margin-left: 10px; vertical-align: 4px; }
+  .sticker-slot { left: 250px; right: 250px; top: 1440px; height: 130px; }
+</style></head>
+<body class="story">
+  <script>if (location.search.includes("review")) document.body.classList.add("review")</script>
+  <div class="bg grain" style="--gy: 60%"></div>
+  <div class="glow" style="left: 140px; top: 640px; width: 800px; height: 800px"></div>
+  <div class="icon"><img src="../../assets/icon.png" alt=""></div>
+  <div class="head">
+    <span class="kicker gold">Splitsy for iPhone</span>
+    <h1 class="display">Out <em>now.</em></h1>
+    <p class="body">Free on the <strong>App Store</strong>.<span class="age">18+</span></p>
+  </div>
+  <div class="phone" style="--w: 330px; left: 160px; top: 700px; transform: rotate(-7deg)"><img src="../../screens-device/map-amsterdam.png" alt=""></div>
+  <div class="phone" style="--w: 330px; left: 590px; top: 700px; transform: rotate(7deg)"><img src="../../screens/leaderboard.png" alt=""></div>
+  <div class="phone" style="--w: 350px; left: 365px; top: 640px; z-index: 3"><img src="../../screens-device/scan-score.png" alt=""></div>
+  <div class="fade-bottom" style="height: 760px; z-index: 3"></div>
+  <div class="sticker-slot" data-label="Link sticker: App Store"></div>
+</body></html>

@@ -12,23 +12,23 @@ Images are in `export/posts/<post>/` (carousel slides numbered in order) and `ex
 
 ## Posting order and schedule
 
-Post in this order. Instagram puts the newest post top-left, so after post 9 the grid reads:
+**Splitsy went live on the App Store on 18 Nov 2026**, so the launch post (10) takes the next slot and 09 "Coming soon" is dropped. Pin post 10 to the top of the profile (••• on the post → Pin to your profile) so it stays first while the rest of the batch follows. Instagram puts the newest post top-left, so after post 08 the grid reads:
 
 | | | |
 |---|---|---|
-| 09 Coming soon | 08 Hold the crown | 07 Skill, measured |
-| 06 Find a proper pour | 05 Your crew | 04 So close |
+| 08 Hold the crown | 07 Skill, measured | 06 Find a proper pour |
+| 05 Your crew | 04 So close | 10 Out now (pinned, so it also shows first) |
 | 03 The map | 02 How it works | 01 Split the G |
 
 | When (CET) | Feed | Story |
 |---|---|---|
-| **Mon 16 Nov**, 18:30 | 01, then 02, then 03 (about 10 minutes apart, so the first grid row is complete on day one) | S1 poll |
-| Wed 18 Nov, 18:30 | 04 So close | S2 quiz (post the answer as a story the next day) |
-| Fri 20 Nov, 17:00 | 05 Your crew | |
-| Sun 22 Nov, 12:00 | 06 Find a proper pour | |
-| Tue 24 Nov, 18:30 | 07 Skill, measured | |
-| Thu 26 Nov, 18:30 | 08 Hold the crown | S3 who's on top |
-| Sat 28 Nov, 12:00 | 09 Coming soon | Repost 09 to your story |
+| Mon 16 Nov, 18:30 | 01, then 02, then 03 (done) | S1 poll (done) |
+| **Wed 18 Nov**, 18:30 | **10 Out now**, then pin it | **S4 out now**, with a link sticker to the App Store page |
+| Thu 19 Nov, 18:30 | 04 So close | S2 quiz (post the answer as a story the next day) |
+| Sat 21 Nov, 12:00 | 05 Your crew | |
+| Mon 23 Nov, 18:30 | 06 Find a proper pour | |
+| Wed 25 Nov, 18:30 | 07 Skill, measured | |
+| Fri 27 Nov, 17:00 | 08 Hold the crown | S3 who's on top (link sticker to the App Store page) |
 
 Early evening on weekdays and midday at the weekend are good defaults. Move posts around once Insights shows when your followers are actually online.
 
@@ -48,7 +48,7 @@ Splitsy isn't an alcohol brand, but every post is about pints, and the app is 18
 2. **Set a minimum age of 18.** Settings and activity → For professionals (or Business tools and controls) → **Minimum age** → Default **18+**. Instagram also lets you set an age per country, which overrides the default for that country. For Europe, 18 everywhere matches the app. If you ever target the US, add **United States: 21**. Under-age and logged-out visitors then can't see the profile or posts. That costs some reach, and it's the right trade for an 18+ app.
 3. **Paid promotion.** If you ever boost a post, target **18+** at minimum and only countries where promoting alcohol-related content is allowed. Meta requires alcohol ads to target 18+ at least, with higher ages or bans in some countries.
 4. **Branded content.** Don't tag breweries or pubs as paid partners. If you ever do a real partnership, set the branded-content minimum age when posting. It can't be added afterwards: you'd have to delete the post and post it again.
-5. **Bio:** "Split the G. Get a score. Stout, crews and the perfect pour. 18+ · Coming soon to iPhone"
+5. **Bio:** "Split the G. Get a score. Stout, crews and the perfect pour. 18+ · Out now on iPhone ↓" with the App Store page as the bio link.
 6. **Alt text:** when posting, go to Advanced settings → Accessibility → Write alt text, and paste the alt text below. Each carousel slide gets its own.
 
 The menu names above are as of late 2026 and Instagram moves them around. Search Settings for "Minimum age" if the path differs.
@@ -206,7 +206,24 @@ Note: the bar count comes from the live map on 12 Nov 2026 (2,148 bars). "2,000+
 
 ---
 
-## 09 · Coming soon (single)
+## 10 · Out now (carousel, 2 slides) · launch, 18 Nov 2026
+
+**Caption**
+> Splitsy is out now on the App Store.
+>
+> Snap your pint after the first sip and see how well you split the G. Start a crew, settle it on a private leaderboard, and find a proper pour on the map, from Dublin to Madrid.
+>
+> Free, link in bio, or search "Splitsy". Take your time: it's about the split, not the pints. 18+ only.
+
+**Extra tags:** `#outnow #appstore #newapp`
+
+**Alt text**
+1. The Splitsy app icon, a pint of stout, above three iPhones: the map of Amsterdam with stout bars, a score of 93, and the Thursday Club crew leaderboard. Text: "Splitsy for iPhone. Out now. Free on the App Store, across Europe. 18+."
+2. Three numbered steps. 1, Get Splitsy: free on the App Store, search "Splitsy". 2, Start a crew: invite your mates with a code, your first round starts straight away. 3, Split the G: at the bar, after the first sip, snap it and get your score. Small print: "Free · 18+ · iPhone · In the EU, the UK, Norway, Switzerland and Iceland." Title: "Your first split, in three steps."
+
+---
+
+## 09 · Coming soon (single) · not posted: the app launched first
 
 **Caption**
 > Splitsy is coming to the App Store.
@@ -235,8 +252,14 @@ Upload from `export/stories/`. The dashed boxes you saw in review mark where to 
 - Alt text: A scanned pint with the measured line drawn just above the gold dashed target line. Text: "Quiz. Guess the score."
 
 **S3 · Who's on top?** (`s3-leaderboard.png`)
-- Optional: add a mention sticker for @splitsy.app or a "Follow" prompt.
-- Alt text: An iPhone showing a crew round leaderboard with a podium: Sam first on 311 points, you second on 302, Noor third on 238. Text: "With your crew. Who's on top? One round, one leaderboard. Every split adds its score to your points. Coming soon, @splitsy.app."
+- Add a link sticker to the App Store page.
+- Alt text: An iPhone showing a crew round leaderboard with a podium: Sam first on 311 points, you second on 302, Noor third on 238. Text: "With your crew. Who's on top? One round, one leaderboard. Every split adds its score to your points. Out now on the App Store."
+
+---
+
+**S4 · Out now** (`s4-out-now.png`) · launch day, 18 Nov 2026
+- Link sticker in the marked space (below the phones): the App Store page, with the sticker text "Get Splitsy". Copy the link from the App Store app (Share → Copy Link).
+- Alt text: The Splitsy app icon above three iPhones: the map of Amsterdam, a score of 93 and a crew leaderboard. Text: "Splitsy for iPhone. Out now. Free on the App Store. 18+."
 
 ---
 

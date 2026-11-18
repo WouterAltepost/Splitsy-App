@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../styles.css">
+<style>
+  /* Launch post (18 Nov 2026): the same icon-and-fan layout as 09 "Coming soon", so the two read as a pair on the grid. */
+  .icon { position: absolute; z-index: 4; left: 50%; top: 92px; transform: translateX(-50%); width: 150px; height: 150px; border-radius: 34px; overflow: hidden;
+    box-shadow: 0 0 0 1.5px rgba(255,255,255,.10), 0 24px 60px rgba(0,0,0,.6), 0 0 90px rgba(201,132,60,.3); }
+  .icon img { width: 100%; height: 100%; display: block; }
+  .copy { position: absolute; left: var(--pad); right: var(--pad); top: 282px; z-index: 4; text-align: center; }
+  .copy .display { font-size: 112px; margin-top: 18px; }
+  .copy .body { margin-top: 18px; }
+  .copy .age { margin-left: 10px; vertical-align: 4px; }
+</style></head>
+<body>
+  <div class="bg grain" style="--gy: 70%"></div>
+  <div class="glow" style="left: 60px; top: 600px; width: 960px; height: 800px"></div>
+  <div class="icon"><img src="../../../assets/icon.png" alt=""></div>
+  <div class="copy">
+    <span class="kicker gold">Splitsy for iPhone</span>
+    <h1 class="display">Out <em>now.</em></h1>
+    <p class="body">Free on the <strong>App Store</strong>, across Europe.<span class="age">18+</span></p>
+  </div>
+  <div class="phone" style="--w: 360px; left: 46px; top: 720px; transform: rotate(-8deg)"><img src="../../../screens-device/map-amsterdam.png" alt=""></div>
+  <div class="phone" style="--w: 360px; left: 674px; top: 720px; transform: rotate(8deg)"><img src="../../../screens/groupDetail.png" alt=""></div>
+  <div class="phone" style="--w: 384px; left: 348px; top: 640px; z-index: 3"><img src="../../../screens-device/scan-score.png" alt=""></div>
+  <div class="fade-bottom" style="height: 260px; z-index: 3"></div>
+</body></html>
