@@ -258,8 +258,8 @@ Upload from `export/stories/`. The dashed boxes you saw in review mark where to 
 ---
 
 **S0 · Launch note** (`s0-launch-note.png`) · launch day, 18 Nov 2026, posted just before S4
-- No stickers: the text is the story. Post S4 right after it so "Tap through" lands on the link.
-- Alt text: A note in gold and cream serif type on a dark background: "Ladies and gentlemen, the moment you have all been patiently waiting for has come. Your patience will not go unnoticed. Good things settle in their own time, and this one has finally found its line. Tap through. The Splitsy team."
+- No stickers: the text is the story. Post S4 right after it, so the next tap lands on the link.
+- Alt text: A note in gold and cream serif type on a dark background: "Ladies and gentlemen, the moment you have all been patiently waiting for has come. Your patience will not go unnoticed. Good things settle in their own time, and this one has finally found its line. The Splitsy team."
 
 **S4 · Out now** (`s4-out-now.png`) · launch day, 18 Nov 2026
 - Link sticker in the marked space (below the phones): the App Store page, with the sticker text "Get Splitsy". Copy the link from the App Store app (Share → Copy Link).
