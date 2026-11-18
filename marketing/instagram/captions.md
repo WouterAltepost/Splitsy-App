@@ -263,7 +263,7 @@ Upload from `export/stories/`. The dashed boxes you saw in review mark where to 
 
 **S4 · Out now** (`s4-out-now.png`) · launch day, 18 Nov 2026
 - Link sticker in the marked space (below the phones): the App Store page, with the sticker text "Get Splitsy". Copy the link from the App Store app (Share → Copy Link).
-- Alt text: The Splitsy app icon above three iPhones: the map of Amsterdam, a score of 93 and a crew leaderboard. Text: "Splitsy for iPhone. Out now. Free on the App Store. 18+."
+- Alt text: The Splitsy app icon above three iPhones: the map of Amsterdam, the scanner finding the G on a pint inside its green frame, and a crew leaderboard. Text: "Splitsy for iPhone. Out now. Free on the App Store. 18+."
 
 ---
 
