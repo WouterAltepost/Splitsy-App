@@ -12,7 +12,9 @@ import { signedUrls } from "@/lib/photos";
 import { service } from "@/lib/supabase/service";
 import { RoleSelect } from "@/components/RoleSelect";
 import { setRole } from "../../team/actions";
-import { deleteAccount, suspend, unban } from "../actions";
+import { deleteAccount, removeFromCrew, suspend, unban } from "../actions";
+import { FounderTools } from "./FounderTools";
+import { Relations, type RelationsData } from "./Relations";
 
 export const metadata: Metadata = { title: "User · Splitsy Portal" };
 
@@ -59,7 +61,7 @@ interface Detail {
 
 const PROVIDERS: Record<string, string> = { email: "Email code", apple: "Sign in with Apple" };
 
-export default async function UserPage({ params }: PageProps<"/users/[id]">) {
+export default async function UserPage({ params, searchParams }: PageProps<"/users/[id]">) {
   const staff = await requireStaff("view");
   const { id } = await params;
   if (!UUID.test(id)) notFound();
@@ -68,14 +70,17 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
   if (error) throw new Error("user_detail_failed");
   const d = data as Detail;
   const p = d.profile;
-  const [avatar, scanPhotos] = await Promise.all([
+  const [avatar, scanPhotos, relations] = await Promise.all([
     signedUrls("avatars", [p.avatar_path]),
     signedUrls("scans", d.recent_scans.map((s) => s.photo_path)),
+    service().rpc("admin_user_relations", { actor: staff.id, target: id }),
   ]);
+  const created = (await searchParams).created === "1";
   const isSelf = p.id === staff.id;
   const mayBan = can(staff.role, "ban") && !isSelf && !d.role;
   const mayDelete = can(staff.role, "delete_account") && !isSelf && !d.role;
   const mayChangeRole = can(staff.role, "team");
+  const mayManage = can(staff.role, "manage");
 
   return (
     <>
@@ -192,6 +197,11 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
         }
       />
 
+      {created ? <p className="mb-4 text-sm text-[#a6c493]">Account created. They sign in to the app with the email code and accept the terms there.</p> : null}
+      {mayManage ? (
+        <FounderTools userId={p.id} username={p.username} displayName={p.display_name} avatarColor={p.avatar_color} hasPhoto={!!p.avatar_path} email={d.email} />
+      ) : null}
+
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-1">
           <div className="mb-4 flex items-center gap-3">
@@ -266,9 +276,28 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
                   <Link href={`/crews/${c.id}`} className="hover:underline">
                     {c.emoji} {c.name}
                   </Link>
-                  <span className="text-foam-muted">
+                  <span className="flex items-center gap-2 text-foam-muted">
                     {c.role === "owner" ? "owner · " : ""}
                     {plural(c.members, "member")}
+                    {mayManage ? (
+                      <ActionDialog
+                        action={removeFromCrew}
+                        label="Remove"
+                        size="sm"
+                        tone="ghost"
+                        title={`Remove ${p.display_name} from ${c.name}?`}
+                        description={
+                          c.members <= 1
+                            ? "They're the only member, so the crew is deleted with its rounds and plans."
+                            : c.role === "owner"
+                              ? "The longest-standing member becomes the owner."
+                              : "Their splits stay; they no longer count in this crew."
+                        }
+                        hidden={{ user_id: p.id, crew_id: c.id }}
+                        confirmLabel="Remove"
+                        confirmTone="danger"
+                      />
+                    ) : null}
                   </span>
                 </li>
               ))}
@@ -355,6 +384,7 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
             </ul>
           )}
         </Card>
+        {relations.data ? <Relations userId={p.id} username={p.username} data={relations.data as RelationsData} mayManage={mayManage} /> : null}
       </div>
     </>
   );

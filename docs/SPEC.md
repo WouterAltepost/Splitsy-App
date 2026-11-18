@@ -764,6 +764,7 @@ A web app for founders, admins and managers, in `/admin` (Next.js, on Railway: h
 | Moderation queue; ban, unban, suspend 1/7/30 days | yes | yes | no |
 | Bar reports and suggestions; edit, add and photograph bars; remove a scan | yes | yes | no |
 | Merge or delete bars, override a score, delete an account, change spend caps, the Team page | yes | no | no |
+| Create, change and delete everything else: users (create, profile, email, messages), crews (create, edit, invite code, photo, delete), members (add, remove, make owner), rounds, plans and RSVPs, duels, splits (add by hand, move, retime), follows, blocks, strikes and ratings (18 Nov 2026) | yes | no | no |
 
 Founders and admins also keep Settings > Reports in the app (`profiles.is_admin` follows the role). Every rule is checked on the server: every page, every server action, and again inside every `admin_*` RPC.
 

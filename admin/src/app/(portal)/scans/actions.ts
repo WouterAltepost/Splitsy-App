@@ -40,3 +40,67 @@ export async function removeScan(_: ActionState, form: FormData): Promise<Action
   }
   return result;
 }
+
+// ---------------------------------------------------------------------------
+// Founders (permission `manage`): add a split by hand, change its bar, "at the bar" or time
+// ---------------------------------------------------------------------------
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+export async function createScan(_: ActionState, form: FormData): Promise<ActionState> {
+  let created: string | null = null;
+  const result = await guarded("manage", async (staff) => {
+    const userId = uuid(form, "user_id");
+    const barId = text(form, "bar_id");
+    const score = Number(text(form, "score"));
+    if (!Number.isInteger(score) || score < 0 || score > 100) throw new Error("invalid_score");
+    const takenAt = text(form, "taken_at");
+    const file = form.get("photo");
+    if (!(file instanceof File) || file.size === 0) throw new Error("photo_missing");
+    if (file.size > MAX_PHOTO_BYTES) throw new Error("photo_too_big");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // The scans bucket takes JPEG only, like the app's uploads.
+    if (!(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)) throw new Error("photo_jpeg");
+    const clientScanId = crypto.randomUUID();
+    const key = `${userId}/${clientScanId}.jpg`;
+    const db = service();
+    const { error: uploadError } = await db.storage.from("scans").upload(key, bytes, { contentType: "image/jpeg", upsert: false });
+    if (uploadError) throw new Error("photo_upload_failed");
+    const { data, error } = await db.rpc("admin_create_scan", {
+      actor: staff.id,
+      user_id: userId,
+      client_scan_id: clientScanId,
+      bar_id: barId ? uuid(form, "bar_id") : null,
+      score,
+      taken_at: takenAt ? new Date(takenAt).toISOString() : null,
+      timezone: text(form, "timezone") || "Europe/Amsterdam",
+      at_bar: text(form, "at_bar") === "on",
+      reason: reason(form),
+    });
+    if (error) {
+      await deleteObjects([{ bucket: "scans", path: key }]);
+      throw error;
+    }
+    created = data as string;
+    return "Split added.";
+  });
+  if (result.ok && created) {
+    revalidatePath("/scans");
+    redirect(`/scans/${created}?added=1`);
+  }
+  return result;
+}
+
+export async function updateScan(_: ActionState, form: FormData): Promise<ActionState> {
+  return guarded("manage", async (staff) => {
+    const scanId = uuid(form, "scan_id");
+    const takenAt = text(form, "taken_at");
+    const minute = (v: string) => (v ? Math.floor(Date.parse(v) / 60_000) : NaN);
+    const fields: Record<string, unknown> = { bar_id: text(form, "bar_id"), at_bar: text(form, "at_bar") === "on" };
+    if (takenAt && minute(takenAt) !== minute(text(form, "taken_at_was"))) fields.created_at = new Date(takenAt).toISOString();
+    const { error } = await service().rpc("admin_update_scan", { actor: staff.id, scan_id: scanId, fields, reason: reason(form) });
+    if (error) throw error;
+    revalidatePath(`/scans/${scanId}`);
+    return "Split saved. Points, crowns and leaderboards follow.";
+  });
+}

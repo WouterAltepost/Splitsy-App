@@ -5,6 +5,7 @@ import { When } from "@/components/When";
 import { requireStaff } from "@/lib/auth";
 import { firstParam, pageParam, plural, REJECT_LABELS } from "@/lib/format";
 import { signedUrls } from "@/lib/photos";
+import { can } from "@/lib/permissions";
 import { service } from "@/lib/supabase/service";
 
 export const metadata: Metadata = { title: "Scans · Splitsy Portal" };
@@ -74,7 +75,17 @@ export default async function ScansPage({ searchParams }: PageProps<"/scans">) {
 
   return (
     <>
-      <PageHeader title="Scans" subtitle={total ? `${plural(total, "scan")} match, newest first.` : "Every scan, newest first."} />
+      <PageHeader
+        title="Scans"
+        subtitle={total ? `${plural(total, "scan")} match, newest first.` : "Every scan, newest first."}
+        actions={
+          can(staff.role, "manage") ? (
+            <Link href="/scans/new" className="btn btn-primary">
+              Add a split
+            </Link>
+          ) : null
+        }
+      />
       {removed ? <p className="mb-4 text-sm text-[#a6c493]">The split was removed and its owner told.</p> : null}
       <form className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
         <input name="user" defaultValue={f.user} placeholder="@username or name" className="field col-span-2" aria-label="User" />

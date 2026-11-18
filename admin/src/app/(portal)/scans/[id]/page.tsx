@@ -11,7 +11,11 @@ import { REASON_LABELS, REJECT_LABELS, TIER_LABELS } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { signedUrl } from "@/lib/photos";
 import { service } from "@/lib/supabase/service";
-import { overrideScore, removeScan } from "../actions";
+import { DateTimeInput } from "@/components/DateTimeInput";
+import { Picker } from "@/components/Picker";
+import { firstParam } from "@/lib/format";
+import { findBars } from "../../pickers";
+import { overrideScore, removeScan, updateScan } from "../actions";
 
 export const metadata: Metadata = { title: "Scan · Splitsy Portal" };
 
@@ -62,7 +66,7 @@ function Overlay({ measurements }: { measurements: Record<string, unknown> | nul
   );
 }
 
-export default async function ScanPage({ params }: PageProps<"/scans/[id]">) {
+export default async function ScanPage({ params, searchParams }: PageProps<"/scans/[id]">) {
   const staff = await requireStaff("view");
   const { id } = await params;
   if (!UUID.test(id)) notFound();
@@ -72,6 +76,7 @@ export default async function ScanPage({ params }: PageProps<"/scans/[id]">) {
   const d = data as Detail;
   const s = d.scan;
   const photo = await signedUrl("scans", s.photo_path);
+  const added = firstParam((await searchParams).added) === "1";
 
   return (
     <>
@@ -93,6 +98,24 @@ export default async function ScanPage({ params }: PageProps<"/scans/[id]">) {
         }
         actions={
           <>
+            {can(staff.role, "manage") ? (
+              <ActionDialog
+                action={updateScan}
+                label="Edit"
+                title="Edit this split"
+                description="Change its bar, whether it was at the bar, or when it was taken (the night it counts on follows). Points, crowns and leaderboards follow."
+                hidden={{ scan_id: s.id, taken_at_was: s.created_at }}
+                reason="required"
+                confirmLabel="Save"
+                confirmTone="primary"
+              >
+                <Picker name="bar_id" label="Bar" search={findBars} initial={d.bar ? { id: d.bar.id, label: d.bar.name, sub: d.bar.address ?? undefined } : null} clearable />
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="at_bar" defaultChecked={s.at_bar} className="accent-[#f3e9d7]" /> At the bar (counts for rounds and crowns)
+                </label>
+                <DateTimeInput name="taken_at" label="Taken at (your time)" value={s.created_at} required />
+              </ActionDialog>
+            ) : null}
             {can(staff.role, "override_score") && s.status === "scored" ? (
               <ActionDialog
                 action={overrideScore}
@@ -126,6 +149,7 @@ export default async function ScanPage({ params }: PageProps<"/scans/[id]">) {
           </>
         }
       />
+      {added ? <p className="mb-4 text-sm text-[#a6c493]">Split added. It counts like any scored split.</p> : null}
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="lg:col-span-3">
           {photo ? (

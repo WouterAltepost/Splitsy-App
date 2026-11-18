@@ -17,6 +17,8 @@ export const ACTIONS = [
   "delete_account",
   "spend_caps",
   "team",
+  // Create, change and delete anything (users, crews, members, rounds, plans, duels, splits, follows, ...).
+  "manage",
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

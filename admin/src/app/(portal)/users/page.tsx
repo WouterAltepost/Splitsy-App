@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ActionDialog } from "@/components/ActionDialog";
 import { Avatar, EmptyState, ErrorNote, PageHeader, Pager, Pill } from "@/components/ui";
 import { When } from "@/components/When";
 import { requireStaff } from "@/lib/auth";
 import { firstParam, pageParam, plural } from "@/lib/format";
-import { ROLE_LABELS, type Role } from "@/lib/permissions";
+import { can, ROLE_LABELS, type Role } from "@/lib/permissions";
 import { signedUrls } from "@/lib/photos";
 import { service } from "@/lib/supabase/service";
+import { createUser } from "./actions";
+import { ColorField } from "./[id]/FounderTools";
 
 export const metadata: Metadata = { title: "Users · Splitsy Portal" };
 
@@ -60,7 +63,37 @@ export default async function UsersPage({ searchParams }: PageProps<"/users">) {
 
   return (
     <>
-      <PageHeader title="Users" subtitle={total ? `${plural(total, "account")} match.` : "Every Splitsy account."} />
+      <PageHeader
+        title="Users"
+        subtitle={total ? `${plural(total, "account")} match.` : "Every Splitsy account."}
+        actions={
+          can(staff.role, "manage") ? (
+            <ActionDialog
+              action={createUser}
+              label="Create user"
+              tone="primary"
+              title="Create a Splitsy account"
+              description="They sign in to the app with this email and the 6-digit code, then accept the terms. No password, no email is sent now."
+              confirmLabel="Create account"
+              confirmTone="primary"
+            >
+              <label className="block">
+                <span className="label">Email</span>
+                <input name="email" type="email" required className="field" />
+              </label>
+              <label className="block">
+                <span className="label">Username</span>
+                <input name="username" required pattern="[a-z0-9_]{3,20}" placeholder="lower case, 3–20 characters" className="field" />
+              </label>
+              <label className="block">
+                <span className="label">Name</span>
+                <input name="display_name" required maxLength={40} className="field" />
+              </label>
+              <ColorField value="#C9A24B" />
+            </ActionDialog>
+          ) : null
+        }
+      />
       {deleted ? <p className="mb-4 text-sm text-[#a6c493]">The account was deleted. It&apos;s in the log.</p> : null}
       <form className="mb-4 flex flex-col gap-2 sm:flex-row" role="search">
         <input name="q" defaultValue={q} placeholder="Username, name or email" className="field" aria-label="Search users" />

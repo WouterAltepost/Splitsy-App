@@ -57,3 +57,15 @@ export const REASON_LABELS: Record<string, string> = {
   impersonation: "Impersonation",
   other: "Something else",
 };
+
+/** The app's 8 avatar colours (docs/DESIGN.md). */
+export const AVATAR_COLORS: [string, string][] = [
+  ["#B5654A", "Terracotta"],
+  ["#C9A24B", "Gold"],
+  ["#7FA06A", "Moss"],
+  ["#5F8A8B", "Teal"],
+  ["#6C7BB5", "Blue"],
+  ["#9A6FB0", "Violet"],
+  ["#B56A86", "Rose"],
+  ["#8C7B6B", "Taupe"],
+];

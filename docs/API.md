@@ -456,7 +456,7 @@ service role. Clients can't call any of them, nor read `staff_roles`, `admin_aud
 `profiles.is_admin = role in (founder, admin)`. Helpers (service role): `staff_role(uid) → text|null` (null while
 suspended), `staff_can(uid, action) → boolean` (the matrix: `view` for all three; `moderate`, `ban`, `bar_tips`,
 `edit_bars`, `remove_scan` for founders and admins; `merge_bars`, `delete_bar`, `override_score`, `delete_account`,
-`spend_caps`, `team` for founders), `require_staff(actor, action)` (raises `not_allowed`), `is_admin(uid)` (founder or
+`spend_caps`, `team`, `manage` for founders), `require_staff(actor, action)` (raises `not_allowed`), `is_admin(uid)` (founder or
 admin, not suspended), `is_suspended(uid)`, `staff_login_allowed(email)`.
 
 **Suspensions.** `profiles.banned_until` (null with `banned_at` set = permanent). `require_uid()` and
@@ -493,6 +493,23 @@ from the app (`source = 'app'`) and the portal. `log_admin_action(...)` writes a
 | `admin_add_bar_upload(actor, bar_id, path, width, height)`, `admin_set_bar_upload_hidden(actor, upload_id, hide, reason)`, `admin_set_google_photos(actor, bar_id, hidden int[], cover, reason)` | founder, admin | Bar photos |
 | `admin_set_spend_cap(actor, kind, cap, reason)` | founder | `spend_caps` (`usd` up to 500, `calls` up to 5,000, whole). `invalid_cap` |
 | `admin_stats_growth/scans/social(actor, from_day, to_day) → jsonb`, `admin_stats_money(actor, months)` | all | The Numbers page (days in Amsterdam time, at most 400 days; `invalid_range`) |
+
+**Founders manage everything** (migration `20261118140000_portal_founder_crud.sql`, permission `manage`, founders only). Each follows the app's own rules (word filter, one owner per crew, 20 members, no overlapping rounds, a plan can't move into the past, the username format) and writes the log.
+
+| RPC | What |
+|---|---|
+| `admin_create_profile(actor, user_id, username, display_name, avatar_color, reason)` | The profile for an Auth user the server just created (email confirmed, no password). Errors `invalid_username`, `username_taken`, `invalid_display_name`, `invalid_avatar_color` |
+| `admin_update_profile(actor, target, fields {username, display_name, avatar_color, clear_avatar}, reason) → { objects }` | Edit a profile; removing the photo returns it for deletion |
+| `admin_note_email_change(actor, target, old_email, new_email, reason)` | Logs an email change the server made in Auth |
+| `admin_send_notice(actor, target, message, reason)` | A `warning` notice, shown once in the app |
+| `admin_delete_map_tip`, `admin_remove_follow`, `admin_remove_block`, `admin_delete_rating`, `admin_user_relations` | Strikes and tips, follows, blocks, ratings |
+| `admin_create_crew(actor, name, emoji, owner_id, prize_text, round_length, reason) → uuid` | A crew with its owner; its first round starts as in the app |
+| `admin_update_crew`, `admin_regenerate_invite`, `admin_clear_crew_photo`, `admin_delete_crew` | Edit, new code, remove the photo, delete (with members, rounds, plans, duels) |
+| `admin_add_member`, `admin_remove_member → boolean (crew still exists)`, `admin_set_crew_owner` | Members (`group_full`, `already_member`) |
+| `admin_save_round(actor, crew_id, round_id\|null, title, prize_text, starts_at, ends_at, reason)`, `admin_end_round`, `admin_delete_round` | Rounds (`invalid_round`, `round_overlap`) |
+| `admin_update_plan(actor, plan_id, fields {title, note, location_text, bar_id, starts_at, cancelled}, reason)`, `admin_delete_plan`, `admin_remove_rsvp`, `admin_delete_duel` | Plans, RSVPs, duels (`invalid_plan`, `starts_in_past`) |
+| `admin_create_scan(actor, user_id, client_scan_id, bar_id, score, taken_at, timezone, at_bar, reason) → uuid` | A split added by hand (photo uploaded first to `scans/<user>/<client_scan_id>.jpg`; model `manual (founder)`; night worked out as score-scan does) |
+| `admin_update_scan(actor, scan_id, fields {bar_id, at_bar, created_at}, reason)` | Move a split to another bar, change "at the bar" or its time (the night follows) |
 
 **Spend caps.** `spend_caps (kind pk 'scan'|'cell_research'|'bar_report_check'|'google_photo'|'google_details'|'google_search', cap, unit 'usd'|'calls', updated_by, updated_at)`, seeded with the `config.ts` values. `score-scan`, `import-bars` and `bar-photos` read it with `_shared/caps.ts` (`spendCap`), falling back to `config.ts` if the row is missing or unreadable.
 

@@ -89,7 +89,7 @@ The `notify-report` function's "Open in portal" link uses the Supabase secret `P
 
 | Role | Can |
 |---|---|
-| Founder | Everything, including the Team page, spend caps, merging and deleting bars, score overrides, deleting accounts. |
+| Founder | Everything, including the Team page, spend caps, merging and deleting bars, score overrides, deleting accounts, and creating, changing and deleting users, crews, members, rounds, plans, duels, splits, follows, blocks, strikes and ratings (permission `manage`). |
 | Admin | Moderation, bans and suspensions, bar reports and suggestions, editing and adding bars and photos, removing a scan. Also Reports in the app. |
 | Manager | Sees everything (emails, photos, money), changes nothing. No Reports in the app. |
 

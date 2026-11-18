@@ -15,6 +15,7 @@ const EXPECTED: Record<Action, Record<Role, boolean>> = {
   delete_account: { founder: true, admin: false, manager: false },
   spend_caps: { founder: true, admin: false, manager: false },
   team: { founder: true, admin: false, manager: false },
+  manage: { founder: true, admin: false, manager: false },
 };
 
 describe("permission matrix", () => {

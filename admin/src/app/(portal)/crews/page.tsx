@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ActionDialog } from "@/components/ActionDialog";
+import { Picker } from "@/components/Picker";
 import { EmptyState, ErrorNote, PageHeader, Pager, Pill, Table } from "@/components/ui";
 import { When } from "@/components/When";
 import { requireStaff } from "@/lib/auth";
 import { firstParam, pageParam, plural } from "@/lib/format";
+import { can } from "@/lib/permissions";
 import { service } from "@/lib/supabase/service";
+import { findUsers } from "../pickers";
+import { createCrew } from "./actions";
 
 export const metadata: Metadata = { title: "Crews · Splitsy Portal" };
 
@@ -30,6 +35,7 @@ export default async function CrewsPage({ searchParams }: PageProps<"/crews">) {
   const params = await searchParams;
   const q = firstParam(params.q);
   const page = pageParam(params.page);
+  const deleted = firstParam(params.deleted) === "1";
   const { data, error } = await service().rpc("admin_crews", {
     actor: staff.id,
     query: q,
@@ -42,7 +48,41 @@ export default async function CrewsPage({ searchParams }: PageProps<"/crews">) {
 
   return (
     <>
-      <PageHeader title="Crews and rounds" subtitle={total ? `${plural(total, "crew")}.` : "Every crew, with its current round."} />
+      <PageHeader
+        title="Crews and rounds"
+        subtitle={total ? `${plural(total, "crew")}.` : "Every crew, with its current round."}
+        actions={
+          can(staff.role, "manage") ? (
+            <ActionDialog action={createCrew} label="Create crew" tone="primary" title="Create a crew" description="The owner sees it in the app straight away; its first round starts like a new crew's." confirmLabel="Create" confirmTone="primary">
+              <div className="grid grid-cols-[5rem_1fr] gap-3">
+                <label className="block">
+                  <span className="label">Emoji</span>
+                  <input name="emoji" required maxLength={16} defaultValue="🍺" className="field text-center text-xl" />
+                </label>
+                <label className="block">
+                  <span className="label">Name</span>
+                  <input name="name" required maxLength={30} className="field" />
+                </label>
+              </div>
+              <Picker name="owner_id" label="Owner" search={findUsers} placeholder="Username, name or email" required />
+              <label className="block">
+                <span className="label">Prize (optional)</span>
+                <input name="prize_text" maxLength={140} className="field" />
+              </label>
+              <label className="block">
+                <span className="label">Round length</span>
+                <select name="round_length" defaultValue="month" className="field">
+                  <option value="week">A week</option>
+                  <option value="two_weeks">Two weeks</option>
+                  <option value="month">A month</option>
+                  <option value="ongoing">Ongoing (never ends)</option>
+                </select>
+              </label>
+            </ActionDialog>
+          ) : null
+        }
+      />
+      {deleted ? <p className="mb-4 text-sm text-[#a6c493]">The crew was deleted. It&apos;s in the log.</p> : null}
       <form className="mb-4 flex gap-2" role="search">
         <input name="q" defaultValue={q} placeholder="Crew name, invite code or a member's @username" className="field" aria-label="Search crews" />
         <button className="btn btn-secondary" type="submit">
