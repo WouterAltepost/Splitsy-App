@@ -18,6 +18,7 @@ import SwiftUI
 /// `findPeople` (searching "ie"), `followRequests`, `followers`, `barReport` (the bar sheet's report question).
 /// Feedback round 6: `barsSplitAt` (the panel behind the profile's "Bars split at" tile), `tipNotice` (how a bar tip
 /// turned out, over the map), `suggestBar` (your pending suggestion's sheet).
+/// 18 Nov 2026: `addBarResults` ("The" typed: suggestions, "Not in the list?", already on the map), `addBarNoMatch`.
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
@@ -35,6 +36,7 @@ enum DebugLaunchScreen: String {
     case userProfile, userProfileLocked, userProfileRequested, findPeople, followRequests, followers, barReport
     case barsSplitAt, tipNotice, suggestBar
     case scanPaused, termsGate, suspended, suspendedTimed, reportSplit, blockedPeople, adminReports
+    case addBarResults, addBarNoMatch
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -277,6 +279,23 @@ private struct DebugLaunchScreenHost: View {
                             origin: nil,
                             knownBars: Bar.samples
                         ),
+                        onFinish: { _ in }
+                    )
+                }
+        case .addBarResults, .addBarNoMatch:
+            Color.stout.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    AddBarSheet(
+                        model: {
+                            let model = AddBarModel(
+                                barService: MockBarService(),
+                                region: MKCoordinateRegion(center: Bar.defaultCenter, latitudinalMeters: 2000, longitudinalMeters: 2000),
+                                origin: CLLocation(latitude: Bar.defaultCenter.latitude, longitude: Bar.defaultCenter.longitude),
+                                knownBars: Bar.samples
+                            )
+                            model.query = screen == .addBarResults ? "The" : "Fahy's"
+                            return model
+                        }(),
                         onFinish: { _ in }
                     )
                 }

@@ -256,12 +256,24 @@ final class LiveBarService: BarService {
         }
     }
 
+    /// Places a stout could be poured: Dutch brown cafés are often filed as cafés, and music venues and hotels have bars.
+    private static let suggestableCategories: [MKPointOfInterestCategory] = [
+        .nightlife, .restaurant, .brewery, .cafe, .musicVenue, .hotel, .winery, .distillery,
+    ]
+
     func searchPlaces(query: String, region: MKCoordinateRegion) async throws(BarServiceError) -> [PlaceResult] {
+        // Bar-like places first; when Apple files the place under something else, any place with that name.
+        let places = try await Self.places(matching: query, in: region, filter: MKPointOfInterestFilter(including: Self.suggestableCategories))
+        if !places.isEmpty { return places }
+        return try await Self.places(matching: query, in: region, filter: nil)
+    }
+
+    private static func places(matching query: String, in region: MKCoordinateRegion, filter: MKPointOfInterestFilter?) async throws(BarServiceError) -> [PlaceResult] {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = query
         request.region = region
         request.resultTypes = .pointOfInterest
-        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.nightlife, .restaurant, .brewery])
+        request.pointOfInterestFilter = filter
         do {
             let response = try await MKLocalSearch(request: request).start()
             return response.mapItems.compactMap(PlaceResult.init(mapItem:))
