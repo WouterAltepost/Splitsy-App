@@ -23,7 +23,7 @@ Images are in `export/posts/<post>/` (carousel slides numbered in order) and `ex
 | When (CET) | Feed | Story |
 |---|---|---|
 | Mon 16 Nov, 18:30 | 01, then 02, then 03 (done) | S1 poll (done) |
-| **Wed 18 Nov**, 18:30 | **10 Out now**, then pin it | **S4 out now**, with a link sticker to the App Store page |
+| **Wed 18 Nov**, 18:30 | **10 Out now**, then pin it | **S0 launch note**, then straight after it **S4 out now** with a link sticker to the App Store page |
 | Thu 19 Nov, 18:30 | 04 So close | S2 quiz (post the answer as a story the next day) |
 | Sat 21 Nov, 12:00 | 05 Your crew | |
 | Mon 23 Nov, 18:30 | 06 Find a proper pour | |
@@ -256,6 +256,10 @@ Upload from `export/stories/`. The dashed boxes you saw in review mark where to 
 - Alt text: An iPhone showing a crew round leaderboard with a podium: Sam first on 311 points, you second on 302, Noor third on 238. Text: "With your crew. Who's on top? One round, one leaderboard. Every split adds its score to your points. Out now on the App Store."
 
 ---
+
+**S0 · Launch note** (`s0-launch-note.png`) · launch day, 18 Nov 2026, posted just before S4
+- No stickers: the text is the story. Post S4 right after it so "Tap through" lands on the link.
+- Alt text: A note in gold and cream serif type on a dark background: "Ladies and gentlemen, the moment you have all been patiently waiting for has come. Your patience will not go unnoticed. Good things settle in their own time, and this one has finally found its line. Tap through. The Splitsy team."
 
 **S4 · Out now** (`s4-out-now.png`) · launch day, 18 Nov 2026
 - Link sticker in the marked space (below the phones): the App Store page, with the sticker text "Get Splitsy". Copy the link from the App Store app (Share → Copy Link).
