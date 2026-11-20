@@ -57,6 +57,10 @@ final class MapModel {
     var sheet: Sheet?
     /// Crowns held by you or a crew mate, by bar.
     private(set) var crowns: [UUID: CrownPin] = [:]
+    /// Bars you rated (phase 11): a small star on their pins. Updated when the bar sheet rates or un-rates.
+    private(set) var ratedBarIds: Set<UUID> = []
+    /// When every bar was last fetched, so coming back to the app refreshes at most once a minute.
+    private var lastFullLoad: Date?
     /// Map filters: only bars known to have every selected feature are shown.
     private(set) var filters: Set<BarFeature> = []
     /// Only bars with a pin rating of 8 or more (`Bar.isTopRated`).
@@ -233,6 +237,7 @@ final class MapModel {
         loadedBounds = nil
         Task { await loadCrowns() }
         Task { await favorites.load() }
+        Task { await loadRatedBars() }
         // The saved copy shows right away; the full refresh runs in the background.
         if barsById.isEmpty { await showSavedBars() }
         Task { await loadAllBars() }
@@ -289,6 +294,7 @@ final class MapModel {
         for bar in all { next[bar.id] = bar }
         barsById = next
         hasAllBars = true
+        lastFullLoad = .now
         loadState = .loaded
         recluster()
         Task.detached(priority: .utility) { BarCache.save(all) }
@@ -457,6 +463,27 @@ final class MapModel {
         visibleRegion?.center ?? userLocation?.coordinate ?? Bar.defaultCenter
     }
 
+    private func loadRatedBars() async {
+        guard let ids = try? await barService.myRatedBarIds() else { return }
+        ratedBarIds = ids
+    }
+
+    func ratingChanged(barId: UUID, isRated: Bool) {
+        if isRated { ratedBarIds.insert(barId) } else { ratedBarIds.remove(barId) }
+    }
+
+    /// Back in the foreground, or a map-tip outcome was just shown (phase 11): fetch every bar again, so a
+    /// suggestion that was approved or turned down shows as it is now instead of after the next launch.
+    /// `force` skips the once-a-minute limit (after a notice the change is certain).
+    func refreshBars(force: Bool = false) {
+        guard hasAllBars || force else { return }
+        if !force, let lastFullLoad, Date.now.timeIntervalSince(lastFullLoad) < 60 { return }
+        lastFullLoad = .now
+        Task { await loadAllBars() }
+        Task { await loadCrowns() }
+        Task { await loadRatedBars() }
+    }
+
     /// A rating changed a bar's aggregates: refresh its pin.
     func updateBar(_ bar: Bar) {
         barsById[bar.id] = bar
@@ -534,6 +561,9 @@ struct MapTab: View {
 struct MapScreen: View {
     @State private var model: MapModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    /// Optional, so previews without it still work.
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
     @Environment(\.openURL) private var openURL
 
     init(model: MapModel) {
@@ -558,12 +588,17 @@ struct MapScreen: View {
             }
         }
         .task(id: model.permission) { await model.run() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.refreshBars() }
+        }
+        .onChange(of: environment?.barsRefreshToken) { _, _ in model.refreshBars(force: true) }
         .sheet(item: $model.sheet, onDismiss: model.sheetDismissed) { sheet in
             switch sheet {
             case .bar(let id):
                 if let bar = model.bar(id: id) {
                     BarDetailSheet(model: BarDetailModel(
-                        bar: bar, barService: model.barService, planner: model.planner, onBarUpdated: model.updateBar
+                        bar: bar, barService: model.barService, planner: model.planner, onBarUpdated: model.updateBar,
+                        onRatingChanged: model.ratingChanged
                     ))
                 }
             case .filters:
@@ -598,7 +633,11 @@ struct MapScreen: View {
                 switch item {
                 case .bar(let bar):
                     Annotation(bar.name, coordinate: bar.coordinate, anchor: .bottom) {
-                        BarPin(name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id, rating: bar.badgeRating, crown: model.crowns[bar.id], isPending: bar.isPending)
+                        BarPin(
+                            name: bar.name, status: bar.status, isSelected: model.selectedBarId == bar.id,
+                            rating: bar.badgeRating, crown: model.crowns[bar.id], isPending: bar.isPending,
+                            isFavorite: model.favorites.contains(bar.id), isRated: model.ratedBarIds.contains(bar.id)
+                        )
                     }
                     .tag(bar.id)
                 case .cluster(let cluster):

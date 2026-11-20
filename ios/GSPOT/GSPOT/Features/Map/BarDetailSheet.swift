@@ -79,13 +79,22 @@ final class BarDetailModel {
     private let planner: BarPlanner?
     /// Called with the bar after a rating changed its aggregates, so the map can update the pin.
     private let onBarUpdated: (Bar) -> Void
+    /// Called with true after you rate the bar, false after you remove your rating (the star on its pin).
+    private let onRatingChanged: (UUID, Bool) -> Void
     private var messageTask: Task<Void, Never>?
 
-    init(bar: Bar, barService: any BarService, planner: BarPlanner? = nil, onBarUpdated: @escaping (Bar) -> Void = { _ in }) {
+    init(
+        bar: Bar,
+        barService: any BarService,
+        planner: BarPlanner? = nil,
+        onBarUpdated: @escaping (Bar) -> Void = { _ in },
+        onRatingChanged: @escaping (UUID, Bool) -> Void = { _, _ in }
+    ) {
         self.bar = bar
         self.barService = barService
         self.planner = planner
         self.onBarUpdated = onBarUpdated
+        self.onRatingChanged = onRatingChanged
     }
 
     func load() async {
@@ -174,6 +183,7 @@ final class BarDetailModel {
         do {
             apply(try await barService.rateBar(id: bar.id, rating: rating))
             myRating = rating
+            onRatingChanged(bar.id, true)
             return true
         } catch {
             ratingError = error.errorDescription
@@ -188,6 +198,7 @@ final class BarDetailModel {
         do {
             apply(try await barService.clearRating(barId: bar.id))
             myRating = nil
+            onRatingChanged(bar.id, false)
             return true
         } catch {
             ratingError = error.errorDescription
@@ -628,7 +639,7 @@ struct BarStatusBadge: View {
 
     var body: some View {
         if isPending {
-            Label("Your suggestion · being checked", systemImage: "clock.fill")
+            Label("Waiting for a check by the Splitsy team", systemImage: "clock.fill")
                 .textStyle(.caption)
                 .foregroundStyle(.gold)
                 .padding(.horizontal, Spacing.xs)

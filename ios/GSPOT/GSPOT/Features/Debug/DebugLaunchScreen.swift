@@ -32,7 +32,7 @@ enum DebugLaunchScreen: String {
     case groups, groupsEmpty, groupDetail, groupDetailQuiet, crewInfo, crewPlans, createCrew, joinCode, crewSettings, leaderboard, memberScans, groupMember, winner
     case eventForm, eventDetail, eventCancelled, eventBarPicker, reminderPrimer
     case profileInsights, settings, editProfile, about, deleteAccount, houseRules, mapClustered
-    case mapImporting, mapOutside, mapFilters, mapFiltered
+    case mapImporting, mapOutside, mapFilters, mapFiltered, mapPins, mapBadges
     case userProfile, userProfileLocked, userProfileRequested, findPeople, followRequests, followers, barReport
     case barsSplitAt, tipNotice, suggestBar
     case scanPaused, termsGate, suspended, suspendedTimed, reportSplit, blockedPeople, adminReports
@@ -242,6 +242,20 @@ private struct DebugLaunchScreenHost: View {
                 }
         case .map:
             MapScreen(model: MapModel(barService: MockBarService(), location: MockLocationService(permission: .allowed)))
+        case .mapPins:
+            DebugPinGallery()
+        case .mapBadges:
+            // A favourite (heart) and a rated bar (star) on the real map (phase 11).
+            MapScreen(model: {
+                let model = MapModel(
+                    barService: MockBarService(myRatings: [Bar.samples[1].id: 8, Bar.samples[2].id: 9]),
+                    location: MockLocationService(permission: .allowed, location: nil)
+                )
+                model.cameraPosition = .region(MKCoordinateRegion(
+                    center: Bar.defaultCenter, span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
+                ))
+                return model
+            }())
         case .mapClustered:
             MapScreen(model: {
                 let model = MapModel(barService: MockBarService(), location: MockLocationService(permission: .allowed, location: nil))
@@ -553,3 +567,46 @@ private struct DebugProfileInsights: View {
     }
 }
 #endif
+
+/// Every pin variant side by side (phase 11: heart for favourites, star for bars you rated).
+private struct DebugPinGallery: View {
+    private let crown = CrownPin(barId: UUID(), holderId: UUID(), isMe: true, avatarColor: .taupe, score: 96)
+
+    var body: some View {
+        ZStack {
+            Color.surface.ignoresSafeArea()
+            Grid(horizontalSpacing: Spacing.xl, verticalSpacing: Spacing.xl) {
+                GridRow {
+                    item("Plain") { BarPin(name: "A", status: .confirmed, isSelected: false) }
+                    item("Favourite") { BarPin(name: "B", status: .confirmed, isSelected: false, isFavorite: true) }
+                    item("Rated") { BarPin(name: "C", status: .confirmed, isSelected: false, isRated: true) }
+                }
+                GridRow {
+                    item("Both + 8.4") {
+                        BarPin(name: "D", status: .confirmed, isSelected: false, rating: 8.4, isFavorite: true, isRated: true)
+                    }
+                    item("Crown + heart") {
+                        BarPin(name: "E", status: .confirmed, isSelected: false, crown: crown, isFavorite: true)
+                    }
+                    item("Unconfirmed") { BarPin(name: "F", status: .unconfirmed, isSelected: false, isRated: true) }
+                }
+                GridRow {
+                    item("Pending") { BarPin(name: "G", status: .unconfirmed, isSelected: false, isPending: true) }
+                    item("Pending, rated") {
+                        BarPin(name: "H", status: .unconfirmed, isSelected: false, isPending: true, isFavorite: true, isRated: true)
+                    }
+                    item("Selected") { BarPin(name: "I", status: .confirmed, isSelected: true, isFavorite: true, isRated: true) }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func item(_ title: String, @ViewBuilder pin: () -> some View) -> some View {
+        VStack(spacing: Spacing.xs) {
+            pin()
+            Text(title).textStyle(.caption).foregroundStyle(.foamMuted)
+        }
+        .frame(width: 96)
+    }
+}

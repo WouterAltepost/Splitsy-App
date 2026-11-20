@@ -131,6 +131,8 @@ protocol BarService: AnyObject {
     func clearRating(barId: UUID) async throws(BarServiceError) -> Bar
     /// The caller's rating for a bar, or nil.
     func myRating(barId: UUID) async throws(BarServiceError) -> Int?
+    /// Every bar the caller rated (their own `bar_ratings` rows), for the star on map pins (phase 11).
+    func myRatedBarIds() async throws(BarServiceError) -> Set<UUID>
     /// Rated bars near a point, best weighted rating first.
     func bestNearby(lat: Double, lng: Double, radiusM: Double) async throws(BarServiceError) -> [RatedBar]
     /// Bars whose name contains `name` (case-insensitive), at most 20, for pickers when the bar isn't nearby.
@@ -319,6 +321,16 @@ final class LiveBarService: BarService {
     func favoriteBarIds() async throws(BarServiceError) -> Set<UUID> {
         do {
             let rows: [FavoriteRow] = try await client.from("bar_favorites").select("bar_id").execute().value
+            return Set(rows.map(\.barId))
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func myRatedBarIds() async throws(BarServiceError) -> Set<UUID> {
+        do {
+            // RLS shows only the caller's own ratings.
+            let rows: [FavoriteRow] = try await client.from("bar_ratings").select("bar_id").limit(5_000).execute().value
             return Set(rows.map(\.barId))
         } catch {
             throw Self.map(error)
@@ -839,6 +851,11 @@ final class MockBarService: BarService {
     func myRating(barId: UUID) async throws(BarServiceError) -> Int? {
         try await simulate()
         return myRatings[barId]
+    }
+
+    func myRatedBarIds() async throws(BarServiceError) -> Set<UUID> {
+        try await simulate()
+        return Set(myRatings.keys)
     }
 
     func bestNearby(lat: Double, lng: Double, radiusM: Double) async throws(BarServiceError) -> [RatedBar] {

@@ -13,6 +13,10 @@ struct BarPin: View {
     var crown: CrownPin?
     /// Your suggestion, still being checked (feedback round 6): dashed, with a clock.
     var isPending = false
+    /// One of your favourites (phase 11): a small ruby heart, bottom left.
+    var isFavorite = false
+    /// You rated the pour here (phase 11): a small gold star, bottom right (the pending clock wins that corner).
+    var isRated = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
@@ -45,6 +49,18 @@ struct BarPin: View {
                         .overlay { Circle().strokeBorder(Color.stout, lineWidth: 1) }
                         .offset(x: -8, y: -7)
                         .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if isFavorite {
+                    cornerBadge("heart.fill", tint: .foam, background: .ruby)
+                        .offset(x: -6, y: 4)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if isRated && !isPending {
+                    cornerBadge("star.fill", tint: .stout, background: .gold)
+                        .offset(x: 6, y: 4)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -91,10 +107,22 @@ struct BarPin: View {
     }
 
     private var accessibilityText: String {
-        var text = "\(name), \(isPending ? "your suggestion, being checked" : isConfirmed ? "serves stout" : "not confirmed yet")"
+        var text = "\(name), \(isPending ? "your suggestion, waiting for a check by the Splitsy team" : isConfirmed ? "serves stout" : "not confirmed yet")"
         if let rating { text += ", pour rating \(rating.formatted(.number.precision(.fractionLength(1))))" }
         if let crown { text += crown.isMe ? ", you hold the crown" : ", a crew mate holds the crown" }
+        if isFavorite { text += ", one of your favourites" }
+        if isRated { text += ", you rated it" }
         return text
+    }
+
+    private func cornerBadge(_ systemName: String, tint: Color, background: Color) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(tint)
+            .frame(width: 16, height: 16)
+            .background(background, in: Circle())
+            .overlay { Circle().strokeBorder(Color.stout, lineWidth: 1) }
+            .accessibilityHidden(true)
     }
 
     private var scale: CGFloat {

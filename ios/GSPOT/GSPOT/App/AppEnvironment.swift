@@ -26,6 +26,9 @@ final class AppEnvironment {
     let camera = CameraController()
     /// What this user reported (hidden on this phone at once). Loaded when the app opens.
     let contentFilter = ContentFilter()
+    /// Bumped when the map's bar set may be stale, e.g. after a map-tip outcome was shown (phase 11): a rejected
+    /// suggestion must disappear from the map straight away, not after the next launch.
+    var barsRefreshToken = 0
 
     init(
         auth: any AuthService,

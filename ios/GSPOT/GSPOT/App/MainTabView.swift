@@ -111,6 +111,8 @@ struct MainTabView: View {
                 model.tipNotices = notices
                 // Marked seen once fetched: each outcome is told once, even if the app closes before it's read.
                 try? await environment.bars.markMapTipNoticesSeen(notices.map(\.id))
+                // An approved or rejected suggestion changes the map: reload it now.
+                environment.barsRefreshToken += 1
             }
         }
         // Set the camera up while the user looks at the map, so the first tap on Scan only starts the feed.
