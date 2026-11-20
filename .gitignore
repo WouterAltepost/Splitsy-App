@@ -20,3 +20,7 @@ supabase/.branches/
 # VS Code / SweetPad / build server
 .vscode/settings.json
 buildServer.json
+
+# Screenshots of Apple key pages (key IDs, issuer ID): keep them local
+sign-in-key.png
+splitsy-cli-key.png
