@@ -17,20 +17,26 @@ nonisolated enum SplitDirection: String, Codable, Sendable {
 
 /// Why `score-scan` rejected a photo. Unknown values from a newer server decode as `.other`.
 nonisolated enum RejectReason: Codable, Hashable, Sendable {
+    /// A screenshot, a photo of a screen or of a printed photo (phase 11).
+    case notARealPhoto
     case notAStout
     case lowConfidence
     case lineNotVisible
     case gNotFound
     case badMeasurements
+    /// A library photo without a capture date, or taken more than 12 hours ago (phase 11).
+    case oldPhoto
     case other(String)
 
     init(rawValue: String) {
         switch rawValue {
+        case "not_a_real_photo": self = .notARealPhoto
         case "not_a_stout": self = .notAStout
         case "low_confidence": self = .lowConfidence
         case "line_not_visible": self = .lineNotVisible
         case "g_not_found": self = .gNotFound
         case "bad_measurements": self = .badMeasurements
+        case "old_photo": self = .oldPhoto
         default: self = .other(rawValue)
         }
     }
@@ -46,11 +52,13 @@ nonisolated enum RejectReason: Codable, Hashable, Sendable {
 
     var rawValue: String {
         switch self {
+        case .notARealPhoto: "not_a_real_photo"
         case .notAStout: "not_a_stout"
         case .lowConfidence: "low_confidence"
         case .lineNotVisible: "line_not_visible"
         case .gNotFound: "g_not_found"
         case .badMeasurements: "bad_measurements"
+        case .oldPhoto: "old_photo"
         case .other(let value): value
         }
     }
@@ -129,6 +137,8 @@ nonisolated struct Scan: Codable, Hashable, Identifiable, Sendable {
     let createdAt: Date
     /// Filled when the query embeds `bars(name)`.
     let bar: BarName?
+    /// The one crew this split counts for (phase 11); nil = all my crews. Changed with `set_scan_crew`.
+    var countsForGroup: UUID? = nil
 
     nonisolated struct BarName: Codable, Hashable, Sendable {
         let name: String
@@ -161,6 +171,7 @@ nonisolated struct Scan: Codable, Hashable, Identifiable, Sendable {
         case model
         case createdAt = "created_at"
         case bar = "bars"
+        case countsForGroup = "counts_for_group"
     }
 
     var isUnbranded: Bool { mode == .unbranded }
@@ -230,6 +241,12 @@ nonisolated struct ScanAllowance: Decodable, Hashable, Sendable {
     }
 }
 
+/// Where the photo came from (phase 11). A library photo carries the capture date the phone read from it.
+nonisolated enum PhotoOrigin: Hashable, Sendable {
+    case camera
+    case library(takenAt: Date)
+}
+
 /// The `score-scan` request body.
 nonisolated struct ScoreRequest: Encodable, Hashable, Sendable {
     let clientScanId: UUID
@@ -238,6 +255,7 @@ nonisolated struct ScoreRequest: Encodable, Hashable, Sendable {
     let lat: Double?
     let lng: Double?
     let timezone: String
+    var origin: PhotoOrigin = .camera
 
     enum CodingKeys: String, CodingKey {
         case clientScanId = "client_scan_id"
@@ -246,6 +264,8 @@ nonisolated struct ScoreRequest: Encodable, Hashable, Sendable {
         case lat
         case lng
         case timezone
+        case source
+        case takenAt = "taken_at"
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -257,6 +277,13 @@ nonisolated struct ScoreRequest: Encodable, Hashable, Sendable {
         try container.encode(lat, forKey: .lat)
         try container.encode(lng, forKey: .lng)
         try container.encode(timezone, forKey: .timezone)
+        switch origin {
+        case .camera:
+            try container.encode("camera", forKey: .source)
+        case .library(let takenAt):
+            try container.encode("library", forKey: .source)
+            try container.encode(takenAt.ISO8601Format(), forKey: .takenAt)
+        }
     }
 }
 

@@ -90,7 +90,7 @@ struct BarPickerSheet: View {
                     Button { onChoose(.notAtBar) } label: {
                         PickerRow(
                             title: "Not at a bar",
-                            subtitle: "Still scored, but it won't count for the leaderboard",
+                            subtitle: "Counts for rounds, not for bar crowns",
                             systemImage: "mappin.slash",
                             isSelected: current == .notAtBar
                         )

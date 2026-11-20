@@ -72,7 +72,7 @@ nonisolated struct Standing: Codable, Hashable, Identifiable, Sendable {
     let bestScore: Int?
     let rank: Int
     var avatarPath: String? = nil
-    /// Counted splits in the round (scored, at a bar). Shown, never ranked on.
+    /// Counted splits in the round (scored, at a bar or not, for this crew or all crews). Shown, never ranked on.
     var splitCount: Int = 0
     /// Someone you blocked (phase 09): the server sends them as "Blocked player" without a photo.
     var isBlocked: Bool? = nil
@@ -166,7 +166,7 @@ nonisolated enum CompetitionCopy {
     }
 
     /// The scoring rule, said the same way everywhere.
-    static let pointsRule = "Every scored split at a bar adds its score to your points. Points measure how well you split: one scan per pint, at most one scored split every 20 minutes."
+    static let pointsRule = "Every scored split adds its score to your points, at a bar or not. Points measure how well you split: one scan per pint, at most one scored split every 20 minutes."
 
     /// How the crew plays, for the crew info: "Rounds of 1 week, back to back", "Custom: 14 Nov – 21 Nov" or
     /// "Ongoing, no end date".

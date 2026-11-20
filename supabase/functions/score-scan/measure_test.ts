@@ -1,5 +1,5 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
-import { jpegSize, toFractions } from "./measure.ts";
+import { jpegSize, MEASUREMENT_SCHEMA, toFractions } from "./measure.ts";
 import { parseMeasurements } from "./score.ts";
 
 /** SOI, an APP0 segment, then a baseline frame header for `width` × `height`. */
@@ -21,7 +21,7 @@ Deno.test("jpegSize rejects bytes that aren't a JPEG", () => {
 
 Deno.test("pixel rows become 0..1 fractions that parse as measurements", () => {
   const raw = {
-    is_stout_pint: true, glass_fully_visible: true, g_logo_visible: true,
+    is_live_photo_of_real_glass: true, is_stout_pint: true, glass_fully_visible: true, g_logo_visible: true,
     g_top_px: 1000, g_bottom_px: 1200, glass_rim_px: 400, glass_base_px: 2200, boundary_px: 1100,
     confidence: 0.9, issues: [],
   };
@@ -31,7 +31,7 @@ Deno.test("pixel rows become 0..1 fractions that parse as measurements", () => {
 
 Deno.test("missing rows stay null", () => {
   const raw = {
-    is_stout_pint: true, glass_fully_visible: false, g_logo_visible: false,
+    is_live_photo_of_real_glass: true, is_stout_pint: true, glass_fully_visible: false, g_logo_visible: false,
     g_top_px: null, g_bottom_px: null, glass_rim_px: null, glass_base_px: null, boundary_px: 900,
     confidence: 0.7, issues: ["glass_cut_off"],
   };
@@ -44,4 +44,9 @@ Deno.test("a scan's cost comes from its usage, unknown models on the high side",
   // 5,000 input and 2,000 output tokens on Sonnet 5.5: $0.01 + $0.02.
   assertAlmostEquals(responseCost("claude-sonnet-5-5", { input_tokens: 5_000, output_tokens: 2_000 }), 0.03, 1e-9);
   assertAlmostEquals(responseCost("some-fallback", { input_tokens: 1_000_000, output_tokens: 0 }), 5, 1e-9);
+});
+
+Deno.test("the schema asks whether it's a live photo of a real glass, and requires it", () => {
+  assertEquals(MEASUREMENT_SCHEMA.properties.is_live_photo_of_real_glass.type, "boolean");
+  assertEquals((MEASUREMENT_SCHEMA.required as readonly string[]).includes("is_live_photo_of_real_glass"), true);
 });

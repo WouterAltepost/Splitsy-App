@@ -3,6 +3,8 @@
 
 import {
   COOLDOWN_MINUTES,
+  LIBRARY_PHOTO_CLOCK_SKEW_MINUTES,
+  MAX_LIBRARY_PHOTO_AGE_HOURS,
   MAX_ATTEMPTS_PER_NIGHT,
   MIN_CONFIDENCE,
   NIGHT_START_HOUR,
@@ -27,6 +29,8 @@ export type Issue = (typeof ISSUES)[number];
 
 /** The model's output, exactly as the `report_measurements` schema defines it. Coordinates are 0..1 from the top. */
 export interface Measurements {
+  /** False for a screenshot, a photo of a screen or a photo of a printed photo (phase 11). */
+  is_live_photo_of_real_glass: boolean;
   is_stout_pint: boolean;
   glass_fully_visible: boolean;
   g_logo_visible: boolean;
@@ -39,7 +43,14 @@ export interface Measurements {
   issues: Issue[];
 }
 
-export type RejectReason = "not_a_stout" | "low_confidence" | "line_not_visible" | "g_not_found" | "bad_measurements";
+export type RejectReason =
+  | "not_a_real_photo"
+  | "not_a_stout"
+  | "low_confidence"
+  | "line_not_visible"
+  | "g_not_found"
+  | "bad_measurements"
+  | "old_photo";
 export type Mode = "branded" | "unbranded";
 export type Direction = "on" | "above" | "below";
 export type Tier = keyof typeof TIER_MIN_SCORES;
@@ -69,7 +80,7 @@ export interface Display {
 }
 
 const COORDINATE_KEYS = ["g_top_y", "g_bottom_y", "glass_rim_y", "glass_base_y", "boundary_y"] as const;
-const FLAG_KEYS = ["is_stout_pint", "glass_fully_visible", "g_logo_visible"] as const;
+const FLAG_KEYS = ["is_live_photo_of_real_glass", "is_stout_pint", "glass_fully_visible", "g_logo_visible"] as const;
 
 /**
  * Checks the shape of the model's JSON. Structured outputs already guarantee it,
@@ -83,6 +94,7 @@ export function parseMeasurements(value: unknown): Measurements | null {
   if (!COORDINATE_KEYS.every((key) => v[key] === null || typeof v[key] === "number")) return null;
   if (typeof v.confidence !== "number" || !Array.isArray(v.issues)) return null;
   return {
+    is_live_photo_of_real_glass: v.is_live_photo_of_real_glass as boolean,
     is_stout_pint: v.is_stout_pint as boolean,
     glass_fully_visible: v.glass_fully_visible as boolean,
     g_logo_visible: v.g_logo_visible as boolean,
@@ -110,6 +122,7 @@ function isUnitInterval(value: number): boolean {
 
 /** Rejection rules in the order of SPEC 5.3. The first one that holds wins. */
 export function validate(m: Measurements): Validation {
+  if (!m.is_live_photo_of_real_glass) return { ok: false, reason: "not_a_real_photo" };
   if (!m.is_stout_pint) return { ok: false, reason: "not_a_stout" };
   if (!(m.confidence >= MIN_CONFIDENCE)) return { ok: false, reason: "low_confidence" };
   if (m.boundary_y === null) return { ok: false, reason: "line_not_visible" };
@@ -192,6 +205,35 @@ export function displayFor(result: Pick<ScoreResult, "r" | "direction" | "tier">
       break;
   }
   return { tier_label: TIER_LABELS[result.tier], message, offset_percent: percent };
+}
+
+// --- Where the photo came from (phase 11) ---
+
+export type PhotoSource = "camera" | "library";
+
+/** The request's `source`; anything but "library" (older builds send nothing) is treated as a camera photo. */
+export function photoSource(value: unknown): PhotoSource {
+  return value === "library" ? "library" : "camera";
+}
+
+/** The request's `taken_at` as a date, or null when it's missing or not a date. */
+export function parseTakenAt(value: unknown): Date | null {
+  if (typeof value !== "string") return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * A library photo must carry its capture date, taken at most MAX_LIBRARY_PHOTO_AGE_HOURS ago (and not later than
+ * a little clock drift from now). Returns the rejection, or null when the photo may be scored. Camera photos pass.
+ */
+export function libraryPhotoProblem(source: PhotoSource, takenAt: Date | null, now: Date): "old_photo" | null {
+  if (source !== "library") return null;
+  if (!takenAt) return "old_photo";
+  const ageMs = now.getTime() - takenAt.getTime();
+  if (ageMs > MAX_LIBRARY_PHOTO_AGE_HOURS * 3_600_000) return "old_photo";
+  if (-ageMs > LIBRARY_PHOTO_CLOCK_SKEW_MINUTES * 60_000) return "old_photo";
+  return null;
 }
 
 // --- Nights, distances and rate limits ---

@@ -59,6 +59,11 @@ const nullableNumber = (description: string) => ({ anyOf: [{ type: "number" }, {
 export const MEASUREMENT_SCHEMA = {
   type: "object",
   properties: {
+    is_live_photo_of_real_glass: {
+      type: "boolean",
+      description:
+        "The photo was taken of a real glass in front of the camera. False for a screenshot, a photo of a screen, or a photo of a printed photo",
+    },
     is_stout_pint: { type: "boolean", description: "The photo shows a pint glass of stout (dark body, cream head)" },
     glass_fully_visible: { type: "boolean", description: "The whole glass, rim to base, is inside the frame" },
     g_logo_visible: { type: "boolean", description: "A large letter G is printed on the glass and clearly visible" },
@@ -73,6 +78,7 @@ export const MEASUREMENT_SCHEMA = {
     issues: { type: "array", items: { type: "string", enum: [...ISSUES] } },
   },
   required: [
+    "is_live_photo_of_real_glass",
     "is_stout_pint",
     "glass_fully_visible",
     "g_logo_visible",
@@ -99,7 +105,8 @@ The photo should show one pint glass of stout: a dark body with a cream-coloured
 Rules:
 - Be precise to a few pixels: zoom in on the G and on the line before you answer.
 - Return null for any line you cannot see clearly. A null is far better than a guess.
-- is_stout_pint is false for anything that isn't a glass of stout: another drink, an empty glass, a screen, a drawing.
+- is_live_photo_of_real_glass is false only when you see clear signs the camera photographed a picture instead of a real glass: a screenshot (status bar, app or website interface, overlaid text or buttons), a photo of a screen (visible pixels, moiré, screen glare, bezels or a device frame), or a photo of a printed photo or poster (paper edges, print texture). An ordinary photo of a real pint, even blurry, dark or at an angle, is true. Still measure everything else as usual.
+- is_stout_pint is false for anything that isn't a glass of stout: another drink, an empty glass, a drawing.
 - g_logo_visible is true only when a letter G is printed on the glass and you can see it well enough to locate its top and bottom edges.
 - glass_fully_visible is true only when both the rim and the base are inside the frame.
 - confidence reflects how precise your line positions are: lower it for blur, darkness, glare, odd angles or a boundary that's hard to place.

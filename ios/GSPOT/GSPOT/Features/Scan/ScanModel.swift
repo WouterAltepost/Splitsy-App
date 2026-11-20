@@ -51,13 +51,16 @@ final class ScanModel {
     private struct Attempt {
         let clientScanId = UUID()
         let image: UIImage
+        /// Camera, or a library photo with its capture date (phase 11: only photos from the last 12 hours).
+        var origin: PhotoOrigin = .camera
         /// A small copy for the blurred full-screen backdrop; blurring the full photo would be wasteful.
         let backdrop: UIImage?
         var jpeg: Data?
         var photoPath: String?
 
-        init(image: UIImage) {
+        init(image: UIImage, origin: PhotoOrigin = .camera) {
             self.image = image
+            self.origin = origin
             self.backdrop = image.preparingThumbnail(of: CGSize(width: 240, height: 320))
         }
     }
@@ -77,12 +80,21 @@ final class ScanModel {
     /// Where the glass is in the current photo, for the analysing animation. Found on-device; cosmetic only.
     private(set) var pintBox = PintLocator.fallback
     var isBarPickerPresented = false
+    /// The one-time "put the G in the box" tip before the first scan (phase 11).
+    private(set) var isGuideTipVisible: Bool
+    /// The crews you're in, for "Counts for" on the result (phase 11). Shown with 2 or more.
+    private(set) var myCrews: [Crew] = []
+    /// The crew the latest scored split counts for; nil = all my crews.
+    private(set) var resultCrew: UUID?
+    private(set) var isSavingCrew = false
+    private(set) var crewError: String?
 
     let camera: CameraController
     let barService: any BarService
     private let scans: any ScanService
     private let location: any LocationService
     private let store: LocalStore
+    private let groups: (any GroupService)?
     private let userId: UUID
     private var attempt: Attempt?
     private(set) var lastLocation: CLLocation?
@@ -96,12 +108,15 @@ final class ScanModel {
         location: any LocationService,
         store: LocalStore,
         userId: UUID,
-        camera: CameraController = CameraController()
+        camera: CameraController = CameraController(),
+        groups: (any GroupService)? = nil
     ) {
         self.scans = scans
         self.barService = bars
         self.location = location
         self.store = store
+        self.groups = groups
+        self.isGuideTipVisible = !store.hasSeenScanGuideTip
         self.userId = userId
         self.camera = camera
         // With the camera allowed, the viewfinder is the first thing drawn: no spinner on the way in.
@@ -144,7 +159,34 @@ final class ScanModel {
         }
         async let allowance: Void = refreshAllowance()
         async let bar: Void = locateBar()
-        _ = await (allowance, bar)
+        async let crews: Void = loadCrews()
+        _ = await (allowance, bar, crews)
+    }
+
+    private func loadCrews() async {
+        guard let groups, let crews = try? await groups.myCrews() else { return }
+        myCrews = crews
+    }
+
+    func dismissGuideTip() {
+        store.hasSeenScanGuideTip = true
+        isGuideTipVisible = false
+    }
+
+    /// "Counts for" on the result: one crew, or nil for all my crews. Saved at once; reverts on failure.
+    func chooseCrew(_ crewId: UUID?) async {
+        guard case .result(let scan, _) = phase, crewId != resultCrew, !isSavingCrew else { return }
+        let previous = resultCrew
+        resultCrew = crewId
+        crewError = nil
+        isSavingCrew = true
+        defer { isSavingCrew = false }
+        do throws(ScanServiceError) {
+            try await scans.setCrew(scanId: scan.id, groupId: crewId)
+        } catch {
+            resultCrew = previous
+            crewError = "Couldn't change that. Try again from the split later."
+        }
     }
 
     /// The scanner went away: the feed stops a few seconds later, unless the user comes straight back.
@@ -234,9 +276,16 @@ final class ScanModel {
     }
 
     /// A photo from the library instead of the camera (every build). Works without camera access.
-    func usePickedPhoto(_ image: UIImage) {
+    /// Phase 11: only a photo taken in the last 12 hours, with its capture date; anything else stays on the phone.
+    func usePickedPhoto(_ picked: PickedPhoto.ScanPick) {
         guard [.idle, .primer, .cameraDenied].contains(phase), !isScoringPaused(at: .now) else { return }
-        attempt = Attempt(image: image)
+        guard let takenAt = picked.takenAt, PickedPhoto.isRecent(takenAt, now: .now) else {
+            captureError = PickedPhoto.tooOldMessage
+            return
+        }
+        captureError = nil
+        let image = picked.image
+        attempt = Attempt(image: image, origin: .library(takenAt: takenAt))
         phase = .preview
         Task { await locatePint(in: image) }
     }
@@ -293,11 +342,14 @@ final class ScanModel {
                 barId: barChoice.bar?.id,
                 lat: fix?.coordinate.latitude,
                 lng: fix?.coordinate.longitude,
-                timezone: TimeZone.current.identifier
+                timezone: TimeZone.current.identifier,
+                origin: current.origin
             )
             switch try await scans.score(request) {
             case .scored(let scan, let display, let until):
                 cooldownUntil = until
+                resultCrew = scan.countsForGroup
+                crewError = nil
                 phase = .result(scan, display)
             case .rejected(let scan):
                 phase = .rejected(scan)

@@ -96,7 +96,12 @@ export async function updateScan(_: ActionState, form: FormData): Promise<Action
     const scanId = uuid(form, "scan_id");
     const takenAt = text(form, "taken_at");
     const minute = (v: string) => (v ? Math.floor(Date.parse(v) / 60_000) : NaN);
-    const fields: Record<string, unknown> = { bar_id: text(form, "bar_id"), at_bar: text(form, "at_bar") === "on" };
+    const fields: Record<string, unknown> = {
+      bar_id: text(form, "bar_id"),
+      at_bar: text(form, "at_bar") === "on",
+      // "" = all their crews (phase 11).
+      counts_for_group: text(form, "counts_for_group"),
+    };
     if (takenAt && minute(takenAt) !== minute(text(form, "taken_at_was"))) fields.created_at = new Date(takenAt).toISOString();
     const { error } = await service().rpc("admin_update_scan", { actor: staff.id, scan_id: scanId, fields, reason: reason(form) });
     if (error) throw error;

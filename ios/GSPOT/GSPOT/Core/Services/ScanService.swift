@@ -47,6 +47,8 @@ protocol ScanService: AnyObject {
     func scan(id: UUID) async throws(ScanServiceError) -> Scan?
     /// A scan photo decoded to at most `maxPixelSize` on the long edge (`ScanPhotoCache`), cached by storage key.
     func photo(for scan: Scan, maxPixelSize: CGFloat) async throws(ScanServiceError) -> UIImage
+    /// Which crew one of your own scored splits counts for (`set_scan_crew`, phase 11). Nil = all your crews.
+    func setCrew(scanId: UUID, groupId: UUID?) async throws(ScanServiceError)
 }
 
 /// Shared by the live and mock services. Resizing and encoding a 12 MP photo takes long enough to stutter
@@ -204,6 +206,31 @@ final class LiveScanService: ScanService {
         }
     }
 
+    func setCrew(scanId: UUID, groupId: UUID?) async throws(ScanServiceError) {
+        do {
+            try await client.rpc("set_scan_crew", params: SetCrewParams(scanId: scanId, groupId: groupId)).execute()
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    private nonisolated struct SetCrewParams: Encodable, Sendable {
+        let scanId: UUID
+        let groupId: UUID?
+
+        enum CodingKeys: String, CodingKey {
+            case scanId = "scan_id"
+            case groupId = "group_id"
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(scanId, forKey: .scanId)
+            // An explicit null: "all my crews".
+            try container.encode(groupId, forKey: .groupId)
+        }
+    }
+
     /// Only for fetching a photo that isn't cached yet. Signed URLs are cached until shortly before they expire.
     private func signedURL(for scan: Scan) async throws(ScanServiceError) -> URL {
         let key = scan.storageKey
@@ -326,6 +353,11 @@ final class MockScanService: ScanService {
     func photo(for scan: Scan, maxPixelSize: CGFloat) async throws(ScanServiceError) -> UIImage {
         try await simulate()
         return SamplePintImage.uiImage
+    }
+
+    func setCrew(scanId: UUID, groupId: UUID?) async throws(ScanServiceError) {
+        try await simulate()
+        if let index = history.firstIndex(where: { $0.id == scanId }) { history[index].countsForGroup = groupId }
     }
 
     private func simulate() async throws(ScanServiceError) {

@@ -3,11 +3,13 @@ import SwiftUI
 /// The scan reveal from docs/DESIGN.md, about 1.8 s, driven by one stage counter:
 /// target line draws → measured line draws → score counts up → tier badge springs in (+ haptic) → perfect extras.
 /// Under Reduce Motion everything fades in at once.
-struct ScanResultView: View {
+struct ScanResultView<Extra: View>: View {
     let scan: Scan
     let display: ScanDisplay?
     let photo: UIImage
     let onDone: () -> Void
+    /// Under the message: "Counts for" when the person is in two or more crews (phase 11).
+    @ViewBuilder var extra: Extra
 
     private enum Stage: Int, Comparable {
         case photo, target, measured, counting, badge, celebrate
@@ -95,6 +97,10 @@ struct ScanResultView: View {
                     .opacity(stage >= .badge ? 1 : 0)
             }
 
+            extra
+                .opacity(stage >= .badge ? 1 : 0)
+                .disabled(stage < .badge)
+
             PrimaryButton("Done", action: onDone)
                 .padding(.top, Spacing.xs)
                 .opacity(stage >= .badge ? 1 : 0)
@@ -142,6 +148,12 @@ struct ScanResultView: View {
     }
 }
 
+extension ScanResultView where Extra == EmptyView {
+    init(scan: Scan, display: ScanDisplay?, photo: UIImage, onDone: @escaping () -> Void) {
+        self.init(scan: scan, display: display, photo: photo, onDone: onDone) { EmptyView() }
+    }
+}
+
 #Preview("Excellent") {
     ScanResultView(scan: .sample(), display: nil, photo: SamplePintImage.uiImage, onDone: {})
         .screenBackground()
@@ -155,6 +167,14 @@ struct ScanResultView: View {
         photo: SamplePintImage.uiImage,
         onDone: {}
     )
+    .screenBackground()
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Counts for") {
+    ScanResultView(scan: .sample(), display: nil, photo: SamplePintImage.uiImage, onDone: {}) {
+        CrewChoiceMenu(crews: Crew.samples, selection: nil, isSaving: false, error: nil) { _ in }
+    }
     .screenBackground()
     .preferredColorScheme(.dark)
 }

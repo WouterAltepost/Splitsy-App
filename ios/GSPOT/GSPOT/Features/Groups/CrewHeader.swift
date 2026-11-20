@@ -167,7 +167,7 @@ struct CrewLeaderboard: View {
                 }
                 .animation(Motion.respecting(reduceMotion, Motion.standard), value: standings)
                 if !standings.contains(where: \.hasScored) {
-                    Text("No counted splits yet. Scored scans at a bar during the round count.")
+                    Text("No counted splits yet. Every scored split during the round counts.")
                         .textStyle(.callout)
                         .foregroundStyle(.foamMuted)
                 }

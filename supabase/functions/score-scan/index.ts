@@ -11,9 +11,13 @@ import {
   displayFor,
   haversineM,
   isValidTimeZone,
+  libraryPhotoProblem,
   nextMonthStart,
   nightKey,
   parseExemptUserIds,
+  parseTakenAt,
+  type PhotoSource,
+  photoSource,
   rateLimit,
   score,
   validate,
@@ -28,6 +32,10 @@ interface ScoreRequest {
   lat: number | null;
   lng: number | null;
   timezone: string;
+  /** "library" for a photo picked from the library; older builds send nothing (treated as camera). */
+  source: PhotoSource;
+  /** A library photo's capture date, read by the phone. */
+  taken_at: Date | null;
 }
 
 type ScanRow = Record<string, unknown> & {
@@ -60,7 +68,16 @@ function parseRequest(body: Record<string, unknown>): ScoreRequest | null {
   if (typeof photo_path !== "string" || typeof timezone !== "string") return null;
   if (bar_id !== null && (typeof bar_id !== "string" || !UUID.test(bar_id))) return null;
   if (!isNumberOrNull(lat) || !isNumberOrNull(lng) || (lat === null) !== (lng === null)) return null;
-  return { client_scan_id: client_scan_id.toLowerCase(), photo_path, bar_id: bar_id?.toLowerCase() ?? null, lat, lng, timezone };
+  return {
+    client_scan_id: client_scan_id.toLowerCase(),
+    photo_path,
+    bar_id: bar_id?.toLowerCase() ?? null,
+    lat,
+    lng,
+    timezone,
+    source: photoSource(body.source),
+    taken_at: parseTakenAt(body.taken_at),
+  };
 }
 
 function displayForRow(row: ScanRow) {
@@ -221,6 +238,8 @@ async function handle(req: Request): Promise<Response> {
     at_bar: atBar,
     timezone: request.timezone,
     night_key: tonight,
+    photo_source: body.source === undefined ? null : request.source,
+    photo_taken_at: request.taken_at?.toISOString() ?? null,
   };
   const clearedResult = {
     reject_reason: null,
@@ -231,6 +250,13 @@ async function handle(req: Request): Promise<Response> {
     score: null,
     tier: null,
   };
+
+  // 5b. A library photo must be recent (phase 11). Rejected without a model call, so it costs nothing.
+  const photoProblem = libraryPhotoProblem(request.source, request.taken_at, now);
+  if (photoProblem) {
+    const rejected = await save(admin, existing, { ...base, ...clearedResult, status: "rejected", reject_reason: photoProblem });
+    return json({ scan: rejected, display: null, cooldown_until: cooldownUntil(lastScoredAt)?.toISOString() ?? null });
+  }
 
   // 6. The monthly cap. At the cap nothing is called or stored, so the attempt doesn't count against the user.
   const spendMonth = await reserveScan(admin);

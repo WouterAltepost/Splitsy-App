@@ -181,7 +181,7 @@ struct LeaderboardView: View {
                         Text(model.competition.status() == .upcoming ? "Not started yet" : "No counted splits yet")
                             .textStyle(.headline)
                             .foregroundStyle(.foam)
-                        Text("Scored scans at a bar during the round count. \(CompetitionCopy.pointsRule)")
+                        Text("Every scored split during the round counts, at a bar or not. \(CompetitionCopy.pointsRule)")
                             .textStyle(.callout)
                             .foregroundStyle(.foamMuted)
                     }
@@ -210,7 +210,7 @@ struct LeaderboardView: View {
     }
 
     private var rulesFootnote: some View {
-        Text("Points: \(CompetitionCopy.pointsRule) Scans that aren't at a bar don't count.")
+        Text("Points: \(CompetitionCopy.pointsRule) A split set to count for another crew doesn't count here.")
             .textStyle(.caption)
             .foregroundStyle(.foamMuted)
     }

@@ -41,6 +41,13 @@ final class LocalStore {
         static let hasSeenReminderPrimer = "gspot.hasSeenReminderPrimer"
         static let lastSignInEmail = "gspot.lastSignInEmail"
         static let appleDisplayName = "gspot.appleDisplayName"
+        static let hasSeenScanGuideTip = "gspot.hasSeenScanGuideTip"
+    }
+
+    /// Set once the "put the G in the box" tip has been shown (phase 11), so it appears before the first scan only.
+    var hasSeenScanGuideTip: Bool {
+        get { defaults.bool(forKey: Key.hasSeenScanGuideTip) }
+        set { defaults.set(newValue, forKey: Key.hasSeenScanGuideTip) }
     }
 
     /// The name Apple gave on the first Sign in with Apple (it's only sent once), to prefill profile setup.

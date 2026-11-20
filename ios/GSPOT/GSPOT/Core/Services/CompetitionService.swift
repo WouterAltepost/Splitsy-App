@@ -32,7 +32,7 @@ protocol CompetitionService: AnyObject {
     /// Ended rounds with their winners, newest first.
     func past(crewId: UUID) async throws(CompetitionServiceError) -> [PastCompetition]
     func standings(competitionId: UUID) async throws(CompetitionServiceError) -> [Standing]
-    /// A member's scans that counted: scored, at a bar, inside the window. Newest first.
+    /// A member's scans that counted: scored, for this crew or all crews, inside the window. Newest first.
     func countedScans(competition: Competition, userId: UUID) async throws(CompetitionServiceError) -> [Scan]
 
     // Duels: best single split within the window wins.
@@ -84,7 +84,8 @@ final class LiveCompetitionService: CompetitionService {
                 .select("*, bars(name)")
                 .eq("user_id", value: userId)
                 .eq("status", value: ScanStatus.scored.rawValue)
-                .eq("at_bar", value: true)
+                // Since phase 11: at a bar or not, for this crew or for all crews (counts_for_group null).
+                .or("counts_for_group.is.null,counts_for_group.eq.\(competition.groupId.uuidString.lowercased())")
                 .gte("created_at", value: formatter.string(from: competition.startsAt))
                 .lt("created_at", value: formatter.string(from: competition.endsAt))
                 .order("created_at", ascending: false)

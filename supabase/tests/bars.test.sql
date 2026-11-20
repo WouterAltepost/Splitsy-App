@@ -3,6 +3,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(13);
 
+-- Independent of the bars that migrations add to every fresh database (the Rotterdam and Germany fills).
+truncate public.bars cascade;
+
 insert into auth.users (id, email) values
   ('a0000000-0000-0000-0000-00000000000a', 'alice@test.local'),
   ('b0000000-0000-0000-0000-00000000000b', 'bob@test.local'),

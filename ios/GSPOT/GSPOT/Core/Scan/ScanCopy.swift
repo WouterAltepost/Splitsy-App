@@ -20,6 +20,11 @@ nonisolated enum ScanCopy {
 
     static func rejection(for scan: Scan) -> Rejection {
         switch scan.rejectReason {
+        case .notARealPhoto:
+            Rejection(title: "That's a photo of a photo",
+                      message: "Screenshots and pictures of screens or prints don't count. Snap your own pint.")
+        case .oldPhoto:
+            Rejection(title: "That photo is too old", message: "Use a photo taken in the last 12 hours, or snap your pint now.")
         case .notAStout:
             Rejection(title: "That's not a stout", message: "Point the camera at a pint of stout and try again.")
         case .lowConfidence where scan.measurements?.isBlurryOrDark == true:
@@ -35,6 +40,6 @@ nonisolated enum ScanCopy {
         }
     }
 
-    /// "Didn't count" note for scans away from a bar.
-    static let notAtBar = "Didn't count for the leaderboard (not at a bar)"
+    /// Note for scans away from a bar: since phase 11 they count for crew rounds, not for bar crowns.
+    static let notAtBar = "Not at a bar: counts for rounds, not for bar crowns"
 }

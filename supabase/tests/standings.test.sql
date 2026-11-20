@@ -1,4 +1,5 @@
--- competition_standings per docs/SPEC.md section 5.5: points = the sum of every counted scan (feedback round 4),
+-- competition_standings per docs/SPEC.md section 5.5: points = the sum of every counted scan (feedback round 4; at a
+-- bar or not since 20 Nov 2026),
 -- ranking on points, then perfect count, then best score. Average and qualified are still returned.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -53,7 +54,8 @@ from (values
   (3, 90, true, date '2026-10-10', 9),
   (3, 80, true, date '2026-10-11', 8),
   (3, 70, true, date '2026-10-12', 7),
-  -- u4: one counted night (100). Not counted: a scan not at a bar, and one before the window.
+  -- u4: two counted nights (100 at the bar, 100 not at a bar: every scored split counts since 20 Nov 2026).
+  --     Not counted: one before the window.
   (4, 100, true, date '2026-10-17', 3),
   (4, 100, false, date '2026-10-18', 2),
   (4, 95, true, date '2026-10-01', 20),
@@ -76,8 +78,8 @@ select results_eq(
   $$values
     ('20000000-0000-0000-0000-000000000001'::uuid, 1, 4, 375, 75::float8, true, 0, 90),
     ('20000000-0000-0000-0000-000000000003'::uuid, 2, 3, 240, 80::float8, true, 0, 90),
-    ('20000000-0000-0000-0000-000000000002'::uuid, 3, 2, 160, 80::float8, true, 1, 100),
-    ('20000000-0000-0000-0000-000000000004'::uuid, 4, 1, 100, 100::float8, true, 1, 100),
+    ('20000000-0000-0000-0000-000000000004'::uuid, 3, 2, 200, 100::float8, true, 2, 100),
+    ('20000000-0000-0000-0000-000000000002'::uuid, 4, 2, 160, 80::float8, true, 1, 100),
     ('20000000-0000-0000-0000-000000000005'::uuid, 5, 0, null::int, null::float8, false, 0, null::int)$$,
   'Ranking: points (every counted scan adds up), then perfect count, best score'
 );
@@ -88,7 +90,7 @@ select is(
 );
 
 select is(
-  (select display_name from public.competition_standings('c0000000-0000-0000-0000-000000000001') where rank = 3),
+  (select display_name from public.competition_standings('c0000000-0000-0000-0000-000000000001') where rank = 4),
   'User 2', 'Rows include profile fields'
 );
 

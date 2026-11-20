@@ -7,7 +7,7 @@ import SwiftUI
 ///
 ///     xcrun simctl launch booted com.altepost.GSPOT.dev -GSPOTScreen gallery
 ///
-/// Values: `gallery`, `debug`, `scan`, `scanTab` (the scanner inside the tab bar), `scanViewfinder` (the camera frame, with a sample photo as the feed), `scanViewfinderTilted`, `scanViewfinderLevel` (the same with a fixed level reading), `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
+/// Values: `gallery`, `debug`, `scan`, `scanTab` (the scanner inside the tab bar), `scanViewfinder` (the camera frame, with a sample photo as the feed), `scanViewfinderTilted`, `scanViewfinderLevel` (the same with a fixed level reading), `scanGuideTip` (the one-time scan tip), `scanCountsFor` (a result with "Counts for"), `launch`, `launchFailed`, `welcome`, `age`, `blocked`, `email`, `code`,
 /// `signOutCurtain` (the sign-out animation over the profile), `profileSetup`, `location`, `invite`, `profile`, `inviteSheet`, `map`, `mapDenied`, `barSheet`, `barSheetEmpty`, `addBar`,
 /// `scanResult`, `scanPerfect`, `scanAnalysing`, `scanCooldown`, `barSheetRated`, `ratePicker`, `bestPours`, `scanRejected`, `scanFailed`, `scanDetail`, `profileHistory`, `barPicker`, `cameraPrimer`,
 /// `groups`, `groupsEmpty`, `groupDetail`, `groupDetailQuiet`, `crewInfo`, `crewPlans`, `createCrew`, `joinCode`, `crewSettings`, `leaderboard`, `memberScans`, `groupMember` (the crew page with a member's splits pushed on top, inside the tabs), `winner`,
@@ -22,7 +22,7 @@ import SwiftUI
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
-    case gallery, debug, scan, scanTab, scanViewfinder, scanViewfinderTilted, scanViewfinderLevel
+    case gallery, debug, scan, scanTab, scanViewfinder, scanViewfinderTilted, scanViewfinderLevel, scanGuideTip, scanCountsFor
     case launch, launchFailed
     case welcome, age, blocked, email, code, logIn, logInNoAccount, signOutCurtain
     case profileSetup, location, invite, profile, inviteSheet
@@ -80,7 +80,19 @@ private struct DebugLaunchScreenHost: View {
         case .debug:
             NavigationStack { DebugSettingsView(model: DebugSettingsModel(health: liveEnvironment.health)) }
         case .scan:
-            ScanFlowView(model: ScanModel(scans: mock.scans, bars: mock.bars, location: MockLocationService(permission: .allowed), store: mock.store, userId: Profile.sample.id))
+            ScanFlowView(model: ScanModel(scans: mock.scans, bars: mock.bars, location: MockLocationService(permission: .allowed), store: DebugScanFlow.tipSeen(mock.store), userId: Profile.sample.id))
+        case .scanGuideTip:
+            // The one-time tip before the first scan (phase 11), over the sample viewfinder (no camera here).
+            ZStack {
+                Color.black.ignoresSafeArea()
+                ScanViewfinder(level: nil) {
+                    Image(uiImage: SamplePintImage.uiImage).resizable().scaledToFill()
+                }
+                ScanGuideTip {}
+            }
+            .preferredColorScheme(.dark)
+        case .scanCountsFor:
+            ScanFlowView(model: DebugScanFlow.model(outcome: .success(.scored(.sample(), nil, cooldownUntil: .now.addingTimeInterval(1_200))), environment: mock))
         case .scanViewfinder, .scanViewfinderTilted, .scanViewfinderLevel:
             ZStack {
                 Color.black.ignoresSafeArea()
@@ -198,7 +210,7 @@ private struct DebugLaunchScreenHost: View {
                 )),
                 bars: mock.bars,
                 location: MockLocationService(permission: .allowed),
-                store: mock.store,
+                store: DebugScanFlow.tipSeen(mock.store),
                 userId: Profile.sample.id
             ))
         case .reportSplit:
@@ -327,7 +339,7 @@ private struct DebugLaunchScreenHost: View {
                 scans: MockScanService(allowance: ScanAllowance(cooldownUntil: .now.addingTimeInterval(716), attemptsLeft: 27)),
                 bars: mock.bars,
                 location: MockLocationService(permission: .allowed),
-                store: mock.store,
+                store: DebugScanFlow.tipSeen(mock.store),
                 userId: Profile.sample.id
             ))
         case .scanRejected:
@@ -444,6 +456,12 @@ private struct DebugLaunchScreenHost: View {
 /// A nil outcome never finishes, so the analysing animation stays on screen.
 @MainActor
 enum DebugScanFlow {
+    /// The store with the one-time scan tip marked as seen, so screenshots show the scanner itself.
+    static func tipSeen(_ store: LocalStore) -> LocalStore {
+        store.hasSeenScanGuideTip = true
+        return store
+    }
+
     static func model(outcome: Result<ScoreOutcome, ScanServiceError>?, environment: AppEnvironment) -> ScanModel {
         let scans = MockScanService(
             outcomes: [outcome ?? .failure(.scoringUnavailable)],
@@ -454,12 +472,13 @@ enum DebugScanFlow {
             scans: scans,
             bars: environment.bars,
             location: MockLocationService(permission: .allowed),
-            store: environment.store,
-            userId: Profile.sample.id
+            store: tipSeen(environment.store),
+            userId: Profile.sample.id,
+            groups: environment.groups
         )
         Task {
             await model.start()
-            model.usePickedPhoto(SamplePintImage.uiImage)
+            model.usePickedPhoto(PickedPhoto.ScanPick(image: SamplePintImage.uiImage, takenAt: .now))
             await model.use()
         }
         return model

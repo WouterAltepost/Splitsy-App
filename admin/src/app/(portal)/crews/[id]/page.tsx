@@ -262,7 +262,7 @@ export default async function CrewPage({ params, searchParams }: PageProps<"/cre
             <>
               <p className="mb-3 text-sm text-foam-muted">
                 <When iso={round.starts_at} mode="date" /> to <When iso={round.ends_at} mode="date" /> ·{" "}
-                {round.state === "running" ? "running now" : round.state}. Points are the sum of every split at a bar in the round.
+                {round.state === "running" ? "running now" : round.state}. Points are the sum of every scored split in the round (at a bar or not; splits set to count for another crew don&rsquo;t).
               </p>
               <ol className="divide-y divide-hairline">
                 {rows.map((s) => (

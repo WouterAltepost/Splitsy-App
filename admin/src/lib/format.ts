@@ -44,6 +44,8 @@ export const TIER_LABELS: Record<string, string> = {
 
 /** score-scan's reject reasons (supabase/functions/score-scan/score.ts). */
 export const REJECT_LABELS: Record<string, string> = {
+  not_a_real_photo: "Screenshot or photo of a screen",
+  old_photo: "Library photo too old or undated",
   not_a_stout: "Not a stout",
   low_confidence: "Unclear photo",
   line_not_visible: "Line not visible",

@@ -117,6 +117,13 @@ struct ScanFlowView: View {
             .screenBackground()
         case .idle, .capturing:
             CaptureOverlay(model: model)
+                .overlay {
+                    if model.isGuideTipVisible {
+                        ScanGuideTip(onDismiss: model.dismissGuideTip)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(Motion.respecting(reduceMotion, Motion.standard), value: model.isGuideTipVisible)
         case .preview:
             PreviewControls(model: model)
         case .uploading, .analysing:
@@ -133,7 +140,18 @@ struct ScanFlowView: View {
             }
         case .result(let scan, let display):
             if let photo = model.photo {
-                ScanResultView(scan: scan, display: display, photo: photo, onDone: close)
+                ScanResultView(scan: scan, display: display, photo: photo, onDone: close) {
+                    if model.myCrews.count >= 2 {
+                        CrewChoiceMenu(
+                            crews: model.myCrews,
+                            selection: model.resultCrew,
+                            isSaving: model.isSavingCrew,
+                            error: model.crewError
+                        ) { crewId in
+                            Task { await model.chooseCrew(crewId) }
+                        }
+                    }
+                }
             }
         case .rejected(let scan):
             RejectedView(scan: scan, onRetake: { Task { await model.retake() } }, onClose: close)
@@ -203,9 +221,10 @@ struct ScanPhotoStage<Overlay: View>: View {
 /// capture (portrait 4:3 sensor), the same padding and corners. What you frame is what gets scored, and
 /// nothing jumps when the shutter fires.
 ///
-/// The guide makes every photo the same: a glass outline to fill (sets the distance), gold ticks where the
-/// G sits on a real pint (sets the height), and a level that turns green when the phone is upright (sets
-/// the angle). No letter is drawn on the glass (feedback 2026-11-12): the pint's own G shows through.
+/// The guide makes every photo the same: a glass outline to fill (sets the distance), a labelled target box
+/// where the glass's G must sit (sets the height; phase 11, because testers missed the old gold ticks), and a
+/// level that turns the outline and the box green when the phone is upright (sets the angle). No letter is drawn
+/// (feedback 2026-11-12, and the brand rule): plain brackets and the words "Put the G here".
 struct ScanViewfinder<Feed: View>: View {
     /// Nil when there's no motion sensor (Simulator): the level is hidden and the hint stays generic.
     var level: DeviceLevel?
@@ -221,6 +240,9 @@ struct ScanViewfinder<Feed: View>: View {
     /// Where the G's middle sits on a real tulip pint, from the rim (0) to the base (1).
     /// Measured on scored photos: rim 0.13, base 0.88, G 0.418 to 0.462 of the image height.
     static var gCenterInGlass: CGFloat { 0.4 }
+    /// The target box, as shares of the glass: tall enough to aim at (about twice a real G), narrower than the glass.
+    static var targetHeightInGlass: CGFloat { 0.13 }
+    static var targetWidthInBelly: CGFloat { 0.62 }
 
     private var isLevel: Bool { level?.isLevel ?? false }
 
@@ -248,7 +270,8 @@ struct ScanViewfinder<Feed: View>: View {
             let gY = glassTop + glassHeight * Self.gCenterInGlass
             // Half the glass's width at the G's height: the outline is near its widest there.
             let halfWidthAtG = glassWidth * TulipGlass.bellyHalf * 0.97
-            let tick: CGFloat = 16
+            let boxWidth = halfWidthAtG * 2 * Self.targetWidthInBelly
+            let boxHeight = glassHeight * Self.targetHeightInGlass
 
             ZStack {
                 TulipGlass()
@@ -256,20 +279,31 @@ struct ScanViewfinder<Feed: View>: View {
                     .frame(width: glassWidth, height: glassHeight)
                     .position(x: proxy.size.width / 2, y: glassTop + glassHeight / 2)
 
-                // Gold ticks just outside the glass, at the G's middle: the height to line up.
-                ForEach([-1.0, 1.0], id: \.self) { side in
-                    Capsule()
-                        .fill(Color.gold)
-                        .frame(width: tick, height: 3)
-                        .position(x: proxy.size.width / 2 + side * (halfWidthAtG + Spacing.xs + tick / 2), y: gY)
-                }
+                // The target: the glass's G goes inside these brackets.
+                TargetBrackets()
+                    .stroke(targetColor, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .background(targetColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .frame(width: boxWidth, height: boxHeight)
+                    .position(x: proxy.size.width / 2, y: gY)
+
+                Text("Put the G here")
+                    .textStyle(.caption)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.stout)
+                    .padding(.horizontal, Spacing.xs)
+                    .padding(.vertical, 2)
+                    .background(targetColor, in: Capsule())
+                    .fixedSize()
+                    .position(x: proxy.size.width / 2, y: gY + boxHeight / 2 + Spacing.s)
             }
         }
         .accessibilityHidden(true)
     }
 
+    private var targetColor: Color { isLevel ? .scanFrame : .gold }
+
     private var hintText: String {
-        isLevel ? "Good. Now line up the G" : "Hold your phone upright, level with the G"
+        isLevel ? "Good. Put the G in the box" : "Hold your phone upright"
     }
 
     /// The level sits in the hint itself, so nothing covers the glass.
@@ -296,10 +330,98 @@ struct ScanViewfinder<Feed: View>: View {
         .padding(.horizontal, Spacing.s)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(level?.reading == nil
-            ? "Hold your phone upright at the height of the G on your glass, with the whole glass in the outline"
-            : "\(isLevel ? "Phone is upright." : "Phone is tilted.") \(hintText)")
+            ? "Hold your phone upright with the whole glass in the outline, and put the G on your glass in the box"
+            : "\(isLevel ? "Phone is upright." : "Phone is tilted.") \(hintText). Put the G on your glass in the box.")
     }
 }
+
+/// Four corner brackets: the scanner's target box. Neutral on purpose (never a letter or a logo).
+nonisolated struct TargetBrackets: Shape {
+    func path(in rect: CGRect) -> Path {
+        let arm = min(rect.width, rect.height) * 0.32
+        var path = Path()
+        // Top left, top right, bottom right, bottom left.
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY + arm))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX + arm, y: rect.minY))
+        path.move(to: CGPoint(x: rect.maxX - arm, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + arm))
+        path.move(to: CGPoint(x: rect.maxX, y: rect.maxY - arm))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.maxX - arm, y: rect.maxY))
+        path.move(to: CGPoint(x: rect.minX + arm, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - arm))
+        return path
+    }
+}
+
+/// Shown once, before the first scan (phase 11): how to line up the glass, in three steps.
+struct ScanGuideTip: View {
+    let onDismiss: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.stout.opacity(0.72).ignoresSafeArea()
+            Card {
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    Text("Line up your pint")
+                        .textStyle(.title)
+                        .foregroundStyle(.foam)
+                    HStack(alignment: .center, spacing: Spacing.m) {
+                        illustration
+                        VStack(alignment: .leading, spacing: Spacing.s) {
+                            step(1, "Fill the outline with your glass.")
+                            step(2, "Put the G printed on your glass in the box.")
+                            step(3, "Hold your phone upright: the box turns green.")
+                        }
+                    }
+                    Text("Your score is where the line sits in the G, so the G has to be in the box.")
+                        .textStyle(.callout)
+                        .foregroundStyle(.foamMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    PrimaryButton("Got it", action: onDismiss)
+                }
+            }
+            .padding(.horizontal, Spacing.screen)
+        }
+        .accessibilityAddTraits(.isModal)
+    }
+
+    /// A small glass outline with the target box, as in the viewfinder.
+    private var illustration: some View {
+        let height: CGFloat = 132
+        let width = height * TulipGlass.aspectRatio
+        return ZStack {
+            TulipGlass()
+                .stroke(Color.foam.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [5, 4]))
+            TargetBrackets()
+                .stroke(Color.scanFrame, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .frame(width: width * TulipGlass.bellyHalf * 2 * ScanGuideMetrics.targetWidthInBelly,
+                       height: height * ScanGuideMetrics.targetHeightInGlass)
+                .position(x: width / 2, y: height * ScanGuideMetrics.gCenterInGlass)
+        }
+        .frame(width: width, height: height)
+        .accessibilityHidden(true)
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+            Text("\(number)")
+                .textStyle(.headline)
+                .foregroundStyle(.gold)
+            Text(text)
+                .textStyle(.body)
+                .foregroundStyle(.foam)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The viewfinder's guide proportions, for the tip's illustration (the viewfinder is generic over its feed).
+private typealias ScanGuideMetrics = ScanViewfinder<EmptyView>
 
 /// A small bubble level: the dot shows where the camera points. Centre it and it turns green.
 private struct LevelBubble: View {
@@ -379,13 +501,14 @@ private struct CaptureOverlay: View {
     }
 
     private var libraryHint: String {
-        "Pick a photo of your pint from your library."
+        "Pick a photo of your pint from your library, taken in the last 12 hours."
     }
 
-    /// A photo from the library, in every build (Wouter, 12 Nov 2026). A blurry or odd photo just scores
-    /// lower; that's the user's call.
+    /// A photo from the library, in every build (Wouter, 12 Nov 2026). Since phase 11 only one taken in the last
+    /// 12 hours (its date is read from the file, which is why the original is requested); the server also rejects
+    /// screenshots and photos of screens.
     private var libraryButton: some View {
-        PhotosPicker(selection: $pickedItem, matching: .images) {
+        PhotosPicker(selection: $pickedItem, matching: .images, preferredItemEncoding: .current) {
             Image(systemName: "photo.on.rectangle")
                 .font(.title3)
                 .foregroundStyle(.foam)
@@ -397,8 +520,8 @@ private struct CaptureOverlay: View {
         .onChange(of: pickedItem) { _, item in
             guard let item else { return }
             Task {
-                if let image = await PickedPhoto.image(from: item) {
-                    model.usePickedPhoto(image)
+                if let picked = await PickedPhoto.scanPhoto(from: item) {
+                    model.usePickedPhoto(picked)
                 }
                 pickedItem = nil
             }
@@ -486,7 +609,7 @@ private struct PreviewControls: View {
         VStack(spacing: Spacing.s) {
             Spacer()
             if model.barChoice == .notAtBar {
-                Label("Not at a bar: this scan won't count for the leaderboard.", systemImage: "info.circle")
+                Label("Not at a bar: this split counts for rounds, not for bar crowns.", systemImage: "info.circle")
                     .textStyle(.callout)
                     .foregroundStyle(.foam)
                     .padding(Spacing.s)

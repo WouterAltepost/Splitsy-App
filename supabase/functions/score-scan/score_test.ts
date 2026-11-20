@@ -4,11 +4,14 @@ import {
   displayFor,
   haversineM,
   isValidTimeZone,
+  libraryPhotoProblem,
   type Measurements,
   nextNightStart,
   nightKey,
   parseExemptUserIds,
   parseMeasurements,
+  parseTakenAt,
+  photoSource,
   rateLimit,
   score,
   scoreFor,
@@ -19,6 +22,7 @@ import {
 /** A clean branded pint: G from 0.40 to 0.60 (target 0.50, G height 0.20), glass from 0.10 to 0.90. */
 function pint(overrides: Partial<Measurements> = {}): Measurements {
   return {
+    is_live_photo_of_real_glass: true,
     is_stout_pint: true,
     glass_fully_visible: true,
     g_logo_visible: true,
@@ -153,6 +157,14 @@ Deno.test("rejects a photo that isn't a stout, before anything else", () => {
   });
 });
 
+Deno.test("rejects a screenshot or a photo of a screen first, for any source", () => {
+  assertEquals(validate(pint({ is_live_photo_of_real_glass: false })), { ok: false, reason: "not_a_real_photo" });
+  assertEquals(validate(pint({ is_live_photo_of_real_glass: false, is_stout_pint: false })), {
+    ok: false,
+    reason: "not_a_real_photo",
+  });
+});
+
 Deno.test("rejects low confidence; exactly the minimum passes", () => {
   assertEquals(validate(pint({ confidence: 0.49 })), { ok: false, reason: "low_confidence" });
   assertEquals(validate(pint({ confidence: 0.5 })).ok, true);
@@ -194,6 +206,8 @@ Deno.test("refuses measurements with a missing or mistyped field", () => {
   assertEquals(parseMeasurements(missing), null);
   assertEquals(parseMeasurements({ ...pint(), g_top_y: "0.4" }), null);
   assertEquals(parseMeasurements({ ...pint(), is_stout_pint: "yes" }), null);
+  const { is_live_photo_of_real_glass: _real, ...noRealFlag } = pint();
+  assertEquals(parseMeasurements(noRealFlag), null);
   assertEquals(parseMeasurements({ ...pint(), issues: "none" }), null);
   assertEquals(parseMeasurements(null), null);
 });
@@ -290,4 +304,37 @@ Deno.test("scoring resumes on the 1st of next month, in UTC", async () => {
   const { nextMonthStart } = await import("./score.ts");
   assertEquals(nextMonthStart(new Date("2026-11-16T12:00:00Z")).toISOString(), "2026-12-01T00:00:00.000Z");
   assertEquals(nextMonthStart(new Date("2026-12-31T23:59:00Z")).toISOString(), "2027-01-01T00:00:00.000Z");
+});
+
+// --- Library photos (phase 11) ---
+
+Deno.test("only an explicit library source counts as a library photo", () => {
+  assertEquals(photoSource("library"), "library");
+  assertEquals(photoSource("camera"), "camera");
+  assertEquals(photoSource(undefined), "camera");
+  assertEquals(photoSource("LIBRARY"), "camera");
+});
+
+Deno.test("taken_at parses ISO dates and refuses anything else", () => {
+  assertEquals(parseTakenAt("2026-11-20T20:15:00Z")?.toISOString(), "2026-11-20T20:15:00.000Z");
+  assertEquals(parseTakenAt("yesterday"), null);
+  assertEquals(parseTakenAt(1732133700), null);
+  assertEquals(parseTakenAt(undefined), null);
+});
+
+Deno.test("a library photo must be at most 12 hours old and carry its date", () => {
+  const now = new Date("2026-11-20T22:00:00Z");
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+  assertEquals(libraryPhotoProblem("library", hoursAgo(1), now), null);
+  assertEquals(libraryPhotoProblem("library", hoursAgo(12), now), null);
+  assertEquals(libraryPhotoProblem("library", hoursAgo(12.01), now), "old_photo");
+  assertEquals(libraryPhotoProblem("library", null, now), "old_photo");
+  // A little clock drift is fine, a date well in the future isn't.
+  assertEquals(libraryPhotoProblem("library", hoursAgo(-0.1), now), null);
+  assertEquals(libraryPhotoProblem("library", hoursAgo(-1), now), "old_photo");
+});
+
+Deno.test("camera photos never need a date", () => {
+  assertEquals(libraryPhotoProblem("camera", null, new Date()), null);
+  assertEquals(libraryPhotoProblem("camera", new Date(0), new Date()), null);
 });

@@ -47,7 +47,7 @@ set local request.jwt.claims to '{"sub":"a0000000-0000-0000-0000-00000000000a","
 select is(
   (select split_count from public.competition_standings('c0000000-0000-0000-0000-000000000001')
    where user_id = 'a0000000-0000-0000-0000-00000000000a'),
-  4, 'Split count: the counted splits in the round, not the one away from a bar or from before'
+  5, 'Split count: every scored split in the round, at a bar or not, not the one from before'
 );
 select is(
   (select split_count from public.competition_standings('c0000000-0000-0000-0000-000000000001')

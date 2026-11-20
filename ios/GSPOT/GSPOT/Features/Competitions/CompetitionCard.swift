@@ -92,11 +92,11 @@ struct CompetitionCard: View {
     @ViewBuilder
     private func standingsPreview(_ status: Competition.Status) -> some View {
         if status == .upcoming {
-            Text("Starts \(competition.startsAt.formatted(.dateTime.weekday(.wide).hour().minute())). Scans at a bar count from then on.")
+            Text("Starts \(competition.startsAt.formatted(.dateTime.weekday(.wide).hour().minute())). Every scored split counts from then on.")
                 .textStyle(.callout)
                 .foregroundStyle(.foamMuted)
         } else if podium.isEmpty {
-            Text("No counted splits yet. Scans at a bar count.")
+            Text("No counted splits yet. Every scored split counts.")
                 .textStyle(.callout)
                 .foregroundStyle(.foamMuted)
         } else {

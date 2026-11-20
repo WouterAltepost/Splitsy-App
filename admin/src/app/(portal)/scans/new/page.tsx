@@ -31,7 +31,7 @@ export default async function NewScanPage({ searchParams }: PageProps<"/scans/ne
       </div>
       <PageHeader
         title="Add a split by hand"
-        subtitle="For a split the scanner couldn't take. It counts like a scored split (in rounds too, when it's at a bar) and is marked “manual (founder)”."
+        subtitle="For a split the scanner couldn't take. It counts like a scored split (in rounds; for bar crowns when it's at the bar) and is marked “manual (founder)”."
       />
       <Card className="max-w-2xl">
         <SaveForm action={createScan} submitLabel="Add split">
@@ -49,7 +49,7 @@ export default async function NewScanPage({ searchParams }: PageProps<"/scans/ne
             <input name="timezone" defaultValue="Europe/Amsterdam" required className="field" />
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="at_bar" defaultChecked className="accent-[#f3e9d7]" /> At the bar (counts for crew rounds and crowns)
+            <input type="checkbox" name="at_bar" defaultChecked className="accent-[#f3e9d7]" /> At the bar (counts for bar crowns)
           </label>
           <label className="block">
             <span className="label">Photo (JPEG, up to 5 MB)</span>

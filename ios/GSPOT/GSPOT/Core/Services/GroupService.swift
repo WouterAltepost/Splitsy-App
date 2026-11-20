@@ -34,7 +34,7 @@ nonisolated enum GroupServiceError: LocalizedError, Equatable {
 
 /// Something changed in an open crew: refetch what's on screen.
 nonisolated enum CrewLiveEvent: Equatable, Sendable {
-    /// A member scanned, or a failed scan was scored on retry (any status; standings only count scored scans at a bar).
+    /// A member scanned, or a failed scan was scored on retry (any status; standings count scored splits, at a bar or not).
     case scanChanged(userId: UUID)
     /// Someone joined, left, was removed or changed role.
     case membersChanged

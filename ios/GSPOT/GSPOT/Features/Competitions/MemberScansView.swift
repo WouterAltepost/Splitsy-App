@@ -143,7 +143,7 @@ struct MemberScansView: View {
             EmptyState(
                 systemImage: "camera.viewfinder",
                 title: "Nothing counted yet",
-                message: "Scored scans at a bar during the round show up here."
+                message: "Scored splits during the round show up here."
             )
             .padding(.top, Spacing.l)
         case .loaded(let scans):

@@ -79,6 +79,11 @@ struct ScanDetailView: View {
     @Environment(SessionModel.self) private var session: SessionModel?
     @Environment(\.dismiss) private var dismiss
     @State private var isReportPresented = false
+    /// "Counts for" on your own scored split (phase 11): your crews and the current choice (nil = all my crews).
+    @State private var myCrews: [Crew] = []
+    @State private var countsFor: UUID?
+    @State private var hasLoadedChoice = false
+    @State private var crewError: String?
     #if DEBUG
     @State private var showsMeasurements = false
     #endif
@@ -106,8 +111,23 @@ struct ScanDetailView: View {
                         Button("Report this split", systemImage: "flag") { isReportPresented = true }
                     }
                 }
+            } else if canChooseCrew {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("More", systemImage: "ellipsis") {
+                        Picker(selection: Binding(get: { countsFor }, set: { choose($0) })) {
+                            Label("All my crews", systemImage: "person.3").tag(UUID?.none)
+                            ForEach(myCrews) { crew in
+                                Text("\(crew.emoji) \(crew.name)").tag(Optional(crew.id))
+                            }
+                        } label: {
+                            Label("Counts for", systemImage: "person.2")
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
             }
         }
+        .task(id: scan.id) { await loadCrewChoice() }
         .sheet(isPresented: $isReportPresented) {
             if let environment {
                 ReportSheet(model: ReportModel(
@@ -121,6 +141,42 @@ struct ScanDetailView: View {
     private var canReport: Bool {
         guard let me = session?.profile?.id else { return false }
         return scan.userId != me
+    }
+
+    /// Your own scored split, while you're in at least one crew.
+    private var isMyScoredSplit: Bool {
+        guard let me = session?.profile?.id else { return false }
+        return scan.userId == me && scan.status == .scored
+    }
+
+    private var canChooseCrew: Bool { isMyScoredSplit && !myCrews.isEmpty }
+
+    private var countsForTitle: String {
+        guard let countsFor, let crew = myCrews.first(where: { $0.id == countsFor }) else { return "All my crews" }
+        return "\(crew.emoji) \(crew.name)"
+    }
+
+    private func loadCrewChoice() async {
+        guard !hasLoadedChoice else { return }
+        hasLoadedChoice = true
+        countsFor = scan.countsForGroup
+        guard isMyScoredSplit, let environment else { return }
+        myCrews = (try? await environment.groups.myCrews()) ?? []
+    }
+
+    private func choose(_ crewId: UUID?) {
+        guard crewId != countsFor, let environment else { return }
+        let previous = countsFor
+        countsFor = crewId
+        crewError = nil
+        Task {
+            do {
+                try await environment.scans.setCrew(scanId: scan.id, groupId: crewId)
+            } catch {
+                countsFor = previous
+                crewError = "Couldn't change which crew it counts for. Try again."
+            }
+        }
     }
 
     private var photo: some View {
@@ -191,6 +247,14 @@ struct ScanDetailView: View {
                 if !scan.atBar {
                     Label(ScanCopy.notAtBar, systemImage: "info.circle")
                         .foregroundStyle(.foamMuted)
+                }
+                if canChooseCrew && (myCrews.count >= 2 || countsFor != nil) {
+                    Label("Counts for: \(countsForTitle)", systemImage: "person.2")
+                        .accessibilityHint("Change it from the More menu")
+                }
+                if let crewError {
+                    Text(crewError)
+                        .foregroundStyle(.ruby)
                 }
             }
             .textStyle(.callout)

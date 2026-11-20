@@ -52,6 +52,15 @@ export const BAR_RADIUS_M = 150;
 /** A "night" starts at this local hour and runs until just before it the next day. */
 export const NIGHT_START_HOUR = 6;
 
+/**
+ * A photo picked from the library must have been taken at most this long ago (phase 11, Wouter 20 Nov 2026). The
+ * capture date comes from the phone (the photo's EXIF), so this stops casual cheating, not a determined cheater.
+ */
+export const MAX_LIBRARY_PHOTO_AGE_HOURS = 12;
+
+/** A library photo's capture date may be this far in the future (phone clocks drift) before it's refused. */
+export const LIBRARY_PHOTO_CLOCK_SKEW_MINUTES = 10;
+
 // --- Model call ---
 
 /** Used when the SCORING_MODEL secret isn't set. */

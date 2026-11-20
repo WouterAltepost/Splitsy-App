@@ -40,6 +40,9 @@ interface Detail {
     original_score: number | null;
     score_adjusted_at: string | null;
     score_adjust_reason: string | null;
+    counts_for_group: string | null;
+    photo_source: string | null;
+    photo_taken_at: string | null;
   };
   user: { id: string; username: string; display_name: string };
   bar: { id: string; name: string; address: string | null } | null;
@@ -75,6 +78,14 @@ export default async function ScanPage({ params, searchParams }: PageProps<"/sca
   if (error) throw new Error("scan_detail_failed");
   const d = data as Detail;
   const s = d.scan;
+  const chosenCrew = d.crews.find((c) => c.id === s.counts_for_group);
+  const countsFor = s.counts_for_group ? (chosenCrew ? `${chosenCrew.emoji} ${chosenCrew.name} only` : "One crew only") : "All their crews";
+  const photoOrigin =
+    s.photo_source === "library"
+      ? `From the library${s.photo_taken_at ? `, taken ${new Date(s.photo_taken_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: s.timezone })}` : ""}`
+      : s.photo_source === "camera"
+        ? "Camera"
+        : "Not recorded (older app)";
   const photo = await signedUrl("scans", s.photo_path);
   const added = firstParam((await searchParams).added) === "1";
 
@@ -103,7 +114,7 @@ export default async function ScanPage({ params, searchParams }: PageProps<"/sca
                 action={updateScan}
                 label="Edit"
                 title="Edit this split"
-                description="Change its bar, whether it was at the bar, or when it was taken (the night it counts on follows). Points, crowns and leaderboards follow."
+                description="Change its bar, whether it was at the bar, which crew it counts for, or when it was taken (the night it counts on follows). Points, crowns and leaderboards follow."
                 hidden={{ scan_id: s.id, taken_at_was: s.created_at }}
                 reason="required"
                 confirmLabel="Save"
@@ -111,7 +122,18 @@ export default async function ScanPage({ params, searchParams }: PageProps<"/sca
               >
                 <Picker name="bar_id" label="Bar" search={findBars} initial={d.bar ? { id: d.bar.id, label: d.bar.name, sub: d.bar.address ?? undefined } : null} clearable />
                 <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" name="at_bar" defaultChecked={s.at_bar} className="accent-[#f3e9d7]" /> At the bar (counts for rounds and crowns)
+                  <input type="checkbox" name="at_bar" defaultChecked={s.at_bar} className="accent-[#f3e9d7]" /> At the bar (counts for bar crowns; every scored split counts for rounds)
+                </label>
+                <label className="block">
+                  <span className="label">Counts for</span>
+                  <select name="counts_for_group" defaultValue={s.counts_for_group ?? ""} className="field">
+                    <option value="">All their crews</option>
+                    {d.crews.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.emoji} {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <DateTimeInput name="taken_at" label="Taken at (your time)" value={s.created_at} required />
               </ActionDialog>
@@ -178,7 +200,9 @@ export default async function ScanPage({ params, searchParams }: PageProps<"/sca
             <KeyValues
               rows={[
                 ["Bar", d.bar ? <Link key="b" href={`/bars/${d.bar.id}`} className="hover:underline">{d.bar.name}</Link> : "None chosen"],
-                ["At the bar", s.at_bar ? "Yes, counts for rounds" : `No${s.distance_to_bar_m !== null ? ` (${Math.round(s.distance_to_bar_m)} m away)` : ""}`],
+                ["At the bar", s.at_bar ? "Yes, counts for bar crowns" : `No${s.distance_to_bar_m !== null ? ` (${Math.round(s.distance_to_bar_m)} m away)` : ""}, counts for rounds only`],
+                ["Counts for", countsFor],
+                ["Photo", photoOrigin],
                 ["Direction", s.direction ?? "–"],
                 ["Offset", s.offset_ratio !== null ? `${Math.round(Math.abs(s.offset_ratio) * 100)}% of a G` : "–"],
                 ["Night", `${s.night_key} (${s.timezone})`],

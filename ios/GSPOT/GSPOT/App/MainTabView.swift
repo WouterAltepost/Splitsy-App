@@ -205,7 +205,8 @@ private struct ScanTab: View {
             location: environment.location,
             store: environment.store,
             userId: userId,
-            camera: environment.camera
+            camera: environment.camera,
+            groups: environment.groups
         )
     }
 }
