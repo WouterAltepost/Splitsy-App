@@ -134,7 +134,8 @@ The app is **dark mode only** for the MVP.
 
 **Camera:**
 - Back camera, full screen.
-- Overlay (alignment guide, reworked 2026-11-12), so every photo is taken the same way: a dashed tulip-glass outline to fill (sets the distance); two gold ticks at the height where the G sits on a real pint (about 40% down from the rim; sets the camera height; no letter is drawn on the glass since 12 Nov 2026, the pint's own G shows through); and a bubble level in the hint pill, from the motion sensor (CoreMotion device motion, no permission prompt). Within about 4° of upright the level and the outline turn green, a light haptic plays and the hint changes from "Hold your phone upright, level with the G" to "Good. Now line up the G". The shutter always works; the level only guides. Never the brand's logo artwork. Without a motion sensor (Simulator) the level is hidden.
+- Overlay (alignment guide, reworked 2026-11-12 and 2026-11-20), so every photo is taken the same way: a dashed tulip-glass outline to fill (sets the distance); a **target box** (four gold corner brackets, labelled "Put the G here") where the glass's G must sit, about 40% down from the rim (sets the camera height; phase 11 replaced the two gold ticks, which testers missed, and they scored badly because the G wasn't lined up); and a bubble level in the hint pill, from the motion sensor (CoreMotion device motion, no permission prompt). Within about 4° of upright the level, the outline and the box turn green, a light haptic plays and the hint changes from "Hold your phone upright" to "Good. Put the G in the box". The shutter always works; the level only guides. No letter is drawn: never the brand's logo artwork or anything that imitates it, only neutral brackets and words. Without a motion sensor (Simulator) the level is hidden.
+- **One-time tip** (phase 11): before the first scan on a device, a card "Line up your pint" with a small outline-and-box drawing and three steps (fill the outline; put the G printed on your glass in the box; hold the phone upright, the box turns green). "Got it" closes it for good.
 - Shutter button, then a preview with **Use** / **Retake**.
 
 **Glass type:** detected automatically by the server.
@@ -162,6 +163,8 @@ The app is **dark mode only** for the MVP.
    - "Not there yet: the line sits above the split"
 
 **Rejections** show a friendly reason with **Retake**. Possible reasons:
+- a screenshot, a photo of a screen or of a printed photo ("That's a photo of a photo", phase 11)
+- a library photo taken more than 12 hours ago, or without a date ("That photo is too old", phase 11)
 - not a stout
 - G not found and glass not fully in frame
 - line not visible
@@ -170,9 +173,11 @@ The app is **dark mode only** for the MVP.
 
 **Cooldown:** shown as a countdown on the shutter button ("Next scan in 12:40").
 
-**Not at a bar:** the scan is still scored and saved, with `at_bar = false`. It does **not** count for competitions. The UI says so before upload.
+**Not at a bar:** the scan is still scored and saved, with `at_bar = false`. Since 20 Nov 2026 (phase 11, Wouter) it **counts for crew round points** like any scored split, but not for bar crowns or the bar badges (a crown belongs to a bar). The UI says so before upload: "Not at a bar: this split counts for rounds, not for bar crowns".
 
-**Photo library:** A library button next to the shutter (every build since 12 Nov 2026, Wouter's call): pick a photo of your pint instead of taking one. It's scored like a camera photo; a poor photo simply scores lower, and the at-the-bar check uses the phone's location at upload, as for camera scans.
+**Counts for** (phase 11, Barend): on the result screen, when the person is in two or more crews, a compact "Counts for: All my crews ▾" menu lists their crews. Picking one stores it on the split (`scans.counts_for_group`, via `set_scan_crew`): the split then counts only for that crew, for round points and that crew's bar crowns. "All my crews" (the default) counts for every crew, as before. It can be changed later from the scan detail's ⋯ menu. Leaving that crew (or the crew being deleted) sets the split back to all crews. Founders can change it in the portal (split → Edit).
+
+**Photo library:** A library button next to the shutter (every build since 12 Nov 2026, Wouter's call): pick a photo of your pint instead of taking one. It's scored like a camera photo; a poor photo simply scores lower, and the at-the-bar check uses the phone's location at upload, as for camera scans. **Since phase 11** (Harm used a split from the internet): only a photo taken in the last 12 hours. The app reads the capture date from the photo file (EXIF `DateTimeOriginal`, with its time-zone offset when present) and refuses a photo without a date or older than 12 hours on the phone ("Use a photo taken in the last 12 hours"), without uploading it; it sends `source: "library"` and `taken_at` with the scan, and `score-scan` checks the same rule again (reject reason `old_photo`, no model call). The date comes from the phone, so this stops casual cheating, not a determined cheater. For camera and library photos alike, the model reports whether the photo is a live photo of a real glass; a screenshot, a photo of a screen or of a printed photo is rejected as `not_a_real_photo`.
 
 **DEBUG builds only:**
 - A "Show measurements" toggle that draws every returned coordinate on the photo and shows the raw JSON.
@@ -187,7 +192,7 @@ The app is **dark mode only** for the MVP.
 - Max 20 members per group in the MVP.
 
 **Invite:**
-- The share sheet shares the text: "Join my crew on Splitsy: code XK7P2Q" plus `splitsy://join/XK7P2Q`. Old `gspot://join/...` links keep working.
+- The share sheet shares the text "Join my crew on Splitsy: https://wouteraltepost.github.io/splitsy/join/?code=XK7P2Q (code XK7P2Q)" (phase 11, Barend: the old `splitsy://` link wasn't tappable in WhatsApp and did nothing without the app). The join page (public site repo `WouterAltepost/splitsy`, `join/index.html`) shows the code with a copy button, tries `splitsy://join/XK7P2Q` once on an iPhone, and has **Open in Splitsy** and **Get Splitsy on the App Store** buttons plus "Crews → Join with code" steps. Universal links aren't possible on a github.io project site (the association file must sit at the domain root); a custom domain later would let the link open the app directly. `splitsy://join/...` and old `gspot://join/...` links keep working.
 - The custom URL scheme is handled with `onOpenURL`, which opens a join confirmation sheet. If the user isn't logged in yet, finish onboarding first, then show the join sheet.
 
 **Permissions:**
@@ -197,13 +202,13 @@ The app is **dark mode only** for the MVP.
 
 **Group detail screen** (simplified in feedback round 2), top to bottom:
 1. The crew photo across the top, fading into the page, with the crew name and member avatars on it. Without a photo, the emoji on a soft glow; the owner sees "Add a crew photo".
-2. If a crew mate challenged you to a duel: one small banner that opens the info sheet.
+2. (Until 20 Nov 2026: a duel challenge banner. Duels are archived, see 4.10.)
 3. **Leaderboard** of the running round: rank, avatar, name and "N splits · best X" on the left, points (the round score, section 5.5) on the right. The header shows the time left (or "Ongoing, no end date") and the prize, and opens the full leaderboard with podium and rules.
 
 For the owner, after a custom round ended, a card above the leaderboard: "Your custom round is over … Set new dates, or keep it going" with **Set new dates** (opens the settings on Custom) and **Keep ongoing**.
 4. Recent splits: the last 30 scored scans by members, each with photo thumbnail, avatar, score, bar and relative time. Tapping one opens the scan detail with overlay.
 
-In the top bar: a calendar button opens the crew's **plans** (upcoming, past, "Plan a night"), and an **i** button opens the **crew info** sheet: invite code (copy, share link, new code), prize and rounds (owner edits), crew photo (owner), duels, members (owner can remove), past rounds with their winners, and Leave crew.
+In the top bar: a calendar button opens the crew's **plans** (upcoming, past, "Plan a night"), and an **i** button opens the **crew info** sheet: invite code (copy, share link, new code), prize and rounds (owner edits), crew photo (owner), members (owner can remove), past rounds with their winners, and Leave crew.
 
 **Groups tab:** a list of your groups with their running round and its countdown. Plus buttons for "Create group" and "Join with code".
 
@@ -222,7 +227,7 @@ Changed in feedback round 1 (2026-11-03): **a crew is the competition.** Nobody 
   - **Ongoing:** one leaderboard without an end (`ends_at` far in the future, `round_kind = 'ongoing'`), nobody crowned until the owner picks a timed length or dates. Switching to Ongoing applies when the running round ends.
 - Rounds can't be edited or deleted by anyone. Deleting an account doesn't remove the running round.
 
-**Leaderboard scoring** (see section 5.5; since 15 Nov 2026): each member's **points** are the sum of the scores of every counted scan in the round. Rows show the points and "N splits · best X". `top_n` and `min_nights` are still filled for older builds but no longer used.
+**Leaderboard scoring** (see section 5.5; since 15 Nov 2026): each member's **points** are the sum of the scores of every counted scan in the round. Since 20 Nov 2026 every scored split counts, at a bar or not, unless it was set to count for another crew. Rows show the points and "N splits · best X". `top_n` and `min_nights` are still filled for older builds but no longer used.
 
 **UI:**
 - Podium for the top 3 (animated in), then a list.
@@ -316,7 +321,8 @@ Behind it: Claude (Haiku 5.5, up to 3 web searches, its own hard cap of **$3 a m
 - Score, tier and direction message
 - Bar and time
 - "No-G" badge where it applies
-- "Didn't count for competitions (not at a bar)" note where it applies
+- "Not at a bar: counts for rounds, not for bar crowns" note where it applies (phase 11; before: "Didn't count for competitions")
+- For your own scored split: "Counts for: <crew>" (with 2+ crews or a crew chosen) and the ⋯ menu's **Counts for** picker (phase 11)
 
 ### 4.9 Pour ratings (phase 03b)
 
@@ -328,7 +334,7 @@ Users rate how good the pint is at a bar, IMDb-style. This is about the quality 
 
 ---
 
-### 4.10 Game: skill levels, badges, bar crowns, duels (feedback round 1)
+### 4.10 Game: skill levels, badges, bar crowns, duels (feedback round 1; duels archived 20 Nov 2026)
 
 Everything rewards the **quality** of a split, never the number of pints, and the server decides every level, badge, crown and winner (`docs/API.md`).
 
@@ -348,16 +354,16 @@ Everything rewards the **quality** of a split, never the number of pints, and th
 | Sunday Session | a split on a Sunday, local time, any hour |
 | Explorer | splits at 10 different bars |
 | Clean 25 / 50 / 100 | 25, 50 and 100 splits of 85 or more |
-| Round Winner / Dynasty | win 1 and 3 crew rounds (most points among the crew's members; not the open-ended leaderboard) |
+| Round Winner / Dynasty | win 1 and 3 crew rounds (most points among the crew's members, by the round rules of 5.5; not the open-ended leaderboard) |
 | Scout / Pathfinder / Cartographer | 1, 5 and 10 bar tips (suggestions or reports) that checked out |
 
 Feedback round 6 dropped badges that reward drinking more (several bars in one evening, Sunday 9–12, plain pint counts, points totals in a round): Wouter chose the quality-safe set, for the house rule and App Store guideline 1.4.3.
 
 A newly earned badge gets an unlock sheet (medal, foam burst, success haptic) once per device.
 
-**Bar crowns (per crew since 15 Nov 2026):** each crew has its own crowns. Within a crew, a bar's crown goes to the best scored split at that bar (at the bar) by a current member; on a tie the earliest keeps it. Splits by people outside the crew don't count, so a crown stays winnable however many users the app has. A crew needs at least two members to play for crowns. In several crews, the same bar can have a different holder per crew: the map pin and the bar sheet show your own crown if you hold it in any of your crews, otherwise the best crew mate's (pin in their colour, sheet by name). Without one: "No crown in your crews yet". "Crowned" and "Your bars" mean holding the crown in at least one of your crews. Leaving a crew drops you from its crowns.
+**Bar crowns (per crew since 15 Nov 2026):** each crew has its own crowns. Within a crew, a bar's crown goes to the best scored split at that bar (at the bar; splits away from a bar never count for crowns, also after phase 11) by a current member, among splits that count for that crew (`counts_for_group` null or that crew); on a tie the earliest keeps it. Splits by people outside the crew don't count, so a crown stays winnable however many users the app has. A crew needs at least two members to play for crowns. In several crews, the same bar can have a different holder per crew: the map pin and the bar sheet show your own crown if you hold it in any of your crews, otherwise the best crew mate's (pin in their colour, sheet by name). Without one: "No crown in your crews yet". "Crowned" and "Your bars" mean holding the crown in at least one of your crews. Leaving a crew drops you from its crowns.
 
-**Duels** (crew page): any member challenges another for 24 hours or 7 days. The opponent accepts (the clock starts then) or declines; an unanswered challenge lapses after a day, and the challenger can take it back. One open duel per pair per crew. The best single scored split at a bar inside the window wins; a tie, or nobody scoring, is a draw. The crew page lists open, running and recent (14 days) duels with both best scores.
+**Duels: Archived 20 Nov 2026** (phase 11, Wouter). Gone from the app (1.1.0) and the portal; the `duels` table and its data stay. `create_duel` refuses new duels (`duels_retired`) and `crew_duels` returns no rows, so builds 1.0.0 and older show an empty list instead of an error. How they worked: (crew page) any member challenges another for 24 hours or 7 days. The opponent accepts (the clock starts then) or declines; an unanswered challenge lapses after a day, and the challenger can take it back. One open duel per pair per crew. The best single scored split at a bar inside the window wins; a tie, or nobody scoring, is a draw. The crew page lists open, running and recent (14 days) duels with both best scores.
 
 ## 5. Scoring
 
@@ -378,6 +384,7 @@ The edge function sends the image and forces the model to call one tool. The too
   "input_schema": {
     "type": "object",
     "properties": {
+      "is_live_photo_of_real_glass": { "type": "boolean", "description": "False for a screenshot, a photo of a screen or of a printed photo (phase 11)" },
       "is_stout_pint":       { "type": "boolean" },
       "glass_fully_visible": { "type": "boolean" },
       "g_logo_visible":      { "type": "boolean" },
@@ -392,7 +399,7 @@ The edge function sends the image and forces the model to call one tool. The too
         "items": { "enum": ["blurry", "too_dark", "glass_cut_off", "multiple_glasses", "not_stout", "boundary_unclear", "extreme_angle"] }
       }
     },
-    "required": ["is_stout_pint", "glass_fully_visible", "g_logo_visible", "g_top_y", "g_bottom_y",
+    "required": ["is_live_photo_of_real_glass", "is_stout_pint", "glass_fully_visible", "g_logo_visible", "g_top_y", "g_bottom_y",
                  "glass_rim_y", "glass_base_y", "boundary_y", "confidence", "issues"]
   }
 }
@@ -411,6 +418,8 @@ Reject the scan (status `rejected`, with a reason) when any of these holds:
 
 | Reason | Condition |
 |---|---|
+| `old_photo` | phase 11, checked before the model call: a library photo (`source = library`) without `taken_at`, taken more than 12 hours ago, or more than 10 minutes in the future (`MAX_LIBRARY_PHOTO_AGE_HOURS`) |
+| `not_a_real_photo` | phase 11: `is_live_photo_of_real_glass` is false (camera and library photos alike) |
 | `not_a_stout` | `is_stout_pint` is false |
 | `low_confidence` | `confidence < MIN_CONFIDENCE` (0.5 **[TUNE]**) |
 | `line_not_visible` | `boundary_y` is null |
@@ -473,7 +482,7 @@ Add this query as `supabase/sql/calibrate_unbranded.sql`.
 
 ### 5.5 What counts for competitions
 
-**Counted scans:** `status = 'scored'` and `at_bar = true`.
+**Counted scans:** `status = 'scored'`, and `counts_for_group` is null or this crew (phase 11). Since 20 Nov 2026 (Wouter) a split away from a bar counts too; until then also `at_bar = true`. Bar crowns and the bar badges (Five bars, Explorer, Abroad) still need `at_bar = true`.
 
 **Night key:** a "night" runs from 06:00 to 05:59 the next day, in the user's device time zone. The app sends its IANA time zone with each scan, and the server computes `night_key = date(local_time - 6h)`.
 
@@ -632,6 +641,8 @@ event_rsvps
 ```
 
 **Phase 10 additions** (migrations `20261117120000_founders_portal.sql` to `20261117180000_portal_numbers.sql`): `staff_roles`, `admin_audit_log`, `spend_caps`, `bar_uploads`; `profiles.banned_until`; `scans.original_score/score_adjusted_at/score_adjusted_by/score_adjust_reason`; `bars.opening_hours/google_photos_hidden/google_photo_cover`. Details in `docs/API.md`, "Founders portal".
+
+**Phase 11 additions** (migrations `20261120120000_launch_feedback_scanning.sql`, `20261120130000_archive_duels.sql`): `scans.counts_for_group` (uuid, null = all my crews; `set_scan_crew`), `scans.photo_source` ('camera'|'library') and `scans.photo_taken_at`; round counting without `at_bar`; duels archived. Details in `docs/API.md`.
 
 **Phase 09 additions** (migrations `20261116120000_app_store_launch.sql`, `20261116130000_hide_reported_plans.sql`): `profiles.is_admin`, `banned_at`, `terms_accepted_at`, `terms_version`; `content_reports`, `content_hides`, `user_notices`, `blocked_words`, `apple_tokens`; `user_reports.resolution/handled_at/handled_by`; `paid_usage.kind` adds `scan`. Details in `docs/API.md` section 3a.
 

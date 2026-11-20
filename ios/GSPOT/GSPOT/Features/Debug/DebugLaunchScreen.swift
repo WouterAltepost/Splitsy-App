@@ -566,7 +566,6 @@ private struct DebugProfileInsights: View {
         .task { await model.load() }
     }
 }
-#endif
 
 /// Every pin variant side by side (phase 11: heart for favourites, star for bars you rated).
 private struct DebugPinGallery: View {
@@ -610,3 +609,4 @@ private struct DebugPinGallery: View {
         .frame(width: 96)
     }
 }
+#endif

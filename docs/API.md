@@ -1,6 +1,6 @@
 # Splitsy backend API reference
 
-What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan), phase 05 (`group_past_competitions`, Realtime use), phase 06 (events: start check, queries, Realtime use), phase 07 (`delete-account`, account-deletion trigger) and feedback round 1 (crew rounds, 2026-11-03). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
+What the iOS app can read, write and call. Written in phase 01, updated in phase 04 (score-scan), phase 05 (`group_past_competitions`, Realtime use), phase 06 (events: start check, queries, Realtime use), phase 07 (`delete-account`, account-deletion trigger) and feedback round 1 (crew rounds, 2026-11-03), and phase 11 (20 Nov 2026: every scored split counts for rounds, `counts_for_group` / `set_scan_crew`, duels archived, library photo checks). **Keep it up to date** whenever a migration changes the schema, a policy or an RPC.
 
 - Schema and policies: `supabase/migrations/`
 - Tests: `supabase/tests/` (run with `supabase test db`)
@@ -89,7 +89,10 @@ Internal to the import pipeline (phase 08: OpenStreetMap places by map cell, the
 
 ### `scans`
 
-`id, client_scan_id, user_id, bar_id, photo_path, lat, lng, distance_to_bar_m, at_bar, timezone, night_key, status ('scored'|'rejected'|'failed'), reject_reason, mode ('branded'|'unbranded'), measurements (jsonb), offset_ratio, direction ('on'|'above'|'below'), score (0–100), tier ('perfect'|'excellent'|'good'|'decent'|'miss'), model, created_at`
+`id, client_scan_id, user_id, bar_id, photo_path, lat, lng, distance_to_bar_m, at_bar, timezone, night_key, status ('scored'|'rejected'|'failed'), reject_reason, mode ('branded'|'unbranded'), measurements (jsonb), offset_ratio, direction ('on'|'above'|'below'), score (0–100), tier ('perfect'|'excellent'|'good'|'decent'|'miss'), model, created_at, counts_for_group (uuid|null), photo_source ('camera'|'library'|null), photo_taken_at (timestamptz|null)`
+
+- **`counts_for_group`** (phase 11): the one crew this split counts for (round points and that crew's bar crowns); null = all your crews (the default). Changed only with `set_scan_crew`. Leaving the crew sets it back to null (trigger `group_members_after_delete_scan_crew`); deleting the crew too (`on delete set null`).
+- **`photo_source` / `photo_taken_at`** (phase 11): written by `score-scan`; null for builds before 1.1.0.
 
 - **Read:** your own scans, plus scans of anyone you share a group with. This includes their rejected and failed scans, so filter `status = 'scored'` for lists.
 - **Write:** none for the client. Only the `score-scan` edge function writes, with the service role.
@@ -314,7 +317,7 @@ One row per **current** group member, including members without counted scans. O
 | `split_count` | int | counted scans in the round (feedback round 2). Shown on the crew page, never used for ranking. |
 | `rank` | int | shared on an exact tie, standard competition ranking (1, 2, 2, 4) |
 
-- **Counted scan:** `status = 'scored'`, `at_bar = true`, `created_at` in `[starts_at, ends_at)`.
+- **Counted scan** (since 20 Nov 2026, phase 11): `status = 'scored'` (at a bar or not), `counts_for_group` null or this crew, `created_at` in `[starts_at, ends_at)`. Before: also `at_bar = true`. The same rule is used by `group_past_competitions` (winners), `start_due_rounds` (which periods are kept), the Round Winner / Dynasty badges and the portal's `admin_round_standings`. The app's member-scans list queries `scans` with the same filter.
 - **Ranking:** `points` desc (nulls last) → `perfect_count` desc → `best_score` desc.
 - **Display:** "N splits · best X" from `split_count` and `best_score`.
 - Errors: `not_a_member` (also when the competition doesn't exist).
@@ -350,18 +353,26 @@ One row per **current** group member, including members without counted scans. O
 - Earned badges, oldest first, computed from scans: `clean_split` (85+), `perfect_split` (100), `hat_trick` (three 85+ in a row), `five_bars` (65+ at five bars, at the bar), `crowned` (holds a bar crown now).
 - Yourself or someone you share a crew with; otherwise `not_allowed`.
 
-### Crowns and duels (feedback round 1, migration `20261103200000_gamification.sql`)
+#### `set_scan_crew(scan_id uuid, group_id uuid|null) → void` (phase 11)
+
+- Which crew one of your own scored splits counts for; null = all your crews. Security definer: the client still never writes `scans`.
+- Errors: `not_found` (not your scored split), `not_a_member` (not a crew you're in).
+
+### Crowns and duels (feedback round 1, migration `20261103200000_gamification.sql`; duels archived 20 Nov 2026)
 
 #### `my_crown_pins() → [{ bar_id, holder_id, is_me, avatar_color, score }]`
 
-- Crew crowns (15 Nov 2026, migration `20261115230000_crew_crowns.sql`): within each crew of 2+ members, a bar's crown is the best scored at-bar split by a current member (ties: earliest). One row per bar across your crews: yours if you hold it in any crew, otherwise the best crew mate's (score, then earliest).
+- Crew crowns (15 Nov 2026, migration `20261115230000_crew_crowns.sql`): within each crew of 2+ members, a bar's crown is the best scored at-bar split by a current member (ties: earliest). Crowns stay at-bar only; since phase 11 a split with `counts_for_group` set counts only for that crew's crowns. One row per bar across your crews: yours if you hold it in any crew, otherwise the best crew mate's (score, then earliest).
 
 #### `bar_crown(for_bar uuid) → [{ score, held_since, is_me, holder_id, display_name, avatar_color }]` (0 or 1 row)
 
 - Same crown as `my_crown_pins` for one bar, so the holder is always you or a crew mate and always named. No row when nobody in your crews has scored there, or you have no crew mates. (Before 15 Nov 2026 the crown was global and a stranger's showed only the score.)
 - Internal helpers (not callable by clients): `crew_crown_holders()` per crew and bar, `crowns_for_viewer(uuid)`, and `bar_crown_holders()`, which now returns every (bar, user) crown held in any crew and feeds the `crowned` badge and `profile_bars.holds_crown`.
 
-#### `duels` table
+#### `duels` table (archived 20 Nov 2026)
+
+**Archived** (phase 11, migration `20261120130000_archive_duels.sql`): gone from the app (1.1.0) and the portal; the table and its rows stay. `create_duel` raises `duels_retired`; `crew_duels` returns no rows (builds 1.0.0 and older show no duels instead of an error); `respond_duel` and `cancel_duel` still work on existing rows. The descriptions below are how they worked before.
+
 
 `id, group_id, challenger_id, opponent_id, length ('day'|'week'), status ('pending'|'accepted'|'declined'|'cancelled'), created_at, responded_at, starts_at, ends_at` — members read; writes only through the RPCs below. A pending duel older than a day has lapsed.
 
@@ -507,9 +518,9 @@ from the app (`source = 'app'`) and the portal. `log_admin_action(...)` writes a
 | `admin_update_crew`, `admin_regenerate_invite`, `admin_clear_crew_photo`, `admin_delete_crew` | Edit, new code, remove the photo, delete (with members, rounds, plans, duels) |
 | `admin_add_member`, `admin_remove_member → boolean (crew still exists)`, `admin_set_crew_owner` | Members (`group_full`, `already_member`) |
 | `admin_save_round(actor, crew_id, round_id\|null, title, prize_text, starts_at, ends_at, reason)`, `admin_end_round`, `admin_delete_round` | Rounds (`invalid_round`, `round_overlap`) |
-| `admin_update_plan(actor, plan_id, fields {title, note, location_text, bar_id, starts_at, cancelled}, reason)`, `admin_delete_plan`, `admin_remove_rsvp`, `admin_delete_duel` | Plans, RSVPs, duels (`invalid_plan`, `starts_in_past`) |
+| `admin_update_plan(actor, plan_id, fields {title, note, location_text, bar_id, starts_at, cancelled}, reason)`, `admin_delete_plan`, `admin_remove_rsvp`, `admin_delete_duel` | Plans, RSVPs, duels (`invalid_plan`, `starts_in_past`). `admin_delete_duel` stays but the portal no longer shows duels (archived 20 Nov 2026). |
 | `admin_create_scan(actor, user_id, client_scan_id, bar_id, score, taken_at, timezone, at_bar, reason) → uuid` | A split added by hand (photo uploaded first to `scans/<user>/<client_scan_id>.jpg`; model `manual (founder)`; night worked out as score-scan does) |
-| `admin_update_scan(actor, scan_id, fields {bar_id, at_bar, created_at}, reason)` | Move a split to another bar, change "at the bar" or its time (the night follows) |
+| `admin_update_scan(actor, scan_id, fields {bar_id, at_bar, counts_for_group, created_at}, reason)` | Move a split to another bar, change "at the bar", which crew it counts for (`''` = all their crews; phase 11) or its time (the night follows) |
 
 **Spend caps.** `spend_caps (kind pk 'scan'|'cell_research'|'bar_report_check'|'google_photo'|'google_details'|'google_search', cap, unit 'usd'|'calls', updated_by, updated_at)`, seeded with the `config.ts` values. `score-scan`, `import-bars` and `bar-photos` read it with `_shared/caps.ts` (`spendCap`), falling back to `config.ts` if the row is missing or unreadable.
 
@@ -540,10 +551,15 @@ Request:
 
 ```json
 { "client_scan_id": "uuid", "photo_path": "scans/<uid>/<client_scan_id>.jpg",
-  "bar_id": "uuid|null", "lat": 52.37, "lng": 4.89, "timezone": "Europe/Amsterdam" }
+  "bar_id": "uuid|null", "lat": 52.37, "lng": 4.89, "timezone": "Europe/Amsterdam",
+  "source": "camera|library", "taken_at": "iso, library photos only" }
 ```
 
-`lat`/`lng` are both set or both null. Upload the photo first.
+`lat`/`lng` are both set or both null. Upload the photo first. `source` and `taken_at` arrived in 1.1.0 (phase 11); without `source` the photo counts as a camera photo (older builds).
+
+**Library photos** (phase 11): with `source = "library"`, a missing or unreadable `taken_at`, one older than `MAX_LIBRARY_PHOTO_AGE_HOURS = 12`, or one more than 10 minutes in the future is stored as `rejected` with `reject_reason = 'old_photo'`, without a model call (it costs nothing). The date comes from the phone (the photo's EXIF), so this stops casual cheating, not a determined cheater. The app refuses such photos before uploading.
+
+**Reject reasons:** `not_a_real_photo` (phase 11: the model says it's a screenshot, a photo of a screen or of a printed photo; any source), `not_a_stout`, `low_confidence`, `line_not_visible`, `g_not_found`, `bad_measurements`, `old_photo` (phase 11, above).
 
 | Status | Body | Meaning |
 |---|---|---|
@@ -558,7 +574,7 @@ Request:
 
 **Idempotency and retry:** sending the same `client_scan_id` again returns the stored `scored` or `rejected` row unchanged. A `failed` row is **scored again in place** (same id, `created_at` reset), so Retry reuses the id and doesn't need a new upload.
 
-**`measurements`** holds the model's raw output (SPEC 5.2 fields). Scored rows also get `measurements.derived = { target_y, g_h }`, so the app draws the target line without repeating the scoring math.
+**`measurements`** holds the model's raw output (SPEC 5.2 fields, plus `is_live_photo_of_real_glass` since phase 11). Scored rows also get `measurements.derived = { target_y, g_h }`, so the app draws the target line without repeating the scoring math.
 
 **Other behaviour:** `night_key` is computed from the request time in `timezone` (nights start at 06:00). `at_bar` = distance to `bar_id` ≤ 150 m (false without a location). The first scored scan with `at_bar = true` confirms an unconfirmed bar.
 
