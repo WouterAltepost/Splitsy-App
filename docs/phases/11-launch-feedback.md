@@ -165,3 +165,37 @@ Testers scored badly because they didn't line up the glass's G; Rens: "the scann
 - Look at the scanner guide screenshot and the heart/star pins before the TestFlight upload.
 - Unlock the keychain or approve prompts if the archive and upload need it.
 - Submit 1.1.0 for review in App Store Connect when happy (or ask the session to, in a later message).
+
+## Status: done (20 Nov 2026)
+
+Built in one session; commits `1d27569` (batch 1), `c0b5735` (batch 2), `7fa5d35` + `5512791` (batch 3), `fb5bb80`
+(batch 4). Migrations `20261120120000_launch_feedback_scanning.sql`, `20261120130000_archive_duels.sql` and
+`20261120140000_germany_stout_bars.sql` are live; `score-scan` deployed (v15); portal deployed to Railway; join page
+live on the public site (`WouterAltepost/splitsy`, `join/index.html`). **1.1.0 (11) uploaded to TestFlight**, not
+submitted for review.
+
+Decisions taken in the session:
+- 3.1: Wouter chose "design it yourself" (no mock-up): small ruby heart bottom-left for favourites, small gold star
+  bottom-right for bars you rated (the pending clock wins that corner); the rating and crown badges are unchanged.
+- 3.2: the cause was **the stale map set** (cause 2). No suggestion was pending on live; both rejected suggestions
+  (18 and 19 Nov) had their outcome notice seen within seconds, while the pin stayed until the next launch. The map
+  now reloads every bar on returning to the foreground (at most once a minute) and right after a map-tip notice.
+- 1.4: leaving a crew sets that person's splits meant for it back to all crews (trigger); deleting a crew does the
+  same (`on delete set null`). `set_scan_crew` accepts only your own scored splits.
+- 2.1: `respond_duel` / `cancel_duel` were left unchanged (they only act on existing rows, which `crew_duels` no longer
+  returns, so build 10 can't reach them and can't crash).
+- 3.3: 81 bars (53 "yes", 28 "likely"); 15 weak candidates left out (listed in the migration header). Research done
+  with web search and fetches only, no paid APIs.
+
+Known issues:
+- The library photo date comes from the phone (EXIF): it stops casual cheating, not a determined cheater. Builds before
+  1.1.0 send no `source` and count as camera photos.
+- `is_live_photo_of_real_glass` may wrongly reject a real photo; watch "Screenshot or photo of a screen" on the
+  portal's Numbers page.
+- Builds before 1.1.0: their member-scans list still filters at-bar splits (points can include more splits than the list
+  shows), and their "Challenge" button shows an error (`duels_retired`) if anyone still taps it.
+- The join page tries `splitsy://` once on an iPhone; without the app Safari may show a short "can't open" notice
+  before the page stays. Universal links need a custom domain.
+- Worth a look in Germany (kept as "likely"): Busker's (Köln) pours Murphy's, not Guinness; Sadie's and John
+  Barleycorn (Köln) have no source naming Guinness; O'Reilly's Düsseldorf's guide quote may be about McLaughlins.
+  Live data: two "The Harp" pins at Oranienplatz 15, Berlin, look like duplicates (merge in the portal).
