@@ -1,9 +1,10 @@
 // Sets up Splitsy's App Store listing through the App Store Connect API and submits it for review (phase 09).
 //
+//   deno run -A ios/scripts/asc.ts version       creates the next version (VERSION) if there's no editable one
 //   deno run -A ios/scripts/asc.ts metadata      text, categories, age rating, content rights, review details
 //   deno run -A ios/scripts/asc.ts pricing       free, available in Europe only
 //   deno run -A ios/scripts/asc.ts screenshots   uploads build/appstore/screenshots/*.png (6.9")
-//   deno run -A ios/scripts/asc.ts build 10      attaches build 10 to the version once it's processed
+//   deno run -A ios/scripts/asc.ts build 11      attaches build 11 to the version once it's processed
 //   deno run -A ios/scripts/asc.ts submit        adds the version to a review submission and submits it
 //
 // The API key lives in ~/.appstoreconnect/private_keys (see asc_client.ts). App Privacy and the EU trader status
@@ -12,7 +13,9 @@
 import { all, asc, AscError } from "./asc_client.ts";
 
 const BUNDLE_ID = "com.altepost.GSPOT";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
+/** Released automatically once Apple approves it (Wouter, 20 Nov 2026). */
+const RELEASE_TYPE = "AFTER_APPROVAL";
 const SITE = "https://wouteraltepost.github.io/splitsy";
 
 const LISTING = {
@@ -24,7 +27,7 @@ const LISTING = {
 PLAY WITH YOUR CREW
 • Start a private crew and invite friends with a code.
 • Every crew has a live leaderboard, played in rounds. Agree on a prize between you, or play for bragging rights.
-• Challenge a crew mate to a duel, and hold the crown at a bar with the best split in your crew.
+• Hold the crown at a bar with the best split in your crew.
 
 FIND A GOOD POUR
 • A map of bars that pour stout across Europe.
@@ -41,9 +44,19 @@ FAIR AND FRIENDLY
 • Report or block anyone, any time.
 
 Splitsy is for adults of legal drinking age (18+). Enjoy responsibly, and never drink and drive. Splitsy isn't affiliated with or endorsed by any brewery.`,
-  keywords: "stout,pint,split,pour,pub,bar,crew,leaderboard,friends,game,irish pub,score,challenge,duel",
+  keywords: "stout,pint,split,pour,pub,bar,crew,leaderboard,friends,game,irish pub,score,challenge,crown",
   copyright: "2026 Wouter Altepost",
 };
+
+/** 1.1.0 (phase 11), approved by Wouter on 20 Nov 2026. */
+const WHATS_NEW = `• A clearer scanner: put the G in the box. The box turns green when your phone is level, and a short tip shows before your first scan.
+• Every scored split now counts for your crew's round, at a bar or not. Bar crowns still need you at the bar.
+• In more than one crew? Choose which crew a split counts for.
+• Library photos must be taken in the last 12 hours.
+• Invite links now open a page with the crew code and an App Store link.
+• A heart and a star on the map mark your favourite and rated bars.
+• More than 80 new stout bars in Germany.
+• Duels are retired: rounds are where your crew competes.`;
 
 const REVIEW = {
   contactFirstName: "Wouter",
@@ -55,7 +68,7 @@ const REVIEW = {
 
 SIGN IN: tap "Continue with Apple". No demo account is needed. (Email sign-in sends a 6-digit code.)
 
-TRY A SCAN WITHOUT A PINT: open the Scan tab and tap the photo button left of the shutter to pick any photo of a pint of stout from the library (for example one saved from a web search for "pint of stout"). A scan away from a bar is scored but marked "not at a bar" and doesn't count for crew leaderboards.
+SCANNING (changed in 1.1.0): a score needs a fresh photo of a real pint of stout. Against cheating, the library picker now only accepts photos taken in the last 12 hours, and screenshots or photos of a screen or a print are rejected. Without a pint, take a camera photo of any glass: the app shows its rejection screen with the reason, the normal flow for a photo it can't score. A split away from a bar is scored and counts for crew rounds, but not for bar crowns.
 
 BARS: the map covers Europe only. Elsewhere, pan the map to Amsterdam or Dublin.
 
@@ -142,6 +155,7 @@ async function metadata() {
           description: LISTING.description,
           keywords: LISTING.keywords,
           promotionalText: LISTING.promotionalText,
+          whatsNew: WHATS_NEW, // not allowed on a first version; fine from 1.1.0 on
           supportUrl: `${SITE}/support.html`,
           marketingUrl: `${SITE}/`,
         },
@@ -307,6 +321,24 @@ async function screenshots() {
   }
 }
 
+async function createVersion() {
+  const a = await app();
+  const versions = await all(`/v1/apps/${a.id}/appStoreVersions?filter[platform]=IOS`);
+  const existing = versions.find((v) => v.attributes.versionString === VERSION);
+  if (existing) {
+    step("version already exists", `${VERSION} (${existing.attributes.appStoreState})`);
+    return;
+  }
+  const created = await asc("POST", "/v1/appStoreVersions", {
+    data: {
+      type: "appStoreVersions",
+      attributes: { platform: "IOS", versionString: VERSION, releaseType: RELEASE_TYPE },
+      relationships: { app: { data: { type: "apps", id: a.id } } },
+    },
+  });
+  step("version created", `${VERSION} (${created.data.attributes.appStoreState}, ${RELEASE_TYPE})`);
+}
+
 async function attachBuild(buildNumber: string) {
   const a = await app();
   const version = await editableVersion(a.id);
@@ -362,12 +394,13 @@ async function submit() {
 const [command, arg] = Deno.args;
 try {
   switch (command) {
+    case "version": await createVersion(); break;
     case "metadata": await metadata(); break;
     case "pricing": await pricing(); break;
     case "screenshots": await screenshots(); break;
-    case "build": await attachBuild(arg ?? "10"); break;
+    case "build": await attachBuild(arg ?? "11"); break;
     case "submit": await submit(); break;
-    default: console.log("Usage: deno run -A ios/scripts/asc.ts metadata|pricing|screenshots|build <n>|submit");
+    default: console.log("Usage: deno run -A ios/scripts/asc.ts version|metadata|pricing|screenshots|build <n>|submit");
   }
 } catch (e) {
   console.error(`✗ ${e instanceof Error ? e.message : e}`);
