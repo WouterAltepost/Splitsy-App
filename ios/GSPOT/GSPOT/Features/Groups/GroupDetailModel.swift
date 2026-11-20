@@ -21,11 +21,6 @@ final class GroupDetailModel {
     /// `nil` while loading.
     private(set) var splits: [Scan]?
     private(set) var past: [PastCompetition] = []
-    /// Open challenges, running duels and recent results. `nil` while loading.
-    private(set) var duels: [Duel]?
-    var isChallengePresented = false
-    /// The duel an action is running for, for its spinner.
-    private(set) var workingDuel: UUID?
     private(set) var pastFailed = false
     /// The winner moment to show, once per competition per device.
     var celebration: PastCompetition?
@@ -73,11 +68,6 @@ final class GroupDetailModel {
     /// Only the three best with a counted night, for the card.
     var podium: [Standing] { Array(standings.filter(\.hasScored).prefix(3)) }
 
-    /// A challenge waiting for your answer: the one duel thing worth showing on the crew page itself.
-    var challengeForMe: Duel? {
-        duels?.first { $0.opponentId == me && $0.phase() == .pending }
-    }
-
     func member(_ userId: UUID) -> CrewMember? { crew?.member(userId) }
 
     // MARK: Loading
@@ -114,7 +104,6 @@ final class GroupDetailModel {
         }
 
         splits = (try? await groups.recentSplits(memberIds: crew.memberIds)) ?? splits ?? []
-        duels = (try? await competitions.duels(crewId: crewId)) ?? duels ?? []
 
         do {
             past = try await competitions.past(crewId: crewId)
@@ -237,44 +226,6 @@ final class GroupDetailModel {
         } catch {
             actionError = error.errorDescription
         }
-    }
-
-    // MARK: Duels
-
-    /// Members you could challenge: everyone but you.
-    var challengeable: [CrewMember] {
-        (crew?.sortedMembers ?? []).filter { $0.userId != me }
-    }
-
-    func respond(to duel: Duel, accept: Bool) async {
-        workingDuel = duel.id
-        defer { workingDuel = nil }
-        do {
-            try await competitions.respond(duelId: duel.id, accept: accept)
-            await reloadDuels()
-        } catch {
-            actionError = error.errorDescription
-        }
-    }
-
-    func takeBack(_ duel: Duel) async {
-        workingDuel = duel.id
-        defer { workingDuel = nil }
-        do {
-            try await competitions.cancelDuel(id: duel.id)
-            await reloadDuels()
-        } catch {
-            actionError = error.errorDescription
-        }
-    }
-
-    func challengeSent() {
-        isChallengePresented = false
-        Task { await reloadDuels() }
-    }
-
-    private func reloadDuels() async {
-        duels = (try? await competitions.duels(crewId: crewId)) ?? duels
     }
 
     // MARK: Crew photo

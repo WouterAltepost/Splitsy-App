@@ -353,7 +353,7 @@ export default async function NumbersPage({ searchParams }: PageProps<"/numbers"
           <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Crews" value={social.totals.crews} hint={`${social.totals.crews_new} new in this period`} />
             <Stat label="Rounds running" value={social.totals.active_rounds} hint="Right now" />
-            <Stat label="Plans made" value={social.totals.plans_new} hint={`${social.totals.duels_new} duels started`} />
+            <Stat label="Plans made" value={social.totals.plans_new} hint="Nights planned in crews" />
             <Stat label="Reports" value={social.totals.reports_new} hint={`${social.totals.follow_requests_new} follow requests sent`} />
           </div>
           <div className="grid gap-4 md:grid-cols-2">

@@ -24,6 +24,8 @@ const GROUPS: Record<string, string> = {
 
 const ACTION_LABELS: Record<string, string> = {
   "role.grant": "Gave a role",
+  // Duels were archived on 20 Nov 2026; old entries stay readable.
+  "duel.delete": "Deleted a duel",
   "role.change": "Changed a role",
   "role.revoke": "Took a role away",
   "report.dismiss": "Dismissed a report",

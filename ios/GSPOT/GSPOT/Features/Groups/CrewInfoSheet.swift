@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// Everything about a crew that isn't the leaderboard, behind the i button: invite code, crew settings,
-/// duels, members, past rounds and leaving.
+/// members, past rounds and leaving.
 struct CrewInfoSheet: View {
     let model: GroupDetailModel
     /// Closes the sheet and pushes the round's leaderboard on the crew page's stack.
@@ -29,7 +29,6 @@ struct CrewInfoSheet: View {
                     VStack(alignment: .leading, spacing: Spacing.l) {
                         inviteCard(crew)
                         crewCard(crew)
-                        DuelsSection(model: model)
                         members(crew)
                         pastRounds
                         VStack(spacing: Spacing.xs) {
@@ -73,11 +72,6 @@ struct CrewInfoSheet: View {
                     kind: .crew, targetId: crew.id, photoPath: crew.photoPath,
                     moderation: environment.moderation, filter: environment.contentFilter
                 ))
-            }
-        }
-        .sheet(isPresented: $model.isChallengePresented) {
-            ChallengeSheet(model: ChallengeModel(crewId: model.crewId, members: model.challengeable, competitions: model.competitions)) {
-                model.challengeSent()
             }
         }
         .onChange(of: pickedPhoto) { _, item in

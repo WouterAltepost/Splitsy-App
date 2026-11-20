@@ -68,7 +68,7 @@ struct BlockedPeopleView: View {
                             row(person)
                         }
                     } footer: {
-                        Text("Blocked people can't find or follow you. In a crew you share, they show as \"Blocked player\" and you don't see their splits, plans or duels. They aren't told.")
+                        Text("Blocked people can't find or follow you. In a crew you share, they show as \"Blocked player\" and you don't see their splits or plans. They aren't told.")
                     }
                 }
                 .scrollContentBackground(.hidden)

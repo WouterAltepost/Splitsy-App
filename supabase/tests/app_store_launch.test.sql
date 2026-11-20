@@ -119,7 +119,7 @@ select results_eq(
 select throws_ok(
   $$select public.create_duel((select id from public.groups where name = 'Friday Club'),
                               'b0000000-0000-0000-0000-00000000000b', 'day')$$,
-  'P0001', 'invalid_opponent', 'No duels with someone you blocked');
+  'P0001', 'duels_retired', 'No duels with someone you blocked (none at all since 20 Nov 2026)');
 select results_eq($$select username from public.my_blocks()$$, $$values ('bob_b'::text)$$, 'Settings lists him');
 
 set local request.jwt.claims to '{"sub":"b0000000-0000-0000-0000-00000000000b","role":"authenticated"}';
@@ -128,7 +128,7 @@ select is((select count(*)::int from public.scans where user_id = 'a0000000-0000
 select throws_ok(
   $$select public.create_duel((select id from public.groups where name = 'Friday Club'),
                               'a0000000-0000-0000-0000-00000000000a', 'day')$$,
-  'P0001', 'invalid_opponent', 'Nor challenge them');
+  'P0001', 'duels_retired', 'Nor challenge them');
 
 -- ---------------------------------------------------------------------------
 -- Moderation

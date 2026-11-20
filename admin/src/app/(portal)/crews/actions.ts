@@ -219,13 +219,3 @@ export async function removeRsvp(_: ActionState, form: FormData): Promise<Action
     return "RSVP removed.";
   });
 }
-
-export async function deleteDuel(_: ActionState, form: FormData): Promise<ActionState> {
-  return guarded("manage", async (staff) => {
-    const crew = uuid(form, "crew_id");
-    const { error } = await service().rpc("admin_delete_duel", { actor: staff.id, duel_id: uuid(form, "duel_id"), reason: reason(form, false) });
-    if (error) throw error;
-    refresh(crew);
-    return "Duel deleted.";
-  });
-}

@@ -17,7 +17,6 @@ import {
   addMember,
   clearCrewPhoto,
   deleteCrew,
-  deleteDuel,
   deletePlan,
   deleteRound,
   endRound,
@@ -63,7 +62,6 @@ interface Detail {
   members: { id: string; username: string; display_name: string; avatar_color: string; avatar_path: string | null; role: string; joined_at: string; suspended: boolean }[];
   rounds: Round[];
   plans: Plan[];
-  duels: { id: string; status: string; length: string; created_at: string; starts_at: string | null; ends_at: string | null; challenger: string | null; opponent: string | null; challenger_best: number | null; opponent_best: number | null }[];
 }
 
 interface Standing {
@@ -181,7 +179,7 @@ export default async function CrewPage({ params, searchParams }: PageProps<"/cre
                 label="Delete crew"
                 tone="danger"
                 title={`Delete ${d.crew.name}?`}
-                description="The crew goes with its members list, rounds, plans and duels. Everyone's splits stay with them. This can't be undone."
+                description="The crew goes with its members list, rounds and plans. Everyone's splits stay with them. This can't be undone."
                 hidden={crewHidden}
                 reason="required"
                 confirmLabel="Delete for good"
@@ -407,27 +405,6 @@ export default async function CrewPage({ params, searchParams }: PageProps<"/cre
           )}
         </Card>
 
-        <Card title="Duels">
-          {d.duels.length === 0 ? (
-            <p className="text-sm text-foam-muted">No duels.</p>
-          ) : (
-            <ul className="space-y-2 text-sm">
-              {d.duels.map((x) => (
-                <li key={x.id} className="flex items-center justify-between gap-2">
-                  <span>
-                    @{x.challenger ?? "?"} vs @{x.opponent ?? "?"}
-                  </span>
-                  <span className="flex items-center gap-2 text-foam-muted">
-                    {x.status} · {x.challenger_best ?? "–"}:{x.opponent_best ?? "–"}
-                    {manage ? (
-                      <ActionDialog action={deleteDuel} label="Delete" size="sm" tone="ghost" title="Delete this duel?" hidden={{ ...crewHidden, duel_id: x.id }} confirmLabel="Delete" confirmTone="danger" />
-                    ) : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
       </div>
     </>
   );

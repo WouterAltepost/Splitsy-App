@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// One crew, kept simple (feedback round 2): the crew photo with its name, the running round's leaderboard and
-/// the crew's recent splits. Invite code, settings, duels, members and past rounds sit behind the i button;
+/// the crew's recent splits. Invite code, settings, members and past rounds sit behind the i button;
 /// plans behind a quiet calendar button.
 struct GroupDetailView: View {
     let scanZoom: Namespace.ID
@@ -190,13 +190,6 @@ struct GroupDetailView: View {
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
-                    if let duel = model.challengeForMe {
-                        ChallengeBanner(
-                            challenger: model.member(duel.challengerId),
-                            length: duel.length
-                        ) { isInfoPresented = true }
-                    }
-
                     leaderboard
 
                     VStack(alignment: .leading, spacing: Spacing.s) {
@@ -321,39 +314,6 @@ private struct RoundChoiceCard: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(Color.gold.opacity(0.4), lineWidth: 1)
         }
-    }
-}
-
-/// A duel challenge waiting for your answer. The only duel item on the crew page itself.
-private struct ChallengeBanner: View {
-    let challenger: CrewMember?
-    let length: DuelLength
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Spacing.s) {
-                Image(systemName: "bolt.fill")
-                    .foregroundStyle(.gold)
-                    .accessibilityHidden(true)
-                Text("\(challenger.map { CompetitionCopy.firstName($0.profile.displayName) } ?? "A crew mate") challenged you to a duel · \(length.label)")
-                    .textStyle(.callout)
-                    .foregroundStyle(.foam)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Text("View")
-                    .textStyle(.headline)
-                    .foregroundStyle(.foam)
-            }
-            .padding(Spacing.s)
-            .background(Color.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.chip, style: .continuous)
-                    .strokeBorder(Color.gold.opacity(0.4), lineWidth: 1)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
-        }
-        .buttonStyle(.plain)
     }
 }
 

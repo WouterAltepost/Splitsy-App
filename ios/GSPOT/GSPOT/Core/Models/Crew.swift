@@ -181,12 +181,13 @@ nonisolated struct Crew: Codable, Hashable, Identifiable, Sendable {
         competitions.filter { $0.endsAt > now }.min { $0.startsAt < $1.startsAt }
     }
 
-    /// The share sheet text from SPEC 4.4: the code plus the `splitsy://` link.
+    /// The share sheet text from SPEC 4.4 (phase 11): one https link that works with or without the app, plus the code.
     var inviteMessage: String {
-        "Join my crew on Splitsy: code \(inviteCode)\n\(inviteURL.absoluteString)"
+        "Join my crew on Splitsy: \(inviteURL.absoluteString) (code \(inviteCode))"
     }
 
-    var inviteURL: URL { URL(string: "splitsy://join/\(inviteCode)")! }
+    /// The invite page; it opens `splitsy://join/<code>` when the app is installed.
+    var inviteURL: URL { Legal.joinPage(code: inviteCode) }
 }
 
 /// `group_preview_by_code`: what the join sheet shows before the user is a member.

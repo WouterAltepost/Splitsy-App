@@ -1,7 +1,7 @@
--- Gamification (feedback round 1): skill level, badges, bar crowns (per crew since 15 Nov 2026) and duels.
+-- Gamification (feedback round 1): skill level, badges, bar crowns (per crew since 15 Nov 2026) and duels (archived 20 Nov 2026).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(15);
 
 insert into auth.users (id, email) values
   ('a0000000-0000-0000-0000-00000000000a', 'alice@test.local'),
@@ -96,62 +96,40 @@ select is(
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"a0000000-0000-0000-0000-00000000000a","role":"authenticated"}';
 
--- Duels
-select set_config('test.duel', (public.create_duel('d1000000-0000-0000-0000-000000000001',
-  'b0000000-0000-0000-0000-00000000000b', 'day')).id::text, true);
+-- Duels (archived 20 Nov 2026): no new ones, no list; existing rows can still be answered or taken back.
 select throws_ok(
-  $$select public.create_duel('d1000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-00000000000b', 'week')$$,
-  'P0001', 'duel_already_open', 'One open duel per pair'
+  $$select public.create_duel('d1000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-00000000000b', 'day')$$,
+  'P0001', 'duels_retired', 'New duels are refused'
 );
-select throws_ok(
-  $$select public.create_duel('d1000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-00000000000c', 'day')$$,
-  'P0001', 'invalid_opponent', 'Only crew mates can be challenged'
-);
-select throws_ok(
-  $$select public.respond_duel(current_setting('test.duel')::uuid, true)$$,
-  '42501', 'not_allowed', 'The challenger cannot accept their own challenge'
-);
-
-set local request.jwt.claims to '{"sub":"b0000000-0000-0000-0000-00000000000b","role":"authenticated"}';
-select is(
-  (select ends_at - starts_at from public.respond_duel(current_setting('test.duel')::uuid, true)),
-  interval '1 day', 'Accepting starts a 24-hour duel'
-);
-select results_eq(
-  $$select challenger_best, opponent_best, winner_id from public.crew_duels('d1000000-0000-0000-0000-000000000001')$$,
-  $$values (null::int, null::int, null::uuid)$$,
-  'Running and nobody has scored yet: no winner'
-);
-
--- Fast-forward: the duel ran from two days ago until a second ago. Alice's 86 and Bob's 100 fall inside it.
 reset role;
-update public.duels set starts_at = now() - interval '2 days 1 minute', ends_at = now() - interval '1 second'
-where id = current_setting('test.duel')::uuid;
+insert into public.duels (id, group_id, challenger_id, opponent_id, length) values
+  ('de000000-0000-0000-0000-000000000001', 'd1000000-0000-0000-0000-000000000001',
+   'a0000000-0000-0000-0000-00000000000a', 'b0000000-0000-0000-0000-00000000000b', 'day'),
+  ('de000000-0000-0000-0000-000000000002', 'd1000000-0000-0000-0000-000000000001',
+   'b0000000-0000-0000-0000-00000000000b', 'a0000000-0000-0000-0000-00000000000a', 'week');
 set local role authenticated;
-select results_eq(
-  $$select challenger_best, opponent_best, winner_id from public.crew_duels('d1000000-0000-0000-0000-000000000001')$$,
-  $$values (86, 100, 'b0000000-0000-0000-0000-00000000000b'::uuid)$$,
-  'After the end, the best single split wins'
-);
-
--- A new challenge can be cancelled by the challenger only.
-set local request.jwt.claims to '{"sub":"a0000000-0000-0000-0000-00000000000a","role":"authenticated"}';
-select set_config('test.duel2', (public.create_duel('d1000000-0000-0000-0000-000000000001',
-  'b0000000-0000-0000-0000-00000000000b', 'week')).id::text, true);
-set local request.jwt.claims to '{"sub":"b0000000-0000-0000-0000-00000000000b","role":"authenticated"}';
-select throws_ok(
-  $$select public.cancel_duel(current_setting('test.duel2')::uuid)$$,
-  '42501', 'not_allowed', 'The opponent cannot cancel, only decline'
-);
-set local request.jwt.claims to '{"sub":"a0000000-0000-0000-0000-00000000000a","role":"authenticated"}';
 select is(
-  (public.cancel_duel(current_setting('test.duel2')::uuid)).status, 'cancelled',
-  'The challenger takes it back'
+  (select count(*)::int from public.crew_duels('d1000000-0000-0000-0000-000000000001')), 0,
+  'The crew list is empty, so older builds show no duels'
+);
+set local request.jwt.claims to '{"sub":"b0000000-0000-0000-0000-00000000000b","role":"authenticated"}';
+select is(
+  (select ends_at - starts_at from public.respond_duel('de000000-0000-0000-0000-000000000001', true)),
+  interval '1 day', 'An existing challenge can still be answered'
+);
+select is(
+  (public.cancel_duel('de000000-0000-0000-0000-000000000002')).status, 'cancelled',
+  'An existing challenge can still be taken back'
+);
+set local request.jwt.claims to '{"sub":"c0000000-0000-0000-0000-00000000000c","role":"authenticated"}';
+select throws_ok(
+  $$select * from public.crew_duels('d1000000-0000-0000-0000-000000000001')$$,
+  '42501', 'not_a_member', 'Non-members still get not_a_member'
 );
 select throws_ok(
   $$insert into public.duels (group_id, challenger_id, opponent_id, length)
     values ('d1000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-00000000000a', 'b0000000-0000-0000-0000-00000000000b', 'day')$$,
-  '42501', null, 'Duels are only made through the RPCs'
+  '42501', null, 'Duels can''t be written directly'
 );
 
 select * from finish();
