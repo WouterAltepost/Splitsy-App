@@ -7,8 +7,10 @@ import { Card, ErrorNote, PageHeader, Stat } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { firstParam, isoDay, percent, plural, REJECT_LABELS, usd } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { liveAppStoreVersion } from "@/lib/appstore";
 import { service } from "@/lib/supabase/service";
-import { setCap } from "./actions";
+import { compareVersions } from "@/lib/version";
+import { setCap, setMinVersion } from "./actions";
 
 export const metadata: Metadata = { title: "Numbers · Splitsy Portal" };
 
@@ -123,12 +125,15 @@ export default async function NumbersPage({ searchParams }: PageProps<"/numbers"
     : isoDay(new Date(Date.parse(`${toDay}T00:00:00Z`) - (Math.max(1, Math.min(400, Number(preset) || 30)) - 1) * 86_400_000));
   const db = service();
   const args = { actor: staff.id, from_day: fromDay, to_day: toDay };
-  const [growthRes, scansRes, socialRes, moneyRes] = await Promise.all([
+  const [growthRes, scansRes, socialRes, moneyRes, versionRes, liveVersion] = await Promise.all([
     db.rpc("admin_stats_growth", args),
     db.rpc("admin_stats_scans", args),
     db.rpc("admin_stats_social", args),
     db.rpc("admin_stats_money", { actor: staff.id, months: 6 }),
+    db.from("app_versions").select("min_ios_version, updated_at, profiles(username)").maybeSingle(),
+    liveAppStoreVersion(),
   ]);
+  const appVersion = versionRes.data as { min_ios_version: string; updated_at: string; profiles: { username: string } | null } | null;
   const growth = growthRes.data as Growth | null;
   const scans = scansRes.data as Scans | null;
   const social = socialRes.data as Social | null;
@@ -345,6 +350,56 @@ export default async function NumbersPage({ searchParams }: PageProps<"/numbers"
               </div>
             </Card>
           ) : null}
+        </Section>
+      ) : null}
+
+      {appVersion ? (
+        <Section title="App updates">
+          <p className="mb-3 text-sm text-foam-muted">
+            Apps older than the minimum show &ldquo;Time to update&rdquo; when they open, with no way past it except
+            the App Store. Only builds from 1.1.1 on do this. Raise it once a new version is live and you want everyone
+            on it; 1.0.0 means nobody is blocked.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <div className="flex flex-col gap-2 rounded-[20px] border border-hairline bg-surface p-4">
+              <div className="font-semibold">Live on the App Store</div>
+              <div className="font-[family-name:var(--font-rounded)] text-2xl font-bold tabular-nums">{liveVersion ?? "–"}</div>
+              <div className="text-xs text-foam-faint">
+                {liveVersion ? "Apple's lookup can lag a few hours behind a release." : "Couldn't reach the App Store just now."}
+              </div>
+            </div>
+            <div className="flex flex-col gap-2 rounded-[20px] border border-hairline bg-surface p-4">
+              <div className="font-semibold">Minimum version</div>
+              <div className="font-[family-name:var(--font-rounded)] text-2xl font-bold tabular-nums">{appVersion.min_ios_version}</div>
+              <div className="flex items-center justify-between gap-2 text-xs text-foam-faint">
+                <span>
+                  {compareVersions(appVersion.min_ios_version, "1.0.0") <= 0
+                    ? "Nobody is blocked."
+                    : appVersion.profiles
+                      ? `Set by @${appVersion.profiles.username}`
+                      : "Older versions must update."}
+                </span>
+                {can(staff.role, "manage") ? (
+                  <ActionDialog
+                    action={setMinVersion}
+                    label="Change minimum"
+                    size="sm"
+                    tone="ghost"
+                    title="Minimum app version"
+                    description="Everyone on an older version (from 1.1.1 on) is stopped by an update screen the next time they open Splitsy, until they update. It can't be higher than the version live on the App Store. Type 1.0.0 to switch it off."
+                    reason="required"
+                    confirmLabel="Save minimum"
+                    confirmTone="primary"
+                  >
+                    <label className="block">
+                      <span className="label">Minimum version</span>
+                      <input name="version" required pattern="[0-9]{1,3}(\.[0-9]{1,3}){1,2}" defaultValue={liveVersion ?? appVersion.min_ios_version} className="field" />
+                    </label>
+                  </ActionDialog>
+                ) : null}
+              </div>
+            </div>
+          </div>
         </Section>
       ) : null}
 

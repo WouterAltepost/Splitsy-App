@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(SessionModel.self) private var session
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var minimumSplashElapsed = false
 
     private var showsSplash: Bool {
@@ -47,6 +48,13 @@ struct RootView: View {
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
                     .zIndex(2)
             }
+
+            // Forced update: above everything, nothing to dismiss (21 Nov 2026).
+            if environment.updateGate.isUpdateRequired && !showsSplash {
+                UpdateRequiredView(current: environment.updateGate.current, minimum: environment.updateGate.minimum)
+                    .transition(.opacity)
+                    .zIndex(3)
+            }
         }
         .animation(Motion.standard, value: phaseKey)
         // The next account on this phone starts without these favourites.
@@ -58,6 +66,13 @@ struct RootView: View {
         }
         .animation(Motion.standard, value: showsSplash)
         .animation(.easeOut(duration: 0.5), value: session.isSigningOut)
+        .animation(Motion.standard, value: environment.updateGate.isUpdateRequired)
+        .task { await environment.updateGate.check(force: true) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await environment.updateGate.check() }
+            }
+        }
         .task {
             try? await Task.sleep(for: reduceMotion ? .seconds(1.2) : LaunchView.pourDuration)
             minimumSplashElapsed = true

@@ -50,6 +50,9 @@ const COPY: Record<string, string> = {
   invalid_scan: "Check the split: a score from 0 to 100, a time that isn't in the future, a valid time zone.",
   photo_jpeg: "Splits are stored as JPEG: use a .jpg photo.",
   invalid_request: "Something in that request was off. Refresh and try again.",
+  invalid_version: "A version looks like 1.2 or 1.2.3.",
+  version_not_live: "That version isn't on the App Store yet. Everyone would be stuck with nothing to update to.",
+  app_store_unreachable: "Couldn't check the App Store's version. Try again in a minute.",
 };
 
 export function messageFor(error: unknown): string {

@@ -42,6 +42,14 @@ final class LocalStore {
         static let lastSignInEmail = "gspot.lastSignInEmail"
         static let appleDisplayName = "gspot.appleDisplayName"
         static let hasSeenScanGuideTip = "gspot.hasSeenScanGuideTip"
+        static let minimumAppVersion = "gspot.minimumAppVersion"
+    }
+
+    /// The last minimum app version the server gave (forced updates, 21 Nov 2026), so an outdated build stays
+    /// blocked when it opens offline. Belongs to the device: sign out keeps it.
+    var minimumAppVersion: String? {
+        get { defaults.string(forKey: Key.minimumAppVersion) }
+        set { defaults.set(newValue, forKey: Key.minimumAppVersion) }
     }
 
     /// Set once the "put the G in the box" tip has been shown (phase 11), so it appears before the first scan only.

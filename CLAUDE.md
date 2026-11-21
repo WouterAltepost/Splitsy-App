@@ -62,7 +62,7 @@ The MVP is for Wouter and his friends via TestFlight. If it works, an App Store 
 ## Architecture rules
 
 - **Feature folders**: each screen has a SwiftUI view plus an `@Observable @MainActor` model. Views stay presentational; logic lives in the model.
-- **Services**: backend access goes through protocol-based services (`AuthService`, `ProfileService`, `SocialService`, `ModerationService`, `BarService`, `ScanService`, `GroupService`, `CompetitionService`, `EventService`), each with a live implementation and a mock for previews. Views never call Supabase directly.
+- **Services**: backend access goes through protocol-based services (`AuthService`, `ProfileService`, `SocialService`, `ModerationService`, `BarService`, `ScanService`, `GroupService`, `CompetitionService`, `EventService`, `AppVersionService`), each with a live implementation and a mock for previews. Views never call Supabase directly.
 - **Dependency container**: a single `AppEnvironment` holding the services, injected via SwiftUI environment.
 - **Models**: `Codable` structs mirroring the database rows. snake_case mapping: **explicit `CodingKeys` on every model** (no `convertFromSnakeCase`), because PostgREST, Functions and Realtime each use their own decoder. Mark models `nonisolated` (the app target defaults to `@MainActor` isolation).
 - **All scoring math lives in the edge function.** The app only displays results.

@@ -17,6 +17,7 @@ final class AppEnvironment {
     let events: any EventService
     let photos: any PhotoService
     let health: any HealthCheckService
+    let appVersions: any AppVersionService
     let location: any LocationService
     let store: LocalStore
     let reminders: EventReminders
@@ -24,6 +25,8 @@ final class AppEnvironment {
     let favorites: BarFavorites
     /// The back camera, kept for the app's life so the Scan tab opens instantly (see `CameraController`).
     let camera = CameraController()
+    /// Forced updates: covers the app when this build is older than the founders' minimum (21 Nov 2026).
+    let updateGate: UpdateGate
     /// What this user reported (hidden on this phone at once). Loaded when the app opens.
     let contentFilter = ContentFilter()
     /// Bumped when the map's bar set may be stale, e.g. after a map-tip outcome was shown (phase 11): a rejected
@@ -42,9 +45,11 @@ final class AppEnvironment {
         events: any EventService,
         photos: any PhotoService,
         health: any HealthCheckService,
+        appVersions: any AppVersionService,
         location: any LocationService,
         store: LocalStore,
-        reminders: EventReminders
+        reminders: EventReminders,
+        currentVersion: AppVersion? = .current
     ) {
         self.auth = auth
         self.profiles = profiles
@@ -57,10 +62,12 @@ final class AppEnvironment {
         self.events = events
         self.photos = photos
         self.health = health
+        self.appVersions = appVersions
         self.location = location
         self.store = store
         self.reminders = reminders
         self.favorites = BarFavorites(bars: bars)
+        self.updateGate = UpdateGate(service: appVersions, store: store, current: currentVersion)
     }
 
     static func live() -> AppEnvironment {
@@ -79,6 +86,7 @@ final class AppEnvironment {
             events: events,
             photos: LivePhotoService(client: client),
             health: LiveHealthCheckService(baseURL: Config.supabaseURL, apiKey: Config.supabaseAnonKey),
+            appVersions: LiveAppVersionService(client: client),
             location: LiveLocationService(),
             store: store,
             reminders: EventReminders(events: events, service: LiveReminderService(), store: store)
@@ -98,9 +106,11 @@ final class AppEnvironment {
         events: any EventService = MockEventService(),
         photos: any PhotoService = MockPhotoService(),
         health: any HealthCheckService = MockHealthCheckService(),
+        appVersions: any AppVersionService = MockAppVersionService(),
         location: any LocationService = MockLocationService(),
         store: LocalStore = .ephemeral(),
-        reminders: any ReminderService = MockReminderService()
+        reminders: any ReminderService = MockReminderService(),
+        currentVersion: AppVersion? = .current
     ) -> AppEnvironment {
         AppEnvironment(
             auth: auth,
@@ -114,9 +124,11 @@ final class AppEnvironment {
             events: events,
             photos: photos,
             health: health,
+            appVersions: appVersions,
             location: location,
             store: store,
-            reminders: EventReminders(events: events, service: reminders, store: store)
+            reminders: EventReminders(events: events, service: reminders, store: store),
+            currentVersion: currentVersion
         )
     }
 

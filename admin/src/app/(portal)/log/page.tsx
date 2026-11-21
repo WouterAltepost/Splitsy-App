@@ -51,6 +51,7 @@ const ACTION_LABELS: Record<string, string> = {
   "suggestion.approve": "Approved a suggestion",
   "suggestion.reject": "Rejected a suggestion",
   "cap.set": "Changed a spend cap",
+  "app.min_version": "Changed the minimum app version",
 };
 
 interface Entry {

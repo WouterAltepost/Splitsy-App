@@ -19,6 +19,7 @@ import SwiftUI
 /// Feedback round 6: `barsSplitAt` (the panel behind the profile's "Bars split at" tile), `tipNotice` (how a bar tip
 /// turned out, over the map), `suggestBar` (your pending suggestion's sheet).
 /// 18 Nov 2026: `addBarResults` ("The" typed: suggestions, "Not in the list?", already on the map), `addBarNoMatch`.
+/// 21 Nov 2026: `updateRequired` (the forced-update screen, 1.1.1 against a 1.2.0 minimum).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
 enum DebugLaunchScreen: String {
@@ -37,6 +38,7 @@ enum DebugLaunchScreen: String {
     case barsSplitAt, tipNotice, suggestBar
     case scanPaused, termsGate, suspended, suspendedTimed, reportSplit, blockedPeople, adminReports
     case addBarResults, addBarNoMatch
+    case updateRequired
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -221,6 +223,8 @@ private struct DebugLaunchScreenHost: View {
             NavigationStack { AdminReportsView(model: AdminReportsModel(moderation: mock.moderation)) }
         case .termsGate:
             TermsGateView(profile: .sample)
+        case .updateRequired:
+            UpdateRequiredView(current: AppVersion("1.1.1"), minimum: AppVersion("1.2.0"))
         case .suspended:
             SuspendedView()
         case .suspendedTimed:

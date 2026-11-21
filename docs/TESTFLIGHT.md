@@ -30,7 +30,14 @@ How a build gets from this repo to testers' phones. First done on 12 Nov 2026 (b
 ## App Store (phase 09)
 
 - **Version 1.0.0, build 10** was uploaded on 16 Nov 2026 and submitted for review. The next build number is **11**; raise `MARKETING_VERSION` for the next store version (1.0.1 or 1.1.0).
-- **Version 1.1.0, build 11** (phase 11) was uploaded on 20 Nov 2026, not submitted for review. The next build number is **12**.
+- **Version 1.1.0, build 11** (phase 11) was uploaded on 20 Nov 2026, submitted for review the same day and released
+  automatically on approval (live 21 Nov 2026). The next build number is **12**.
+- **Forced updates** (from 1.1.1): once a new version is live and everyone should be on it, a founder raises the minimum
+  on the portal's Numbers page → App updates → Change minimum. Older builds (1.1.1 and later) then show "Time to update"
+  with no way past it. The portal refuses a minimum above the App Store's live version; 1.0.0 switches it off.
+  1.0.0 and 1.1.0 don't have the check.
+- `asc.ts version` creates the next store version (set `VERSION` and `WHATS_NEW` first), then `metadata`, `screenshots`
+  if they changed, `build <n>` and `submit`.
 - The listing is set from code with the App Store Connect API: `ios/scripts/asc.ts` (`metadata`, `pricing`, `screenshots`, `build <n>`, `submit`; `asc_inspect.ts` prints the current state). The API key is `~/.appstoreconnect/private_keys/AuthKey_BCFK7L5766.p8` (Admin, issuer `7bcd4bd0-…`), never in the repo.
 - Store name: "Splitsy: All Round Stout App" (set by Wouter; plain "Splitsy" isn't free), subtitle "Splitsy Group" (Wouter, 16 Nov 2026), primary language English (UK), Food & Drink + Social Networking, free, 31 countries in Europe (EU, UK, Norway, Switzerland, Iceland), age rating 18+.
 - **Screenshots** (6.9", 1320×2868): six slides in the Instagram look, built in `marketing/appstore/` (see its README: HTML slides rendered with headless Chrome; scan screens with the brand print replaced by a plain G). Upload with `deno run -A ios/scripts/asc.ts screenshots` from `build/appstore/screenshots/`.

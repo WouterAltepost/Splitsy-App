@@ -503,6 +503,7 @@ from the app (`source = 'app'`) and the portal. `log_admin_action(...)` writes a
 | `admin_delete_bar(actor, bar_id, reason) → { objects }` | founder | Deletes the bar and its scans; candidate becomes `no` |
 | `admin_add_bar_upload(actor, bar_id, path, width, height)`, `admin_set_bar_upload_hidden(actor, upload_id, hide, reason)`, `admin_set_google_photos(actor, bar_id, hidden int[], cover, reason)` | founder, admin | Bar photos |
 | `admin_set_spend_cap(actor, kind, cap, reason)` | founder | `spend_caps` (`usd` up to 500, `calls` up to 5,000, whole). `invalid_cap` |
+| `admin_set_min_app_version(actor, version, reason)` | founder (`manage`) | Forced updates (migration `20261121120000`): the oldest iOS version allowed to run (`app_versions`, one row). `'1.2'` or `'1.2.3'`, else `invalid_version`; `'1.0.0'` blocks nobody. The portal also refuses a value above the version live on the App Store (`version_not_live`). Logged as `app.min_version` |
 | `admin_stats_growth/scans/social(actor, from_day, to_day) → jsonb`, `admin_stats_money(actor, months)` | all | The Numbers page (days in Amsterdam time, at most 400 days; `invalid_range`) |
 
 **Founders manage everything** (migration `20261118140000_portal_founder_crud.sql`, permission `manage`, founders only). Each follows the app's own rules (word filter, one owner per crew, 20 members, no overlapping rounds, a plan can't move into the past, the username format) and writes the log.
@@ -536,6 +537,14 @@ from the app (`source = 'app'`) and the portal. `log_admin_action(...)` writes a
   - If a retry returns "already exists", treat it as uploaded.
 - **Read:** your own photos, or photos of anyone you share a group with. Show them through **signed URLs** (`createSignedURL`) and cache them.
 - **`scans.photo_path`** is stored as `scans/<uid>/<client_scan_id>.jpg` (SPEC section 8), lowercase. Strip the `scans/` bucket prefix before calling the Storage API, which takes the key relative to the bucket (`Scan.storageKey` in the app).
+
+## 4z. Forced updates (21 Nov 2026)
+
+`min_app_version() → text` (anon and authenticated, security definer): the oldest iOS version still allowed to run,
+e.g. `'1.0.0'`. Builds from 1.1.1 call it at launch and whenever they return to the foreground (at most once a minute),
+keep the last value on the phone (`LocalStore.minimumAppVersion`) and cover the whole app with `UpdateRequiredView`
+(only an "Update Splitsy" button to the App Store) when their own `CFBundleShortVersionString` is older. A failed call
+changes nothing. Founders set it on the portal's Numbers page (`admin_set_min_app_version`).
 
 ## 5. Edge function `score-scan`
 
