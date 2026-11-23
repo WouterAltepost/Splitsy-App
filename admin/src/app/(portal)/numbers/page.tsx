@@ -125,14 +125,16 @@ export default async function NumbersPage({ searchParams }: PageProps<"/numbers"
     : isoDay(new Date(Date.parse(`${toDay}T00:00:00Z`) - (Math.max(1, Math.min(400, Number(preset) || 30)) - 1) * 86_400_000));
   const db = service();
   const args = { actor: staff.id, from_day: fromDay, to_day: toDay };
-  const [growthRes, scansRes, socialRes, moneyRes, versionRes, liveVersion] = await Promise.all([
+  const [growthRes, scansRes, socialRes, moneyRes, versionRes, liveVersion, boardRes] = await Promise.all([
     db.rpc("admin_stats_growth", args),
     db.rpc("admin_stats_scans", args),
     db.rpc("admin_stats_social", args),
     db.rpc("admin_stats_money", { actor: staff.id, months: 6 }),
     db.from("app_versions").select("min_ios_version, updated_at, profiles(username)").maybeSingle(),
     liveAppStoreVersion(),
+    db.rpc("admin_global_leaderboard", { actor: staff.id }),
   ]);
+  const board = (boardRes.data ?? []) as { rank: number; user_id: string; username: string; display_name: string; points: number; split_count: number; best_score: number }[];
   const appVersion = versionRes.data as { min_ios_version: string; updated_at: string; profiles: { username: string } | null } | null;
   const growth = growthRes.data as Growth | null;
   const scans = scansRes.data as Scans | null;
@@ -352,6 +354,48 @@ export default async function NumbersPage({ searchParams }: PageProps<"/numbers"
           ) : null}
         </Section>
       ) : null}
+
+      <Section title="Splitsy leaderboard">
+        <p className="mb-3 text-sm text-foam-muted">
+          Everyone in the app this month (Amsterdam time), by total points of their scored splits. People who switched
+          it off in Settings and suspended accounts are left out.
+        </p>
+        {boardRes.error ? (
+          <ErrorNote message="The leaderboard couldn't load. Refresh to try again." />
+        ) : board.length === 0 ? (
+          <p className="text-sm text-foam-faint">No scored splits yet this month.</p>
+        ) : (
+          <div className="max-h-[420px] overflow-auto rounded-[20px] border border-hairline bg-surface">
+            <table className="w-full min-w-[480px] text-left text-sm tabular-nums">
+              <thead className="sticky top-0 bg-raised text-xs uppercase tracking-wide text-foam-muted">
+                <tr>
+                  <th className="px-4 py-2">#</th>
+                  <th className="py-2">Person</th>
+                  <th className="py-2">Points</th>
+                  <th className="py-2">Splits</th>
+                  <th className="px-4 py-2">Best</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hairline">
+                {board.map((row) => (
+                  <tr key={row.user_id}>
+                    <td className="px-4 py-2 text-foam-muted">{row.rank}</td>
+                    <td className="py-2">
+                      <Link href={`/users/${row.user_id}`} className="hover:underline">
+                        {row.display_name}
+                      </Link>{" "}
+                      <span className="text-foam-faint">@{row.username}</span>
+                    </td>
+                    <td className="py-2 font-semibold">{row.points.toLocaleString("en-GB")}</td>
+                    <td className="py-2 text-foam-muted">{row.split_count}</td>
+                    <td className="px-4 py-2 text-foam-muted">{row.best_score}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
 
       {appVersion ? (
         <Section title="App updates">

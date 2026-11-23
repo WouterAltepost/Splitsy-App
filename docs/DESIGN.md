@@ -159,6 +159,7 @@ Define motion tokens in `DesignSystem/Motion.swift`:
   - Avoid: "Drink faster!", "Another round?"
 - Use "crew" for a group in UI text where it reads naturally.
 - Never use "Guinness" or show the harp or G artwork. Generic terms only: "stout", "pint", "the G".
+  Exception since 23 Nov 2026 (Wouter): the scanner draws the letter G as its target (see CLAUDE.md).
 
 ## App icon
 

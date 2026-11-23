@@ -16,6 +16,7 @@ struct ProfileView: View {
     @State private var insights: ProfileInsightsModel?
     @State private var isPhotoPickerPresented = false
     @State private var pickedPhoto: PhotosPickerItem?
+    @State private var cropRequest: CropRequest?
     @State private var isPhotoSaving = false
     @State private var photoError: String?
     @State private var history: ScanHistoryModel?
@@ -86,7 +87,10 @@ struct ProfileView: View {
         .onChange(of: pickedPhoto) { _, item in
             guard let item else { return }
             pickedPhoto = nil
-            Task { await setPhoto(from: item) }
+            Task { await framePhoto(from: item) }
+        }
+        .photoCropper($cropRequest) { cropped in
+            Task { await setPhoto(cropped) }
         }
         .alert("Couldn't save your photo", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -181,12 +185,17 @@ struct ProfileView: View {
 
     // MARK: Photo
 
-    /// Uploads, points the profile at the new photo, then removes the old file.
-    private func setPhoto(from item: PhotosPickerItem) async {
+    /// Loads the picked photo and opens the cropper (feedback round 7).
+    private func framePhoto(from item: PhotosPickerItem) async {
         guard let image = await PickedPhoto.image(from: item) else {
             photoError = PhotoServiceError.badImage.errorDescription
             return
         }
+        cropRequest = CropRequest(image: image)
+    }
+
+    /// Uploads, points the profile at the new photo, then removes the old file.
+    private func setPhoto(_ image: UIImage) async {
         isPhotoSaving = true
         defer { isPhotoSaving = false }
         let old = profile.avatarPath

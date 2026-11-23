@@ -79,7 +79,10 @@ final class ProfileSetupModel {
             && (isEditing || photoChoice != nil) && !isLoadingPhoto
     }
 
-    /// Reads the picked photo for the preview; it's uploaded once the profile exists.
+    /// A picked photo waiting in the cropper (feedback round 7).
+    var cropRequest: CropRequest?
+
+    /// Reads the picked photo and opens the cropper; the framed photo is uploaded once the profile exists.
     func usePhoto(from item: PhotosPickerItem) async {
         isLoadingPhoto = true
         photoError = nil
@@ -88,6 +91,10 @@ final class ProfileSetupModel {
             photoError = PhotoServiceError.badImage.errorDescription ?? "That photo can't be used. Try another one."
             return
         }
+        cropRequest = CropRequest(image: image)
+    }
+
+    func useCroppedPhoto(_ image: UIImage) {
         photo = image
         photoChoice = .photo
     }
@@ -320,6 +327,9 @@ struct ProfileSetupView: View {
             guard let item else { return }
             pickedPhoto = nil
             Task { await model.usePhoto(from: item) }
+        }
+        .photoCropper(Binding(get: { model.cropRequest }, set: { model.cropRequest = $0 })) { cropped in
+            model.useCroppedPhoto(cropped)
         }
         .animation(Motion.quick, value: model.photoChoice)
         .animation(Motion.quick, value: model.usernameState)

@@ -276,9 +276,11 @@ struct CompetitionHeaderCard: View {
 
 /// The top 3, as 2-1-3 columns that rise in.
 struct Podium: View {
-    let competition: Competition
+    /// The round, to open a member's splits. Nil on the global leaderboard, which uses `onSelect`.
+    let competition: Competition?
     let standings: [Standing]
     let me: UUID
+    var onSelect: ((Standing) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
@@ -289,11 +291,18 @@ struct Podium: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: Spacing.xs) {
             ForEach(Array(order.enumerated()), id: \.element.id) { index, standing in
-                NavigationLink(value: CrewRoute.memberScans(competition, standing)) {
-                    column(standing, place: index)
+                if let competition {
+                    NavigationLink(value: CrewRoute.memberScans(competition, standing)) {
+                        column(standing, place: index)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(standing.isBlockedPlayer)
+                } else {
+                    Button { onSelect?(standing) } label: {
+                        column(standing, place: index)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                .disabled(standing.isBlockedPlayer)
             }
         }
         .frame(maxWidth: .infinity)

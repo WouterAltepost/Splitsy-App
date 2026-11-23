@@ -43,6 +43,14 @@ final class LocalStore {
         static let appleDisplayName = "gspot.appleDisplayName"
         static let hasSeenScanGuideTip = "gspot.hasSeenScanGuideTip"
         static let minimumAppVersion = "gspot.minimumAppVersion"
+        static let scanCooldownUntil = "gspot.scanCooldownUntil"
+    }
+
+    /// When the 20-minute pause after the last scored split ends (feedback round 7), so a new scanner shows the
+    /// countdown the moment it opens, also after a relaunch or offline. The server stays the real check.
+    var scanCooldownUntil: Date? {
+        get { defaults.object(forKey: Key.scanCooldownUntil) as? Date }
+        set { defaults.set(newValue, forKey: Key.scanCooldownUntil) }
     }
 
     /// The last minimum app version the server gave (forced updates, 21 Nov 2026), so an outdated build stays
@@ -132,6 +140,7 @@ final class LocalStore {
     func clearAccountData() {
         cachedProfile = nil
         pendingInviteCode = nil
+        scanCooldownUntil = nil
         defaults.removeObject(forKey: Key.seenCelebrations)
         defaults.removeObject(forKey: Key.seenBadges)
     }

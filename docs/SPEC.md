@@ -206,7 +206,7 @@ The app is **dark mode only** for the MVP.
 3. **Leaderboard** of the running round: rank, avatar, name and "N splits · best X" on the left, points (the round score, section 5.5) on the right. The header shows the time left (or "Ongoing, no end date") and the prize, and opens the full leaderboard with podium and rules.
 
 For the owner, after a custom round ended, a card above the leaderboard: "Your custom round is over … Set new dates, or keep it going" with **Set new dates** (opens the settings on Custom) and **Keep ongoing**.
-4. Recent splits: the last 30 scored scans by members, each with photo thumbnail, avatar, score, bar and relative time. Tapping one opens the scan detail with overlay.
+4. Splits this round (feedback round 7, 23 Nov 2026; "Recent splits" before): up to 30 scored splits that count for this crew in the running round, newest first, only those made after each member joined. Each has a photo thumbnail, avatar, score, bar and relative time. Tapping one opens the scan detail with overlay.
 
 In the top bar: a calendar button opens the crew's **plans** (upcoming, past, "Plan a night"), and an **i** button opens the **crew info** sheet: invite code (copy, share link, new code), prize and rounds (owner edits), crew photo (owner), members (owner can remove), past rounds with their winners, and Leave crew.
 
@@ -333,6 +333,17 @@ Users rate how good the pint is at a bar, IMDb-style. This is about the quality 
 - **Best pours nearby** (a map control) lists rated bars within 3 km of the map centre, ranked by a weighted rating `(v / (v + m)) · R + (m / (v + m)) · C` with `m = 3` and a fixed prior `C = 6`, so one 10 can't outrank three 9s.
 
 ---
+
+### 4.5a Splitsy leaderboard (feedback round 7, 23 Nov 2026)
+
+One leaderboard for everyone on Splitsy, on top of the Crews tab ("Splitsy leaderboard · November · You're #12"),
+opening a podium and list (This month / Last month). **Points** (Wouter's choice): the sum of the scores of every
+scored split in the calendar month (Amsterdam time), at a bar or not, for any crew. Ties: the higher best split, then
+who reached their total first. Shows the top 100 plus your own row. Left out: suspended accounts and people who
+switched "Show me on the Splitsy leaderboard" off in Settings (on by default, `profiles.on_global_leaderboard`);
+blocks hide people both ways, and ranks keep their gaps. Tapping someone opens their profile (the usual privacy
+rules). Copy talks about the quality of a split, never about scanning more. The portal's Numbers page shows the same
+top 100.
 
 ### 4.10 Game: skill levels, badges, bar crowns, duels (feedback round 1; duels archived 20 Nov 2026)
 
@@ -482,7 +493,7 @@ Add this query as `supabase/sql/calibrate_unbranded.sql`.
 
 ### 5.5 What counts for competitions
 
-**Counted scans:** `status = 'scored'`, and `counts_for_group` is null or this crew (phase 11). Since 20 Nov 2026 (Wouter) a split away from a bar counts too; until then also `at_bar = true`. Bar crowns and the bar badges (Five bars, Explorer, Abroad) still need `at_bar = true`.
+**Counted scans:** `status = 'scored'`, `counts_for_group` is null or this crew (phase 11), and made after the member joined the crew (`created_at >= group_members.joined_at`, feedback round 7, 23 Nov 2026: someone joining mid-round doesn't bring earlier splits). Since 20 Nov 2026 (Wouter) a split away from a bar counts too; until then also `at_bar = true`. Bar crowns and the bar badges (Five bars, Explorer, Abroad) still need `at_bar = true`.
 
 **Night key:** a "night" runs from 06:00 to 05:59 the next day, in the user's device time zone. The app sends its IANA time zone with each scan, and the server computes `night_key = date(local_time - 6h)`.
 

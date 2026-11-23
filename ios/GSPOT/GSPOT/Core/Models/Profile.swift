@@ -18,6 +18,8 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
     var bannedAt: Date?
     /// The end of a timed suspension (phase 10); `nil` with `bannedAt` set is a permanent ban.
     var bannedUntil: Date?
+    /// Shown on the global leaderboard (feedback round 7); on unless switched off in Settings.
+    var onGlobalLeaderboard = true
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -31,6 +33,7 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         case isAdmin = "is_admin"
         case bannedAt = "banned_at"
         case bannedUntil = "banned_until"
+        case onGlobalLeaderboard = "on_global_leaderboard"
     }
 
     /// Banned, or suspended and the suspension hasn't ended yet.
@@ -54,7 +57,8 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         termsVersion: Int? = Legal.termsVersion,
         isAdmin: Bool = false,
         bannedAt: Date? = nil,
-        bannedUntil: Date? = nil
+        bannedUntil: Date? = nil,
+        onGlobalLeaderboard: Bool = true
     ) {
         self.id = id
         self.username = username
@@ -67,6 +71,7 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         self.isAdmin = isAdmin
         self.bannedAt = bannedAt
         self.bannedUntil = bannedUntil
+        self.onGlobalLeaderboard = onGlobalLeaderboard
     }
 
     init(from decoder: any Decoder) throws {
@@ -85,6 +90,7 @@ nonisolated struct Profile: Codable, Hashable, Identifiable, Sendable {
         isAdmin = try container.decodeIfPresent(Bool.self, forKey: .isAdmin) ?? false
         bannedAt = try container.decodeIfPresent(Date.self, forKey: .bannedAt)
         bannedUntil = try container.decodeIfPresent(Date.self, forKey: .bannedUntil)
+        onGlobalLeaderboard = try container.decodeIfPresent(Bool.self, forKey: .onGlobalLeaderboard) ?? true
     }
 }
 

@@ -67,7 +67,10 @@ final class ScanModel {
 
     private(set) var phase: Phase = .starting
     private(set) var barChoice: BarChoice = .locating
-    private(set) var cooldownUntil: Date?
+    /// Kept in `LocalStore` too (feedback round 7): the Scan tab builds a fresh scanner after every visit.
+    private(set) var cooldownUntil: Date? {
+        didSet { store.scanCooldownUntil = cooldownUntil }
+    }
     private(set) var isNightlyLimitReached = false
     /// The month's scoring budget is used up until this time (the 1st of next month).
     private(set) var scoringPausedUntil: Date?
@@ -118,6 +121,8 @@ final class ScanModel {
         self.groups = groups
         self.isGuideTipVisible = !store.hasSeenScanGuideTip
         self.userId = userId
+        // Known straight away, so "Next scan in …" shows instead of the shutter before the preflight answers.
+        if let until = store.scanCooldownUntil, until > .now { self.cooldownUntil = until }
         self.camera = camera
         // With the camera allowed, the viewfinder is the first thing drawn: no spinner on the way in.
         if CameraController.authorization == .authorized { phase = .idle }
@@ -200,6 +205,7 @@ final class ScanModel {
     func resume() async {
         guard [.idle, .capturing].contains(phase), !isCameraLive else { return }
         await enterIdle()
+        await refreshAllowance()
     }
 
     /// From the primer's button.
@@ -279,6 +285,7 @@ final class ScanModel {
     /// Phase 11: only a photo taken in the last 12 hours, with its capture date; anything else stays on the phone.
     func usePickedPhoto(_ picked: PickedPhoto.ScanPick) {
         guard [.idle, .primer, .cameraDenied].contains(phase), !isScoringPaused(at: .now) else { return }
+        guard !isCoolingDown(at: .now), !isNightlyLimitReached else { return }
         guard let takenAt = picked.takenAt, PickedPhoto.isRecent(takenAt, now: .now) else {
             captureError = PickedPhoto.tooOldMessage
             return

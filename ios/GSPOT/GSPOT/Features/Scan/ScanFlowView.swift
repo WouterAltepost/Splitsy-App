@@ -1,3 +1,4 @@
+import CoreText
 import PhotosUI
 import SwiftUI
 
@@ -141,14 +142,26 @@ struct ScanFlowView: View {
         case .result(let scan, let display):
             if let photo = model.photo {
                 ScanResultView(scan: scan, display: display, photo: photo, onDone: close) {
-                    if model.myCrews.count >= 2 {
-                        CrewChoiceMenu(
-                            crews: model.myCrews,
-                            selection: model.resultCrew,
-                            isSaving: model.isSavingCrew,
-                            error: model.crewError
-                        ) { crewId in
-                            Task { await model.chooseCrew(crewId) }
+                    VStack(spacing: Spacing.s) {
+                        if model.myCrews.count >= 2 {
+                            CrewChoiceMenu(
+                                crews: model.myCrews,
+                                selection: model.resultCrew,
+                                isSaving: model.isSavingCrew,
+                                error: model.crewError
+                            ) { crewId in
+                                Task { await model.chooseCrew(crewId) }
+                            }
+                        }
+                        // The pause, shown right away (feedback round 7), so the camera's timer is no surprise.
+                        if let until = model.cooldownUntil, until > .now {
+                            Label {
+                                CountdownText(target: until, prefix: "Next scan in", endedText: "You can scan again")
+                            } icon: {
+                                Image(systemName: "timer")
+                            }
+                            .textStyle(.caption)
+                            .foregroundStyle(.foamMuted)
                         }
                     }
                 }
@@ -221,10 +234,10 @@ struct ScanPhotoStage<Overlay: View>: View {
 /// capture (portrait 4:3 sensor), the same padding and corners. What you frame is what gets scored, and
 /// nothing jumps when the shutter fires.
 ///
-/// The guide makes every photo the same: a glass outline to fill (sets the distance), a labelled target box
-/// where the glass's G must sit (sets the height; phase 11, because testers missed the old gold ticks), and a
-/// level that turns the outline and the box green when the phone is upright (sets the angle). No letter is drawn
-/// (feedback 2026-11-12, and the brand rule): plain brackets and the words "Put the G here".
+/// The guide makes every photo the same: a glass outline to fill (sets the distance), the letter G where the
+/// glass's own G must sit, at about its real size (sets the height; feedback round 7, replacing phase 11's box),
+/// and a level that turns the outline and the G green when the phone is upright (sets the angle). Drawing the G
+/// is Wouter's call of 23 Nov 2026, an exception to the brand rule (CLAUDE.md).
 struct ScanViewfinder<Feed: View>: View {
     /// Nil when there's no motion sensor (Simulator): the level is hidden and the hint stays generic.
     var level: DeviceLevel?
@@ -240,9 +253,8 @@ struct ScanViewfinder<Feed: View>: View {
     /// Where the G's middle sits on a real tulip pint, from the rim (0) to the base (1).
     /// Measured on scored photos: rim 0.13, base 0.88, G 0.418 to 0.462 of the image height.
     static var gCenterInGlass: CGFloat { 0.4 }
-    /// The target box, as shares of the glass: tall enough to aim at (about twice a real G), narrower than the glass.
-    static var targetHeightInGlass: CGFloat { 0.13 }
-    static var targetWidthInBelly: CGFloat { 0.62 }
+    /// The target G's height as a share of the glass: a real G is about 6% (0.044 of 0.75), a touch bigger to aim at.
+    static var gHeightInGlass: CGFloat { 0.075 }
 
     private var isLevel: Bool { level?.isLevel ?? false }
 
@@ -268,10 +280,7 @@ struct ScanViewfinder<Feed: View>: View {
             let glassWidth = glassHeight * TulipGlass.aspectRatio
             let glassTop = (frameHeight - glassHeight) / 2 + frameHeight * Self.glassOffsetShare
             let gY = glassTop + glassHeight * Self.gCenterInGlass
-            // Half the glass's width at the G's height: the outline is near its widest there.
-            let halfWidthAtG = glassWidth * TulipGlass.bellyHalf * 0.97
-            let boxWidth = halfWidthAtG * 2 * Self.targetWidthInBelly
-            let boxHeight = glassHeight * Self.targetHeightInGlass
+            let gHeight = glassHeight * Self.gHeightInGlass
 
             ZStack {
                 TulipGlass()
@@ -279,11 +288,11 @@ struct ScanViewfinder<Feed: View>: View {
                     .frame(width: glassWidth, height: glassHeight)
                     .position(x: proxy.size.width / 2, y: glassTop + glassHeight / 2)
 
-                // The target: the glass's G goes inside these brackets.
-                TargetBrackets()
-                    .stroke(targetColor, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    .background(targetColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .frame(width: boxWidth, height: boxHeight)
+                // The target: the glass's own G goes on top of this one.
+                TargetG()
+                    .fill(targetColor.opacity(0.12))
+                    .overlay { TargetG().stroke(targetColor, style: StrokeStyle(lineWidth: 2, lineJoin: .round)) }
+                    .frame(width: gHeight * TargetG.aspectRatio, height: gHeight)
                     .position(x: proxy.size.width / 2, y: gY)
 
                 Text("Put the G here")
@@ -294,7 +303,7 @@ struct ScanViewfinder<Feed: View>: View {
                     .padding(.vertical, 2)
                     .background(targetColor, in: Capsule())
                     .fixedSize()
-                    .position(x: proxy.size.width / 2, y: gY + boxHeight / 2 + Spacing.s)
+                    .position(x: proxy.size.width / 2, y: gY + gHeight / 2 + Spacing.m)
             }
         }
         .accessibilityHidden(true)
@@ -303,7 +312,7 @@ struct ScanViewfinder<Feed: View>: View {
     private var targetColor: Color { isLevel ? .scanFrame : .gold }
 
     private var hintText: String {
-        isLevel ? "Good. Put the G in the box" : "Hold your phone upright"
+        isLevel ? "Good. Line up the G" : "Hold your phone upright"
     }
 
     /// The level sits in the hint itself, so nothing covers the glass.
@@ -330,30 +339,41 @@ struct ScanViewfinder<Feed: View>: View {
         .padding(.horizontal, Spacing.s)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(level?.reading == nil
-            ? "Hold your phone upright with the whole glass in the outline, and put the G on your glass in the box"
-            : "\(isLevel ? "Phone is upright." : "Phone is tilted.") \(hintText). Put the G on your glass in the box.")
+            ? "Hold your phone upright with the whole glass in the outline, and put the G on your glass on the G on screen"
+            : "\(isLevel ? "Phone is upright." : "Phone is tilted.") \(hintText). Put the G on your glass on the G on screen.")
     }
 }
 
-/// Four corner brackets: the scanner's target box. Neutral on purpose (never a letter or a logo).
-nonisolated struct TargetBrackets: Shape {
+/// The letter G as a shape, from a heavy serif face (feedback round 7, Wouter 23 Nov 2026): the scanner's target.
+/// Built once from the font's glyph outline and fitted into the rect, so it strokes and fills like any shape.
+nonisolated struct TargetG: Shape {
+    /// Width over height of the letter.
+    static var aspectRatio: CGFloat { glyph.bounds.width / max(glyph.bounds.height, 1) }
+
+    // Built once and never changed (a CGPath is immutable), so sharing it across threads is safe.
+    nonisolated(unsafe) private static let glyph: (path: CGPath, bounds: CGRect) = {
+        let base = UIFont.systemFont(ofSize: 200, weight: .black)
+        let descriptor = base.fontDescriptor.withDesign(.serif) ?? base.fontDescriptor
+        let font = UIFont(descriptor: descriptor, size: 200) as CTFont
+        var character: UniChar = 0x47 // "G"
+        var glyph: CGGlyph = 0
+        CTFontGetGlyphsForCharacters(font, &character, &glyph, 1)
+        let path = CTFontCreatePathForGlyph(font, glyph, nil) ?? CGPath(rect: .zero, transform: nil)
+        return (path, path.boundingBoxOfPath)
+    }()
+
     func path(in rect: CGRect) -> Path {
-        let arm = min(rect.width, rect.height) * 0.32
-        var path = Path()
-        // Top left, top right, bottom right, bottom left.
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY + arm))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.minX + arm, y: rect.minY))
-        path.move(to: CGPoint(x: rect.maxX - arm, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + arm))
-        path.move(to: CGPoint(x: rect.maxX, y: rect.maxY - arm))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.maxX - arm, y: rect.maxY))
-        path.move(to: CGPoint(x: rect.minX + arm, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - arm))
-        return path
+        let bounds = Self.glyph.bounds
+        guard bounds.width > 0, bounds.height > 0 else { return Path() }
+        let scale = min(rect.width / bounds.width, rect.height / bounds.height)
+        let width = bounds.width * scale
+        let height = bounds.height * scale
+        // Glyph space has y going up: flip it, then move the letter's box onto the rect's middle.
+        var transform = CGAffineTransform(translationX: rect.midX - width / 2, y: rect.midY + height / 2)
+            .scaledBy(x: scale, y: -scale)
+            .translatedBy(x: -bounds.minX, y: -bounds.minY)
+        guard let fitted = Self.glyph.path.copy(using: &transform) else { return Path() }
+        return Path(fitted)
     }
 }
 
@@ -373,11 +393,11 @@ struct ScanGuideTip: View {
                         illustration
                         VStack(alignment: .leading, spacing: Spacing.s) {
                             step(1, "Fill the outline with your glass.")
-                            step(2, "Put the G printed on your glass in the box.")
-                            step(3, "Hold your phone upright: the box turns green.")
+                            step(2, "Put the G printed on your glass on the G.")
+                            step(3, "Hold your phone upright: the G turns green.")
                         }
                     }
-                    Text("Your score is where the line sits in the G, so the G has to be in the box.")
+                    Text("Your score is where the line sits in the G, so line up the G.")
                         .textStyle(.callout)
                         .foregroundStyle(.foamMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -389,17 +409,17 @@ struct ScanGuideTip: View {
         .accessibilityAddTraits(.isModal)
     }
 
-    /// A small glass outline with the target box, as in the viewfinder.
+    /// A small glass outline with the target G, as in the viewfinder.
     private var illustration: some View {
         let height: CGFloat = 132
         let width = height * TulipGlass.aspectRatio
         return ZStack {
             TulipGlass()
                 .stroke(Color.foam.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [5, 4]))
-            TargetBrackets()
-                .stroke(Color.scanFrame, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .frame(width: width * TulipGlass.bellyHalf * 2 * ScanGuideMetrics.targetWidthInBelly,
-                       height: height * ScanGuideMetrics.targetHeightInGlass)
+            TargetG()
+                .stroke(Color.scanFrame, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+                .frame(width: height * ScanGuideMetrics.gHeightInGlass * 1.6 * TargetG.aspectRatio,
+                       height: height * ScanGuideMetrics.gHeightInGlass * 1.6)
                 .position(x: width / 2, y: height * ScanGuideMetrics.gCenterInGlass)
         }
         .frame(width: width, height: height)
@@ -482,8 +502,10 @@ private struct CaptureOverlay: View {
                     .padding(.horizontal, Spacing.screen)
             }
             HStack {
-                Group {
-                    if model.isScoringPaused(at: .now) {
+                // The library waits out the pause too (feedback round 7): the server would refuse the photo anyway.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    if model.isScoringPaused(at: context.date) || model.isCoolingDown(at: context.date)
+                        || model.isNightlyLimitReached {
                         Color.clear.frame(height: 1)
                     } else {
                         libraryButton

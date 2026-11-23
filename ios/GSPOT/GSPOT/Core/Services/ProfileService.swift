@@ -36,6 +36,8 @@ protocol ProfileService: AnyObject {
     func badges(userId: UUID) async throws(ProfileServiceError) -> [EarnedBadge]
     /// Sets the profile photo (a key in the `avatars` bucket), or clears it with `nil`.
     func setAvatar(userId: UUID, path: String?) async throws(ProfileServiceError) -> Profile
+    /// Shows or hides you on the global leaderboard (feedback round 7).
+    func setOnGlobalLeaderboard(userId: UUID, _ isOn: Bool) async throws(ProfileServiceError) -> Profile
     /// `profile_split_history` and `profile_bars`, for the charts and "Your bars".
     func insights(userId: UUID) async throws(ProfileServiceError) -> ProfileInsights
     /// `accept_terms`: the caller accepts this version of the terms of use.
@@ -130,6 +132,20 @@ final class LiveProfileService: ProfileService {
         do {
             return try await client.from("profiles")
                 .update(AvatarUpdate(avatarPath: path), returning: .representation)
+                .eq("id", value: userId)
+                .select()
+                .single()
+                .execute()
+                .value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    func setOnGlobalLeaderboard(userId: UUID, _ isOn: Bool) async throws(ProfileServiceError) -> Profile {
+        do {
+            return try await client.from("profiles")
+                .update(["on_global_leaderboard": isOn], returning: .representation)
                 .eq("id", value: userId)
                 .select()
                 .single()
@@ -264,6 +280,14 @@ final class MockProfileService: ProfileService {
         try await simulate()
         guard var profile = profiles[userId] else { throw .unknown("No profile") }
         profile.avatarPath = path
+        profiles[userId] = profile
+        return profile
+    }
+
+    func setOnGlobalLeaderboard(userId: UUID, _ isOn: Bool) async throws(ProfileServiceError) -> Profile {
+        try await simulate()
+        guard var profile = profiles[userId] else { throw .unknown("No profile") }
+        profile.onGlobalLeaderboard = isOn
         profiles[userId] = profile
         return profile
     }

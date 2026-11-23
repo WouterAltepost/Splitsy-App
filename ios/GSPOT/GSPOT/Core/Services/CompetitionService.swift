@@ -23,8 +23,11 @@ protocol CompetitionService: AnyObject {
     /// Ended rounds with their winners, newest first.
     func past(crewId: UUID) async throws(CompetitionServiceError) -> [PastCompetition]
     func standings(competitionId: UUID) async throws(CompetitionServiceError) -> [Standing]
-    /// A member's scans that counted: scored, for this crew or all crews, inside the window. Newest first.
+    /// A member's scans that counted: scored, for this crew or all crews, inside the window and after they joined.
+    /// Newest first.
     func countedScans(competition: Competition, userId: UUID) async throws(CompetitionServiceError) -> [Scan]
+    /// Everyone on Splitsy, ranked by the month's total points: the top 100 plus your own row (feedback round 7).
+    func globalLeaderboard(month: LeaderboardMonth) async throws(CompetitionServiceError) -> [GlobalStanding]
     // Duels were archived on 20 Nov 2026 (phase 11): no duel calls any more.
 }
 
@@ -63,19 +66,57 @@ final class LiveCompetitionService: CompetitionService {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         do {
+            // Since 23 Nov 2026 a round only counts splits made after the member joined the crew.
+            let membership: [JoinedRow] = try await client.from("group_members")
+                .select("joined_at")
+                .eq("group_id", value: competition.groupId)
+                .eq("user_id", value: userId)
+                .limit(1)
+                .execute()
+                .value
+            let since = max(competition.startsAt, membership.first?.joinedAt ?? competition.startsAt)
             return try await client.from("scans")
                 .select("*, bars(name)")
                 .eq("user_id", value: userId)
                 .eq("status", value: ScanStatus.scored.rawValue)
                 // Since phase 11: at a bar or not, for this crew or for all crews (counts_for_group null).
                 .or("counts_for_group.is.null,counts_for_group.eq.\(competition.groupId.uuidString.lowercased())")
-                .gte("created_at", value: formatter.string(from: competition.startsAt))
+                .gte("created_at", value: formatter.string(from: since))
                 .lt("created_at", value: formatter.string(from: competition.endsAt))
                 .order("created_at", ascending: false)
                 .execute()
                 .value
         } catch {
             throw Self.map(error)
+        }
+    }
+
+    private nonisolated struct JoinedRow: Decodable, Sendable {
+        let joinedAt: Date
+
+        enum CodingKeys: String, CodingKey {
+            case joinedAt = "joined_at"
+        }
+    }
+
+    func globalLeaderboard(month: LeaderboardMonth) async throws(CompetitionServiceError) -> [GlobalStanding] {
+        do {
+            return try await client.rpc("global_leaderboard", params: MonthParams(monthStart: month.firstDay())).execute().value
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    private nonisolated struct MonthParams: Encodable, Sendable {
+        let monthStart: String?
+
+        enum CodingKeys: String, CodingKey {
+            case monthStart = "month_start"
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(monthStart, forKey: .monthStart)
         }
     }
 
@@ -114,6 +155,7 @@ final class MockCompetitionService: CompetitionService {
     var pastCompetitions: [PastCompetition]
     var standingsRows: [Standing]
     var scans: [Scan]
+    var global: [GlobalStanding] = GlobalStanding.samples
     var latency: Duration
     var failure: CompetitionServiceError?
 
@@ -151,6 +193,11 @@ final class MockCompetitionService: CompetitionService {
     func countedScans(competition: Competition, userId: UUID) async throws(CompetitionServiceError) -> [Scan] {
         try await simulate()
         return scans
+    }
+
+    func globalLeaderboard(month: LeaderboardMonth) async throws(CompetitionServiceError) -> [GlobalStanding] {
+        try await simulate()
+        return global
     }
 
     private func simulate() async throws(CompetitionServiceError) {

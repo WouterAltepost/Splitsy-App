@@ -103,7 +103,7 @@ final class GroupDetailModel {
             standings = []
         }
 
-        splits = (try? await groups.recentSplits(memberIds: crew.memberIds)) ?? splits ?? []
+        splits = (try? await groups.recentSplits(crewId: crew.id, members: crew.members, since: competition?.startsAt)) ?? splits ?? []
 
         do {
             past = try await competitions.past(crewId: crewId)

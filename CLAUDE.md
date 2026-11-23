@@ -76,6 +76,7 @@ The MVP is for Wouter and his friends via TestFlight. If it works, an App Store 
 ## Content and brand rules
 
 - Never use the word "Guinness", the harp, or the G logo artwork in UI text, assets, the app icon or any store material. Use generic words: "stout", "pint", "the G", "split".
+  **Exception (Wouter, 23 Nov 2026, "we take the risk"):** the scanner's target is the letter G (`TargetG` in `ScanFlowView.swift`, a heavy serif G from a system font, about the size of the G on the glass). Don't remove it without asking Wouter; the rule still holds everywhere else.
 - Never write copy that encourages drinking more, faster or more often. Rewards are about the **quality** of the split, never the quantity of pints.
 - The app is 18+. Users confirm at onboarding.
 - User-generated content (App Store guideline 1.2, phase 09): anything users can post must be reportable from its ⋯ menu, hidden for the reporter, checked by the word filter where it's text, and hidden by blocks. Policy, terms and support pages live in the public repo `WouterAltepost/splitsy` (GitHub Pages); links are in `Core/Legal.swift`.

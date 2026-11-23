@@ -193,7 +193,7 @@ struct GroupDetailView: View {
                     leaderboard
 
                     VStack(alignment: .leading, spacing: Spacing.s) {
-                        Text("Recent splits")
+                        Text("Splits this round")
                             .textStyle(.title)
                             .foregroundStyle(.foam)
                         splitRows
@@ -238,7 +238,7 @@ struct GroupDetailView: View {
                 }
             }
         case let splits? where splits.isEmpty:
-            Text("No splits yet. Scored scans from the crew show up here.")
+            Text("No splits yet this round. Scored splits from the crew show up here.")
                 .textStyle(.callout)
                 .foregroundStyle(.foamMuted)
         case let splits?:

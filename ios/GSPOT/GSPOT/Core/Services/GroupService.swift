@@ -68,8 +68,9 @@ protocol GroupService: AnyObject {
     func removeMember(crewId: UUID, userId: UUID) async throws(GroupServiceError)
     /// Returns the new code.
     func regenerateCode(crewId: UUID) async throws(GroupServiceError) -> String
-    /// The last 30 scored scans by these members, newest first, with bar names.
-    func recentSplits(memberIds: [UUID]) async throws(GroupServiceError) -> [Scan]
+    /// The crew's splits this round (feedback round 7): scored, counting for this crew (or all crews), since `since`
+    /// (the running round's start) and since each member joined. At most 30, newest first, with bar names.
+    func recentSplits(crewId: UUID, members: [CrewMember], since: Date?) async throws(GroupServiceError) -> [Scan]
     /// Realtime changes for an open crew screen. Cancelling the iterating task unsubscribes.
     func liveUpdates(crewId: UUID, memberIds: [UUID]) -> AsyncStream<CrewLiveEvent>
 }
@@ -256,17 +257,28 @@ final class LiveGroupService: GroupService {
         }
     }
 
-    func recentSplits(memberIds: [UUID]) async throws(GroupServiceError) -> [Scan] {
-        guard !memberIds.isEmpty else { return [] }
+    func recentSplits(crewId: UUID, members: [CrewMember], since: Date?) async throws(GroupServiceError) -> [Scan] {
+        guard !members.isEmpty else { return [] }
+        let joined = Dictionary(members.map { ($0.userId, $0.joinedAt) }, uniquingKeysWith: max)
+        // Nobody's split before they joined counts, so the earliest join is a safe lower bound for the query.
+        let lowerBound = max(since ?? .distantPast, joined.values.min() ?? .distantPast)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         do {
-            return try await client.from("scans")
+            let scans: [Scan] = try await client.from("scans")
                 .select("*, bars(name)")
-                .in("user_id", values: memberIds.map { $0.uuidString.lowercased() })
+                .in("user_id", values: members.map { $0.userId.uuidString.lowercased() })
                 .eq("status", value: ScanStatus.scored.rawValue)
+                .or("counts_for_group.is.null,counts_for_group.eq.\(crewId.uuidString.lowercased())")
+                .gte("created_at", value: formatter.string(from: lowerBound))
                 .order("created_at", ascending: false)
-                .limit(30)
+                .limit(60)
                 .execute()
                 .value
+            return Array(scans.filter { scan in
+                guard let joinedAt = joined[scan.userId] else { return false }
+                return scan.createdAt >= joinedAt
+            }.prefix(30))
         } catch {
             throw Self.map(error)
         }
@@ -562,8 +574,9 @@ final class MockGroupService: GroupService {
         return code
     }
 
-    func recentSplits(memberIds: [UUID]) async throws(GroupServiceError) -> [Scan] {
+    func recentSplits(crewId: UUID, members: [CrewMember], since: Date?) async throws(GroupServiceError) -> [Scan] {
         try await simulate()
+        let memberIds = Set(members.map(\.userId))
         return splits.filter { memberIds.contains($0.userId) }
     }
 

@@ -19,6 +19,8 @@ import SwiftUI
 /// Feedback round 6: `barsSplitAt` (the panel behind the profile's "Bars split at" tile), `tipNotice` (how a bar tip
 /// turned out, over the map), `suggestBar` (your pending suggestion's sheet).
 /// 18 Nov 2026: `addBarResults` ("The" typed: suggestions, "Not in the list?", already on the map), `addBarNoMatch`.
+/// 23 Nov 2026 (feedback round 7): `globalLeaderboard`, `allBadges` (the full list), `photoCrop` (the profile
+/// photo cropper on the app icon).
 /// 21 Nov 2026: `updateRequired` (the forced-update screen, 1.1.1 against a 1.2.0 minimum).
 /// `inviteSheet` is the join confirmation a `splitsy://join/<code>` link opens.
 /// Every screen except `debug` runs on mock services, so nothing touches the backend.
@@ -39,6 +41,7 @@ enum DebugLaunchScreen: String {
     case scanPaused, termsGate, suspended, suspendedTimed, reportSplit, blockedPeople, adminReports
     case addBarResults, addBarNoMatch
     case updateRequired
+    case globalLeaderboard, allBadges, photoCrop
 
     static var requested: DebugLaunchScreen? {
         UserDefaults.standard.string(forKey: "GSPOTScreen").flatMap(DebugLaunchScreen.init(rawValue:))
@@ -223,6 +226,14 @@ private struct DebugLaunchScreenHost: View {
             NavigationStack { AdminReportsView(model: AdminReportsModel(moderation: mock.moderation)) }
         case .termsGate:
             TermsGateView(profile: .sample)
+        case .globalLeaderboard:
+            NavigationStack {
+                GlobalLeaderboardView(me: Profile.sample.id, isHidden: false, service: mock.competitions)
+            }
+        case .allBadges:
+            NavigationStack { DebugAllBadges(model: BadgesModel(profiles: mock.profiles, store: mock.store, userId: Profile.sample.id)) }
+        case .photoCrop:
+            PhotoCropView(image: UIImage(named: "AppMark") ?? UIImage(), onCancel: {}, onChoose: { _ in })
         case .updateRequired:
             UpdateRequiredView(current: AppVersion("1.1.1"), minimum: AppVersion("1.2.0"))
         case .suspended:
@@ -611,6 +622,18 @@ private struct DebugPinGallery: View {
             Text(title).textStyle(.caption).foregroundStyle(.foamMuted)
         }
         .frame(width: 96)
+    }
+}
+#endif
+
+#if DEBUG
+/// `AllBadgesView` loads nothing itself (the profile's card already did): load the mock badges first.
+private struct DebugAllBadges: View {
+    let model: BadgesModel
+
+    var body: some View {
+        AllBadgesView(model: model)
+            .task { await model.load() }
     }
 }
 #endif

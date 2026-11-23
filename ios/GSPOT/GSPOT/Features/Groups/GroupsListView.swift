@@ -7,6 +7,8 @@ enum CrewRoute: Hashable {
     case memberScans(Competition, Standing)
     case scan(Scan)
     case event(eventId: UUID, crewId: UUID)
+    /// Everyone on Splitsy (feedback round 7).
+    case global
 }
 
 @Observable @MainActor
@@ -64,6 +66,7 @@ struct GroupsListView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: GroupsListModel?
+    @State private var global: GlobalLeaderboardModel?
     @Namespace private var scanZoom
 
     var body: some View {
@@ -82,11 +85,14 @@ struct GroupsListView: View {
         }
         .onAppear {
             if model == nil { model = GroupsListModel(groups: environment.groups) }
+            if global == nil { global = GlobalLeaderboardModel(service: environment.competitions) }
         }
         .task(id: "\(model == nil)-\(refreshToken)-\(path.isEmpty)") {
             // Refresh when the tab opens, when the scanner closes, and on the way back from a crew.
             if path.isEmpty {
+                async let board: Void? = global?.load()
                 await model?.load()
+                _ = await board
                 if let crews = model?.crews {
                     await environment.reminders.syncRoundEnds(crews: crews, me: profile.id)
                 }
@@ -147,6 +153,8 @@ struct GroupsListView: View {
             // Scrolls so the two buttons stay reachable at large text sizes; centred when it fits.
             ScrollView {
                 VStack(spacing: Spacing.l) {
+                    globalCard
+                        .padding(.horizontal, Spacing.screen)
                     EmptyState(
                         systemImage: "person.3",
                         title: "Start a crew or join one",
@@ -165,6 +173,7 @@ struct GroupsListView: View {
         case .loaded(let crews):
             ScrollView {
                 LazyVStack(spacing: Spacing.s) {
+                    globalCard
                     ForEach(crews) { crew in
                         NavigationLink(value: CrewRoute.crew(crew.id)) {
                             CrewRow(crew: crew)
@@ -181,8 +190,20 @@ struct GroupsListView: View {
     }
 
     @ViewBuilder
+    private var globalCard: some View {
+        if let global {
+            NavigationLink(value: CrewRoute.global) {
+                GlobalLeaderboardCard(model: global, isHidden: !profile.onGlobalLeaderboard)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder
     private func destination(_ route: CrewRoute) -> some View {
         switch route {
+        case .global:
+            GlobalLeaderboardView(me: profile.id, isHidden: !profile.onGlobalLeaderboard, service: environment.competitions)
         case .crew(let id):
             GroupDetailView(
                 crewId: id, initialCrew: model?.crew(id), me: profile, scanZoom: scanZoom, environment: environment,

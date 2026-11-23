@@ -303,6 +303,9 @@ Call as `client.rpc("<name>", params: [...])`. The parameter names below are the
 
 #### `competition_standings(competition_id uuid) → [row]`
 
+Since 23 Nov 2026 (migration `20261123120000`) only splits made after the member joined the crew count; the same
+rule applies in `admin_round_standings`, `start_due_rounds` and the Round Winner / Dynasty badges.
+
 One row per **current** group member, including members without counted scans. Ordered by `rank`, then display name. Feedback round 4 (15 Nov 2026): **every counted scan adds its score**; same columns as before.
 
 | Field | Type | Meaning |
@@ -407,7 +410,10 @@ Who sees whose splits is one helper, `can_view_profile(viewer, owner)`: yourself
 #### `unfollow_user(target uuid)` · `remove_follower(follower uuid)` · `respond_follow_request(follower uuid, accept boolean)`
 - Unfollow also takes back a request. Declining deletes the request. `respond_follow_request` raises `not_found` when there's no pending request.
 
-#### `follow_requests() → [{ id, username, display_name, avatar_color, avatar_path, requested_at }]`
+#### `follow_requests() → [{ id, username, display_name, avatar_color, avatar_path, requested_at, follow_status }]`
+
+`follow_status` (feedback round 7): your own follow of the requester (`none | pending | accepted`), for "Follow back"
+right after Accept. Following back is still a request.
 #### `follow_list(user_id uuid, kind text) → [{ id, username, display_name, avatar_color, avatar_path, follow_status }]`
 - `kind`: `followers` or `following`, accepted only, newest first. Only for people who may see that profile (`not_allowed`); `follow_status` is your follow of each row (`self` for you).
 
@@ -537,6 +543,15 @@ from the app (`source = 'app'`) and the portal. `log_admin_action(...)` writes a
   - If a retry returns "already exists", treat it as uploaded.
 - **Read:** your own photos, or photos of anyone you share a group with. Show them through **signed URLs** (`createSignedURL`) and cache them.
 - **`scans.photo_path`** is stored as `scans/<uid>/<client_scan_id>.jpg` (SPEC section 8), lowercase. Strip the `scans/` bucket prefix before calling the Storage API, which takes the key relative to the bucket (`Scan.storageKey` in the app).
+
+## 4y. Splitsy leaderboard (23 Nov 2026)
+
+`global_leaderboard(month_start date default null)` (authenticated) → `[{ rank, user_id, username, display_name,
+avatar_color, avatar_path, points, split_count, best_score, is_me }]`: the top 100 of a calendar month (Amsterdam
+time) plus your own row. `month_start` is the 1st of a month, at most 24 months back, never ahead (`invalid_month`);
+null = this month. Points = the sum of all scored splits' scores. Leaves out suspended accounts and
+`profiles.on_global_leaderboard = false` (each user may update that column on their own row); hides blocked people
+both ways. `admin_global_leaderboard(actor, month_start)` (service role, any staff) is the portal's copy.
 
 ## 4z. Forced updates (21 Nov 2026)
 

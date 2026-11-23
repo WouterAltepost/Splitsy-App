@@ -26,6 +26,8 @@ struct SettingsView: View {
     @Environment(SessionModel.self) private var session
     @State private var model: SettingsModel?
     @State private var openReports = 0
+    @State private var isOnBoard: Bool?
+    @State private var boardError: String?
 
     var body: some View {
         List {
@@ -45,6 +47,17 @@ struct SettingsView: View {
                 } label: {
                     Label("Blocked people", systemImage: "hand.raised")
                 }
+            }
+
+            Section {
+                Toggle(isOn: Binding(get: { isOnBoard ?? profile.onGlobalLeaderboard }, set: { isOn in
+                    Task { await setOnBoard(isOn) }
+                })) {
+                    Label("Show me on the Splitsy leaderboard", systemImage: "trophy")
+                }
+            } footer: {
+                Text(boardError ?? "Everyone on Splitsy, ranked by points each month. Switched off, you're left out of it.")
+                    .foregroundStyle(boardError == nil ? Color.foamMuted : Color.ruby)
             }
 
             if profile.isAdmin {
@@ -122,6 +135,20 @@ struct SettingsView: View {
         .task {
             guard profile.isAdmin else { return }
             openReports = (try? await environment.moderation.openReportCount()) ?? 0
+        }
+    }
+
+    /// Saves the leaderboard switch at once; flips back if it fails.
+    private func setOnBoard(_ isOn: Bool) async {
+        let previous = isOnBoard ?? profile.onGlobalLeaderboard
+        isOnBoard = isOn
+        boardError = nil
+        do {
+            let updated = try await environment.profiles.setOnGlobalLeaderboard(userId: profile.id, isOn)
+            session.profileUpdated(updated)
+        } catch {
+            isOnBoard = previous
+            boardError = error.errorDescription ?? "Couldn't save that. Try again."
         }
     }
 

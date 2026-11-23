@@ -40,6 +40,8 @@ select is(
 reset role;
 insert into public.group_members (group_id, user_id, role)
 values (current_setting('test.crew')::uuid, 'b0000000-0000-0000-0000-00000000000b', 'member');
+-- Rounds count splits made after joining (23 Nov 2026): these fixtures date splits back, so date the memberships back too.
+update public.group_members set joined_at = now() - interval '400 days';
 set local role authenticated;
 
 select lives_ok(

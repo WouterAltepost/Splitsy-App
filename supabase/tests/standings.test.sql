@@ -68,6 +68,8 @@ insert into public.scans (client_scan_id, user_id, photo_path, timezone, night_k
 values (gen_random_uuid(), '20000000-0000-0000-0000-000000000005', 'x.jpg', 'Europe/Amsterdam', '2026-10-16',
         'rejected', 'line_not_visible');
 
+-- Rounds count splits made after joining (23 Nov 2026): these fixtures date splits back, so date the memberships back too.
+update public.group_members set joined_at = now() - interval '400 days';
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"20000000-0000-0000-0000-000000000001","role":"authenticated"}';
 

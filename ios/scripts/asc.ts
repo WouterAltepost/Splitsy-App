@@ -13,7 +13,7 @@
 import { all, asc, AscError } from "./asc_client.ts";
 
 const BUNDLE_ID = "com.altepost.GSPOT";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 /** Released automatically once Apple approves it (Wouter, 20 Nov 2026). */
 const RELEASE_TYPE = "AFTER_APPROVAL";
 const SITE = "https://wouteraltepost.github.io/splitsy";
@@ -48,15 +48,15 @@ Splitsy is for adults of legal drinking age (18+). Enjoy responsibly, and never 
   copyright: "2026 Wouter Altepost",
 };
 
-/** 1.1.0 (phase 11), approved by Wouter on 20 Nov 2026. */
-const WHATS_NEW = `• A clearer scanner: put the G in the box. The box turns green when your phone is level, and a short tip shows before your first scan.
-• Every scored split now counts for your crew's round, at a bar or not. Bar crowns still need you at the bar.
-• In more than one crew? Choose which crew a split counts for.
-• Library photos must be taken in the last 12 hours.
-• Invite links now open a page with the crew code and an App Store link.
-• A heart and a star on the map mark your favourite and rated bars.
-• More than 80 new stout bars in Germany.
-• Duels are retired: rounds are where your crew competes.`;
+/** 1.2.0 (feedback round 7). Draft: Wouter approves it before `submit`. */
+const WHATS_NEW = `• The Splitsy leaderboard: everyone on Splitsy, ranked by this month's points. Rather not be on it? Switch it off in Settings.
+• Line up the G: the scanner now shows a G to put the G on your glass on.
+• After a scored split, the camera shows straight away when your next scan is possible.
+• A round only counts splits made after you joined the crew, and the crew page shows this round's splits.
+• Follow back with one tap, right after you accept a request.
+• Your profile shows three badges; tap them to see all.
+• Move and zoom your profile photo before you set it.
+• Updates: when a version is too old, Splitsy asks you to update.`;
 
 const REVIEW = {
   contactFirstName: "Wouter",
@@ -398,7 +398,7 @@ try {
     case "metadata": await metadata(); break;
     case "pricing": await pricing(); break;
     case "screenshots": await screenshots(); break;
-    case "build": await attachBuild(arg ?? "11"); break;
+    case "build": await attachBuild(arg ?? "12"); break;
     case "submit": await submit(); break;
     default: console.log("Usage: deno run -A ios/scripts/asc.ts version|metadata|pricing|screenshots|build <n>|submit");
   }

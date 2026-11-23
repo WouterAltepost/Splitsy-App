@@ -55,6 +55,8 @@ from (values
   (1, 70, date '2026-10-15', 8)
 ) as v(u, score, night_key, days_ago);
 
+-- Rounds count splits made after joining (23 Nov 2026): these fixtures date splits back, so date the memberships back too.
+update public.group_members set joined_at = now() - interval '400 days';
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"30000000-0000-0000-0000-000000000002","role":"authenticated"}';
 

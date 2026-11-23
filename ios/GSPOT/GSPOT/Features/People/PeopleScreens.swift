@@ -92,10 +92,13 @@ struct PersonRow<Trailing: View>: View {
     }
 }
 
-/// The small follow control in a row: Follow, Requested or Following. Taps send or take back the follow.
+/// The small follow control in a row: Follow (or Follow back), Requested or Following. Taps send or take back the
+/// follow.
 struct FollowPill: View {
     let status: FollowStatus
     let isWorking: Bool
+    /// They follow you: "Follow back" instead of "Follow" (feedback round 7).
+    var followsYou = false
     let action: () -> Void
 
     var body: some View {
@@ -122,7 +125,7 @@ struct FollowPill: View {
 
     private var title: String {
         switch status {
-        case .none: "Follow"
+        case .none: followsYou ? "Follow back" : "Follow"
         case .pending: "Requested"
         case .accepted: "Following"
         case .me: ""
@@ -131,7 +134,7 @@ struct FollowPill: View {
 
     private var accessibilityTitle: String {
         switch status {
-        case .none: "Follow"
+        case .none: followsYou ? "Follow back" : "Follow"
         case .pending: "Requested. Tap to take back the request"
         case .accepted: "Following. Tap to unfollow"
         case .me: ""
@@ -287,6 +290,8 @@ final class FollowRequestsModel {
 
     private(set) var state: State = .loading
     private(set) var working: Set<UUID> = []
+    /// Accepted on this screen: the row stays, with "Follow back" (feedback round 7).
+    private(set) var accepted: Set<UUID> = []
     var actionError: String?
 
     private let social: any SocialService
@@ -297,7 +302,10 @@ final class FollowRequestsModel {
 
     func load() async {
         do {
-            state = .loaded(try await social.requests())
+            // Rows accepted here stay until the screen closes.
+            let kept: [PersonSummary] = if case .loaded(let people) = state { people.filter { accepted.contains($0.id) } } else { [] }
+            let fresh = try await social.requests()
+            state = .loaded(kept + fresh.filter { person in !kept.contains { $0.id == person.id } })
         } catch {
             if case .loaded = state { return }
             state = .failed(error.errorDescription ?? "Couldn't load your requests.")
@@ -310,8 +318,32 @@ final class FollowRequestsModel {
         defer { working.remove(person.id) }
         do {
             try await social.respond(to: person.id, accept: accept)
-            if case .loaded(let people) = state {
+            if accept {
+                accepted.insert(person.id)
+            } else if case .loaded(let people) = state {
                 state = .loaded(people.filter { $0.id != person.id })
+            }
+        } catch {
+            actionError = error.errorDescription
+        }
+    }
+
+    /// "Follow back" on an accepted row: still a request on their side (Wouter, 23 Nov 2026).
+    func toggleFollow(_ person: PersonSummary) async {
+        guard !working.contains(person.id) else { return }
+        working.insert(person.id)
+        defer { working.remove(person.id) }
+        do {
+            let status: FollowStatus
+            if person.followStatus == .none {
+                status = try await social.follow(userId: person.id)
+            } else {
+                try await social.unfollow(userId: person.id)
+                status = .none
+            }
+            if case .loaded(var people) = state, let index = people.firstIndex(where: { $0.id == person.id }) {
+                people[index].followStatus = status
+                state = .loaded(people)
             }
         } catch {
             actionError = error.errorDescription
@@ -347,10 +379,7 @@ struct FollowRequestsView: View {
         } message: {
             Text(model.actionError ?? "")
         }
-        .sensoryFeedback(Haptics.success, trigger: model.state) { old, new in
-            if case .loaded(let before) = old, case .loaded(let after) = new { return after.count < before.count }
-            return false
-        }
+        .sensoryFeedback(Haptics.success, trigger: model.accepted)
     }
 
     @ViewBuilder
@@ -374,6 +403,11 @@ struct FollowRequestsView: View {
             ForEach(people) { person in
                 PersonRow(person: person) {
                     let isWorking = model.working.contains(person.id)
+                    if model.accepted.contains(person.id) {
+                        FollowPill(status: person.followStatus, isWorking: isWorking, followsYou: true) {
+                            Task { await model.toggleFollow(person) }
+                        }
+                    } else {
                     HStack(spacing: Spacing.xs) {
                         Button {
                             Task { await model.respond(to: person, accept: true) }
@@ -407,6 +441,7 @@ struct FollowRequestsView: View {
                         .accessibilityLabel("Decline \(person.displayName)")
                     }
                     .disabled(isWorking)
+                    }
                 }
                 .transition(.opacity.combined(with: .move(edge: .leading)))
             }
@@ -536,20 +571,23 @@ struct FollowListView: View {
             ForEach(people) { person in
                 PersonRow(person: person) {
                     if model.isMine && model.list == .followers {
-                        Menu {
-                            if person.followStatus == .none {
-                                Button("Follow back", systemImage: "person.badge.plus") { Task { await model.toggleFollow(person) } }
+                        // "Follow back" in the row itself (feedback round 7); removing them stays in the menu.
+                        HStack(spacing: 0) {
+                            FollowPill(status: person.followStatus, isWorking: model.working.contains(person.id), followsYou: true) {
+                                Task { await model.toggleFollow(person) }
                             }
-                            Button("Remove follower", systemImage: "person.badge.minus", role: .destructive) {
-                                Task { await model.remove(person) }
+                            Menu {
+                                Button("Remove follower", systemImage: "person.badge.minus", role: .destructive) {
+                                    Task { await model.remove(person) }
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis")
+                                    .foregroundStyle(.foam)
+                                    .frame(width: 36, height: Spacing.minTouchTarget)
+                                    .contentShape(Rectangle())
                             }
-                        } label: {
-                            Image(systemName: model.working.contains(person.id) ? "hourglass" : "ellipsis")
-                                .foregroundStyle(.foam)
-                                .frame(width: Spacing.minTouchTarget, height: Spacing.minTouchTarget)
-                                .contentShape(Rectangle())
+                            .accessibilityLabel("Options for \(person.displayName)")
                         }
-                        .accessibilityLabel("Options for \(person.displayName)")
                     } else {
                         FollowPill(status: person.followStatus, isWorking: model.working.contains(person.id)) {
                             Task { await model.toggleFollow(person) }

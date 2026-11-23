@@ -48,6 +48,23 @@ final class BadgesModel {
         return badges.first { $0.kind == kind }
     }
 
+    /// Earned badges, newest first.
+    var earnedKinds: [BadgeKind] {
+        guard case .loaded(let badges) = state else { return [] }
+        return badges.sorted { $0.earnedAt > $1.earnedAt }.compactMap(\.kind)
+    }
+
+    /// Not earned yet, in the list's order.
+    var lockedKinds: [BadgeKind] {
+        let earned = Set(earnedKinds)
+        return BadgeKind.allCases.filter { !earned.contains($0) }
+    }
+
+    /// The card's three (feedback round 7): the newest earned, topped up with the next ones to earn.
+    var previewKinds: [BadgeKind] {
+        Array((earnedKinds + lockedKinds).prefix(3))
+    }
+
     private func announceNew(_ badges: [EarnedBadge]) {
         guard isMe, unlocked == nil else { return }
         let seen = store.seenBadges
@@ -62,6 +79,7 @@ final class BadgesModel {
     }
 }
 
+/// The profile's badges: three of them, and the rest one tap away (feedback round 7).
 struct BadgesCard: View {
     let model: BadgesModel
 
@@ -74,41 +92,119 @@ struct BadgesCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            Text("Badges")
-                .textStyle(.title)
-                .foregroundStyle(.foam)
-                .frame(maxWidth: .infinity, alignment: .leading)
             switch model.state {
             case .loading:
+                header(count: nil)
                 LazyVGrid(columns: columns, spacing: Spacing.xs) {
-                    ForEach(0..<BadgeKind.allCases.count, id: \.self) { _ in
+                    ForEach(0..<3, id: \.self) { _ in
                         SkeletonBlock(height: 118, cornerRadius: Radius.card)
                     }
                 }
                 .accessibilityElement()
                 .accessibilityLabel("Loading badges")
             case .failed(let message):
+                header(count: nil)
                 ErrorBanner(message: message) { await model.load() }
             case .loaded:
-                if let tips = model.tips, tips.confirmed > 0 || tips.strikes > 0 {
-                    tipsLine(tips)
-                }
-                LazyVGrid(columns: columns, spacing: Spacing.xs) {
-                    ForEach(BadgeKind.allCases, id: \.self) { kind in
-                        BadgeTile(kind: kind, earned: model.earned(kind))
+                NavigationLink {
+                    AllBadgesView(model: model)
+                } label: {
+                    VStack(alignment: .leading, spacing: Spacing.s) {
+                        header(count: model.earnedKinds.count)
+                        LazyVGrid(columns: columns, spacing: Spacing.xs) {
+                            ForEach(model.previewKinds, id: \.self) { kind in
+                                BadgeTile(kind: kind, earned: model.earned(kind))
+                            }
+                        }
                     }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows all badges")
+                if let tips = model.tips, tips.confirmed > 0 || tips.strikes > 0 {
+                    BadgeTipsLine(tips: tips, isMe: model.isMe)
                 }
             }
         }
     }
 
-    /// "3 bar tips checked out", and on your own profile any strikes.
-    private func tipsLine(_ tips: MapTipSummary) -> some View {
+    /// "Badges" with "5 of 17 ›" once loaded.
+    private func header(count: Int?) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Badges")
+                .textStyle(.title)
+                .foregroundStyle(.foam)
+            Spacer()
+            if let count {
+                HStack(spacing: Spacing.xxs) {
+                    Text("\(count) of \(BadgeKind.allCases.count)")
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                }
+                .textStyle(.callout)
+                .foregroundStyle(.foamMuted)
+            }
+        }
+    }
+}
+
+/// Every badge: the ones earned (newest first), then the ones still to earn (feedback round 7).
+struct AllBadgesView: View {
+    let model: BadgesModel
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var columns: [GridItem] {
+        let count = dynamicTypeSize.isAccessibilitySize ? 2 : 3
+        return Array(repeating: GridItem(.flexible(), spacing: Spacing.xs, alignment: .top), count: count)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.l) {
+                if let tips = model.tips, tips.confirmed > 0 || tips.strikes > 0 {
+                    BadgeTipsLine(tips: tips, isMe: model.isMe)
+                }
+                if !model.earnedKinds.isEmpty {
+                    section("Earned", kinds: model.earnedKinds)
+                }
+                if !model.lockedKinds.isEmpty {
+                    section(model.earnedKinds.isEmpty ? "To earn" : "Still to earn", kinds: model.lockedKinds)
+                }
+            }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.m)
+        }
+        .screenBackground()
+        .navigationTitle("Badges")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func section(_ title: String, kinds: [BadgeKind]) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Text(title)
+                .textStyle(.headline)
+                .foregroundStyle(.foamMuted)
+            LazyVGrid(columns: columns, spacing: Spacing.xs) {
+                ForEach(kinds, id: \.self) { kind in
+                    BadgeTile(kind: kind, earned: model.earned(kind))
+                }
+            }
+        }
+    }
+}
+
+/// "3 bar tips checked out", and on your own profile any strikes.
+private struct BadgeTipsLine: View {
+    let tips: MapTipSummary
+    let isMe: Bool
+
+    var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             Label(tips.confirmed == 1 ? "1 bar tip checked out" : "\(tips.confirmed) bar tips checked out", systemImage: "binoculars.fill")
                 .textStyle(.callout)
                 .foregroundStyle(.foam)
-            if model.isMe, tips.strikes > 0 {
+            if isMe, tips.strikes > 0 {
                 Text(tips.lockedUntil.map { "Bar tips are paused until \($0.formatted(date: .abbreviated, time: .omitted)): \(tips.strikes) weren't right." }
                      ?? "\(tips.strikes) of \(MapTipNotice.strikeLimit) tips weren't right in the last 90 days. At \(MapTipNotice.strikeLimit), suggesting and reporting pauses for 30 days.")
                     .textStyle(.caption)
