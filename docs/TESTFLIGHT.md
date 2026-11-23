@@ -24,6 +24,10 @@ How a build gets from this repo to testers' phones. First done on 12 Nov 2026 (b
    ```
 
    The second command ends with "Upload succeeded".
+   If it fails with "Failed to Use Accounts" (Xcode's Apple ID sign-in expired), add the App Store Connect API key to
+   the export command: `-authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_BCFK7L5766.p8
+   -authenticationKeyID BCFK7L5766 -authenticationKeyIssuerID <issuer from ios/scripts/asc_client.ts>` (23 Nov 2026).
+   Status -19235 ("did not receive a response") is Apple's side: just run the export again.
 3. Apple processes the build in 10–30 minutes and emails Wouter.
    With automatic distribution on, the "Friends" group gets the build without any further step.
 
@@ -32,6 +36,8 @@ How a build gets from this repo to testers' phones. First done on 12 Nov 2026 (b
 - **Version 1.0.0, build 10** was uploaded on 16 Nov 2026 and submitted for review. The next build number is **11**; raise `MARKETING_VERSION` for the next store version (1.0.1 or 1.1.0).
 - **Version 1.1.0, build 11** (phase 11) was uploaded on 20 Nov 2026, submitted for review the same day and released
   automatically on approval (live 21 Nov 2026). The next build number is **12**.
+- **Version 1.2.0, build 12** (feedback round 7) was uploaded on 23 Nov 2026, not submitted for review. `asc.ts`
+  has its draft What's New. The next build number is **13**.
 - **Forced updates** (from 1.1.1): once a new version is live and everyone should be on it, a founder raises the minimum
   on the portal's Numbers page → App updates → Change minimum. Older builds (1.1.1 and later) then show "Time to update"
   with no way past it. The portal refuses a minimum above the App Store's live version; 1.0.0 switches it off.
