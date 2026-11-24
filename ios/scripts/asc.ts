@@ -48,10 +48,10 @@ Splitsy is for adults of legal drinking age (18+). Enjoy responsibly, and never 
   copyright: "2026 Wouter Altepost",
 };
 
-/** 1.2.0 (feedback round 7). Draft: Wouter approves it before `submit`. */
+/** 1.2.0 (feedback round 7). Submitted for review 24 Nov 2026 (Wouter: "go ahead and submit"). */
 const WHATS_NEW = `• The Splitsy leaderboard: everyone on Splitsy, ranked by this month's points. Rather not be on it? Switch it off in Settings.
-• Line up the G: the scanner now shows a G to put the G on your glass on.
-• After a scored split, the camera shows straight away when your next scan is possible.
+• Line up the G: the scanner shows where the G on your glass goes.
+• After a scored split, the camera shows how long the pause still lasts.
 • A round only counts splits made after you joined the crew, and the crew page shows this round's splits.
 • Follow back with one tap, right after you accept a request.
 • Your profile shows three badges; tap them to see all.
@@ -69,6 +69,8 @@ const REVIEW = {
 SIGN IN: tap "Continue with Apple". No demo account is needed. (Email sign-in sends a 6-digit code.)
 
 SCANNING (changed in 1.1.0): a score needs a fresh photo of a real pint of stout. Against cheating, the library picker now only accepts photos taken in the last 12 hours, and screenshots or photos of a screen or a print are rejected. Without a pint, take a camera photo of any glass: the app shows its rejection screen with the reason, the normal flow for a photo it can't score. A split away from a bar is scored and counts for crew rounds, but not for bar crowns.
+
+NEW IN 1.2.0: a monthly Splitsy leaderboard of all users (Crews tab, top card), ranked by the points of their scored splits. It shows usernames and profile photos only; tap a row for the profile, where its ⋯ menu reports or blocks (blocks hide people both ways). Anyone can leave it in Settings > "Show me on the Splitsy leaderboard". The app can also ask users to update when a version is no longer supported.
 
 BARS: the map covers Europe only. Elsewhere, pan the map to Amsterdam or Dublin.
 

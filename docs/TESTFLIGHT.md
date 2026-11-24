@@ -36,8 +36,9 @@ How a build gets from this repo to testers' phones. First done on 12 Nov 2026 (b
 - **Version 1.0.0, build 10** was uploaded on 16 Nov 2026 and submitted for review. The next build number is **11**; raise `MARKETING_VERSION` for the next store version (1.0.1 or 1.1.0).
 - **Version 1.1.0, build 11** (phase 11) was uploaded on 20 Nov 2026, submitted for review the same day and released
   automatically on approval (live 21 Nov 2026). The next build number is **12**.
-- **Version 1.2.0, build 12** (feedback round 7) was uploaded on 23 Nov 2026, not submitted for review. `asc.ts`
-  has its draft What's New. The next build number is **13**.
+- **Version 1.2.0, build 12** (feedback round 7) was uploaded on 23 Nov 2026 and submitted for review on 24 Nov 2026
+  (`asc.ts version`, `metadata`, `build 12`, `submit`), released automatically on approval. The 1.1.0 screenshots
+  carried over. The next build number is **13**.
 - **Forced updates** (from 1.1.1): once a new version is live and everyone should be on it, a founder raises the minimum
   on the portal's Numbers page → App updates → Change minimum. Older builds (1.1.1 and later) then show "Time to update"
   with no way past it. The portal refuses a minimum above the App Store's live version; 1.0.0 switches it off.
