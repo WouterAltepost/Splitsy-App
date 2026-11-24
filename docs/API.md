@@ -556,10 +556,15 @@ both ways. `admin_global_leaderboard(actor, month_start)` (service role, any sta
 ## 4z. Forced updates (21 Nov 2026)
 
 `min_app_version() → text` (anon and authenticated, security definer): the oldest iOS version still allowed to run,
-e.g. `'1.0.0'`. Builds from 1.1.1 call it at launch and whenever they return to the foreground (at most once a minute),
-keep the last value on the phone (`LocalStore.minimumAppVersion`) and cover the whole app with `UpdateRequiredView`
-(only an "Update Splitsy" button to the App Store) when their own `CFBundleShortVersionString` is older. A failed call
-changes nothing. Founders set it on the portal's Numbers page (`admin_set_min_app_version`).
+e.g. `'1.0.0'`. Builds from 1.2.0 (12) call it at launch and whenever they return to the foreground (at most once a
+minute), keep the last value on the phone (`LocalStore.minimumAppVersion`) and cover the whole app with
+`UpdateRequiredView` (only an "Update Splitsy" button to the App Store) when their own `CFBundleShortVersionString` is
+older. A failed call changes nothing. Founders set it on the portal's Numbers page (`admin_set_min_app_version`).
+
+1.0.0 (build 10) and 1.1.0 (build 11) have no update screen. Since 24 Nov 2026 `score-scan` stops them instead: it
+reads the build from iOS's default User-Agent (`GSPOT/11 CFNetwork/… Darwin/…`; the app sets none of its own) and,
+when that build's version is below the minimum, answers `426 update_required` (section 5), which those builds show on
+their "scan failed" screen. Everything else in them keeps working. Mapping in `score-scan/app_version.ts`.
 
 ## 5. Edge function `score-scan`
 
@@ -592,6 +597,7 @@ Request:
 | 429 | `{ retry_after_seconds, reason }` | `reason` is `cooldown` (20 min after the last scored scan) or `nightly_limit` (30 attempts per night, rejected and failed included). |
 | 502 | `{ error: "scoring_unavailable", message, scan }` | The model call failed (timeout, API error, refusal, bad output). A `failed` row is stored. |
 | 400 | `{ error, message }` | `invalid_request`, `invalid_timezone`, `unknown_bar`, `profile_required` |
+| 426 | `{ error: "update_required", message }` | 24 Nov 2026: a 1.0.0 or 1.1.0 build (User-Agent build 10 or 11) whose version is below `min_app_version()` (section 4z). Checked after the idempotency lookup, so an already stored scan is still returned. Nothing stored or counted; a fresh photo is removed. The message tells them to update in the App Store. |
 | 401 / 403 / 404 / 409 | `{ error, message }` | `unauthorized` / `photo_not_owned` (path isn't `scans/<you>/<client_scan_id>.jpg`) / `photo_not_found` / `client_scan_id_taken` (someone else's id) |
 
 `display` = `{ tier_label, message, offset_percent }`, for example `{ "Solid", "Overshot: the line is 18% of a G below the split", 18 }`. The app's `ScanCopy` builds the same message from a row for history.

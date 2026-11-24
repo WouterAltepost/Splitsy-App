@@ -401,8 +401,9 @@ export default async function NumbersPage({ searchParams }: PageProps<"/numbers"
         <Section title="App updates">
           <p className="mb-3 text-sm text-foam-muted">
             Apps older than the minimum show &ldquo;Time to update&rdquo; when they open, with no way past it except
-            the App Store. Only builds from 1.1.1 on do this. Raise it once a new version is live and you want everyone
-            on it; 1.0.0 means nobody is blocked.
+            the App Store; that&rsquo;s every version from 1.2.0 on. 1.0.0 and 1.1.0 can&rsquo;t show it: below the
+            minimum they can no longer score splits and are told to update. Raise it once a new version is live and
+            you want everyone on it; 1.0.0 means nobody is blocked.
           </p>
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             <div className="flex flex-col gap-2 rounded-[20px] border border-hairline bg-surface p-4">
@@ -430,7 +431,7 @@ export default async function NumbersPage({ searchParams }: PageProps<"/numbers"
                     size="sm"
                     tone="ghost"
                     title="Minimum app version"
-                    description="Everyone on an older version (from 1.1.1 on) is stopped by an update screen the next time they open Splitsy, until they update. It can't be higher than the version live on the App Store. Type 1.0.0 to switch it off."
+                    description="Everyone on an older version is stopped by an update screen the next time they open Splitsy (from 1.2.0 on), or can no longer score splits (1.0.0 and 1.1.0), until they update. It can't be higher than the version live on the App Store. Type 1.0.0 to switch it off."
                     reason="required"
                     confirmLabel="Save minimum"
                     confirmTone="primary"

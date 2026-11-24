@@ -4,6 +4,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { BAR_RADIUS_M, MAX_ATTEMPTS_PER_NIGHT, MONTHLY_SCAN_CAP_USD, SCAN_RESERVE_USD } from "./config.ts";
 import { spendCap } from "../_shared/caps.ts";
+import { BUILDS_WITHOUT_UPDATE_SCREEN, buildFromUserAgent, outdatedVersion, UPDATE_REQUIRED_MESSAGE } from "./app_version.ts";
 import { MeasureError, measure, scoringModel } from "./measure.ts";
 import {
   attemptsLeft,
@@ -53,6 +54,16 @@ function json(body: unknown, status = 200): Response {
 
 function error(status: number, code: string, message: string): Response {
   return json({ error: code, message }, status);
+}
+
+/** The minimum app version from the portal; null (stop nobody) when it can't be read. */
+async function minimumAppVersion(admin: SupabaseClient): Promise<string | null> {
+  const { data, error } = await admin.rpc("min_app_version");
+  if (error || typeof data !== "string") {
+    console.error("min_app_version failed", error?.message);
+    return null;
+  }
+  return data;
 }
 
 function isNumberOrNull(value: unknown): value is number | null {
@@ -195,6 +206,18 @@ async function handle(req: Request): Promise<Response> {
   const { lastScoredAt, attemptsTonight } = await usage(admin, userId, tonight);
   if (existing && existing.status !== "failed") {
     return json({ scan: existing, display: displayForRow(existing), cooldown_until: cooldownUntil(lastScoredAt)?.toISOString() ?? null });
+  }
+
+  // 3b. 1.0.0 and 1.1.0 have no update screen: past the minimum version they can't score, and say why. Nothing is
+  // stored or counted, and a fresh photo is removed again.
+  const build = buildFromUserAgent(req.headers.get("user-agent"));
+  if (build !== null && BUILDS_WITHOUT_UPDATE_SCREEN[build]) {
+    const outdated = outdatedVersion(build, await minimumAppVersion(admin));
+    if (outdated) {
+      if (!existing) await admin.storage.from("scans").remove([request.photo_path.replace(/^scans\//, "")]);
+      console.log(`update_required: build ${build} (${outdated})`);
+      return error(426, "update_required", UPDATE_REQUIRED_MESSAGE);
+    }
   }
 
   // 4. Rate limits. A retried failed scan is already counted in tonight's attempts.

@@ -21,8 +21,8 @@ export async function setCap(_: ActionState, form: FormData): Promise<ActionStat
 }
 
 /**
- * Founders: the oldest app version allowed to run. Older builds (from 1.1.1 on) show "Time to update" and can't be
- * used until they update. Raising it above the version live on the App Store is refused; lowering always works.
+ * Founders: the oldest app version allowed to run. Older builds from 1.2.0 on show "Time to update" and can't be
+ * used until they update; 1.0.0 and 1.1.0 can't score splits (score-scan). Raising it above the version live on the App Store is refused; lowering always works.
  */
 export async function setMinVersion(_: ActionState, form: FormData): Promise<ActionState> {
   return guarded("manage", async (staff) => {
